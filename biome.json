@@ -9,7 +9,8 @@
       "!**/playwright-report",
       "!**/test-results",
       "!supabase/.temp",
-      "!**/.vercel"
+      "!**/.vercel",
+      "!**/golden.fixture.json"
     ]
   },
   "formatter": {
