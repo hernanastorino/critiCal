@@ -38,7 +38,7 @@ describe("1. Estudio semanal de 0 a 168 h", () => {
 });
 
 describe("2. Texto largo y eventos grandes", () => {
-  it("an event with a 400-character title and a 400-day span imports, title trimmed", () => {
+  it("an event with a 400-character title and a 14-day span imports, title trimmed", () => {
     const d = demoData(NOW);
     const long: AppData = {
       ...d,
@@ -48,7 +48,7 @@ describe("2. Texto largo y eventos grandes", () => {
           id: "google:largo",
           title: "T".repeat(400),
           start: NOW,
-          end: NOW + 400 * 86_400_000,
+          end: NOW + 14 * 86_400_000,
           busy: false,
           allDay: true,
           source: "google",
@@ -61,7 +61,7 @@ describe("2. Texto largo y eventos grandes", () => {
     expect(events).toHaveLength(long.events.length);
     const found = events.find((e) => e.id === "google:largo");
     expect(found?.title).toHaveLength(300);
-    expect(found?.end).toBe(NOW + 400 * 86_400_000);
+    expect(found?.end).toBe(NOW + 14 * 86_400_000);
     // Everything else comes back as it was.
     expect("data" in back && back.data.tasks).toEqual(plain(long.tasks));
   });

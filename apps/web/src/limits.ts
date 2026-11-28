@@ -67,7 +67,14 @@ export const TITLE_MAX = 80;
 export const BACKUP_TEXT_MAX = 300;
 /** The most events and tasks a backup may carry: more is not a calendar, and freezes the page. */
 export const BACKUP_EVENTS_MAX = 5000;
-export const BACKUP_TASKS_MAX = 2000;
+// 800 tareas se cargan en unos 3 s (la replanificación crece con el cuadrado): 2000 eran ~36 s con la página congelada.
+export const BACKUP_TASKS_MAX = 800;
+/** Events of a backup start and end from 2000 to 2100 (SPEC §18.20). */
+export const eventTimeInRange = (t: number) =>
+  t >= Date.UTC(2000, 0, 1) && t < Date.UTC(2100, 0, 1);
+/** An event lasts from a minute (an all-day one may be 0) to 366 days (in milliseconds). */
+export const eventLengthOk = (ms: number, allDay = false) =>
+  (allDay ? ms >= 0 : ms >= 60_000) && ms <= 366 * 86_400_000;
 /** Longest address of a place (what the travel function reads of it). */
 export const ADDRESS_MAX = SPOT_TEXT_MAX;
 /** Longest text of the «Alias» field (all of them, with their commas). */

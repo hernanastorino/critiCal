@@ -28,6 +28,8 @@ import type { ValidHours } from "./engine.js";
 import { minutesToHhmm } from "./format.js";
 import {
   deadlineInRange,
+  eventLengthOk,
+  eventTimeInRange,
   isRealDate,
   SESSIONS_PER_WEEK_MAX,
   UNIT_MINUTES_MAX,
@@ -212,9 +214,10 @@ const eventTests: Test[] = [
   ["title", text],
   // Without it the planner would silently treat busy time as free.
   ["busy", bool],
-  ["start", instant],
-  ["end", instant],
+  ["start", (v) => instant(v) && eventTimeInRange(v as number)],
+  ["end", (v) => instant(v) && eventTimeInRange(v as number)],
   ["end", after("start", true)],
+  ["end", (v, x) => eventLengthOk((v as number) - (x?.start as number), x?.allDay === true)],
 ];
 const proposalTests: Test[] = [
   ...looseProposalTests,

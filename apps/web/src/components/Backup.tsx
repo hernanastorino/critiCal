@@ -12,9 +12,9 @@ import {
 import { type SyncApi, useSync } from "../Connected.js";
 import { localParts } from "../engine.js";
 import {
-  forgetImport,
   rememberImport,
   rememberImportExtras,
+  takeBackImport,
   undoImportExtras,
 } from "../importUndo.js";
 import { type AppData, type AppEvent, CRITICAL } from "../model.js";
@@ -41,12 +41,16 @@ export function downloadJson(data: AppData, now: number, routes: readonly BusRou
  * file does not have (added after the backup, taken from the current copy). The parts need no
  * care here: `refresh` settles them as the hand marks of the file plus what the records that
  * stand declare, so a part a later correction took back stays open.
+ * `madeAt` is when the file was made: a record from before it that the file does not have is
+ * not «posterior» but someone else's (the two demos share task ids), so it is not kept.
  */
-export function importCandidate(file: AppData, current: AppData): AppData {
+export function importCandidate(file: AppData, current: AppData, madeAt?: number | null): AppData {
   // Check-ins are an append-only log: the ones made after the backup stay.
   const inBackup = new Set(file.tasks.map((t) => t.id));
   const inFile = new Set(file.checkIns.map((c) => c.id));
-  const newer = current.checkIns.filter((c) => inBackup.has(c.taskId) && !inFile.has(c.id));
+  const newer = current.checkIns.filter(
+    (c) => inBackup.has(c.taskId) && !inFile.has(c.id) && c.createdAt >= (madeAt ?? 0),
+  );
   const standing = new Set(
     standingCheckIns({ ...file, checkIns: [...file.checkIns, ...newer] }).map((c) => c.id),
   );
@@ -129,6 +133,7 @@ export function Backup() {
   const restore = async (f: File) => {
     // With an account a file from elsewhere (another account, the demo) gets new ids.
     const text = await f.text();
+    const madeAt = backupMadeAt(text);
     const parsed = parseBackup(text, { account: data.owner });
     if ("error" in parsed) {
       setMessage({ text: parsed.error, error: true });
@@ -140,7 +145,7 @@ export function Backup() {
       owner: _theirs,
       busRoutes: savedRoutes,
       ...theirs
-    } = importCandidate(parsed.data, data);
+    } = importCandidate(parsed.data, data, madeAt);
     const candidate = {
       ...theirs,
       ...(data.owner !== undefined ? { owner: data.owner } : {}),
@@ -170,7 +175,7 @@ export function Backup() {
     }
     // No question (§14): the data before the import is kept, and «Deshacer» puts it back.
     const before = data;
-    dispatch({ type: "replace", data: restored });
+    dispatch({ type: "replace", data: restored, settled: true });
     // The header's «Deshacer» says «importar» too, until something else is changed.
     rememberImport(before, restored);
     setMessage(null);
@@ -182,11 +187,10 @@ export function Backup() {
       });
     }
     const left = parsed.dropped?.length ? `. Quedó afuera: ${parsed.dropped.join(", ")}` : "";
-    const madeAt = backupMadeAt(text);
     const day = madeAt === null ? null : backupDay(data.settings.timezone, madeAt, now);
     toast.show(`${importedText(restored, day)}${left}`, {
       undo: () => {
-        forgetImport();
+        takeBackImport();
         void undoImportExtras();
         dispatch({ type: "replace", data: before });
       },

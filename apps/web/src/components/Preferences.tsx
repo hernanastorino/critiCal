@@ -366,7 +366,8 @@ function ruleProblem(form: {
     };
   if (!whole(form.margin, 0, 240))
     return { field: "margin", message: "El margen son minutos enteros, de 0 a 240." };
-  if (!(parseHoursText(form.warn) <= 168))
+  // Empty is «sin aviso» (0 h), as an empty «Estudio semanal» is «sin horas».
+  if (form.warn.trim() !== "" && !(parseHoursText(form.warn) <= 168))
     return {
       field: "warn",
       message: "Poné horas de 0 a 168 (3, 3,5, 3h15 o 3:15).",
