@@ -31,7 +31,9 @@ const uuid = () => {
 const refused = (code: string) => ({ error: { code, message: `refused ${code}` } });
 
 /** What a test makes the database refuse: a code (Postgres error class) for a row going in, or nothing. */
-export type Refuse = (...args: [string, Row]) => string | undefined;
+const refuseNothing = (table: string, row: Row): string | undefined =>
+  table === "" && row.id === "" ? "22000" : undefined;
+export type Refuse = typeof refuseNothing;
 
 export function dbClient(
   userId: string,

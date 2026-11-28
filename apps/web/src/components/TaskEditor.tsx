@@ -571,15 +571,36 @@ export function TaskEditor({
       Number(sessionMin) === task.sessionMinutes;
     return studyKept ? task.estimateMinutes : Number(sessions) * Number(sessionMin);
   };
+  /** What only a habit has: its sessions and the minutes of the whole. */
+  const habitFields = () => {
+    const habitMinutes = habitTotal();
+    return {
+      estimateMinutes: habitMinutes,
+      minMinutes: habitMinutes,
+      sessionsPerWeek: Number(sessions),
+      sessionMinutes: Number(sessionMin),
+    };
+  };
+  /** What only a deliverable has: its minutes (the sum of its parts, if any) and when it can start. */
+  const deliverableFields = (parts: { allUnits: Unit[]; allMinutes: number }) => ({
+    estimateMinutes: parts.allUnits.length > 0 ? parts.allMinutes : fromHours(estimate),
+    minMinutes: fromHours(minimumIn),
+    sessionsPerWeek: undefined,
+    sessionMinutes: undefined,
+    exam: isExam || undefined,
+    startAfter: startAfter ?? undefined,
+    dayBeforeOnly: (isExam && dayBefore) || undefined,
+  });
   /** The task as the form has it: new, or the edited one keeping what the form does not edit. */
   const buildTask = (
     parts: { allUnits: Unit[]; allMinutes: number },
     due: number | undefined,
     actId: string,
   ): AppTask => {
-    const isHabit = kind === "habit";
-    const habitMinutes = habitTotal();
-    const wholeEstimate = parts.allUnits.length > 0 ? parts.allMinutes : fromHours(estimate);
+    const own =
+      kind === "habit"
+        ? { ...habitFields(), exam: undefined, startAfter: undefined, dayBeforeOnly: undefined }
+        : deliverableFields(parts);
     return {
       // Keeps fields the form does not edit (e.g. the calendar event it came from).
       ...task,
@@ -588,16 +609,10 @@ export function TaskEditor({
       title: stripInvisible(title),
       kind,
       deadline: due,
-      estimateMinutes: isHabit ? habitMinutes : wholeEstimate,
-      minMinutes: isHabit ? habitMinutes : fromHours(minimumIn),
-      sessionsPerWeek: isHabit ? Number(sessions) : undefined,
-      sessionMinutes: isHabit ? Number(sessionMin) : undefined,
       priority,
       status: task?.status ?? "active",
       units: parts.allUnits,
-      exam: (kind === "deliverable" && isExam) || undefined,
-      startAfter: kind === "deliverable" ? (startAfter ?? undefined) : undefined,
-      dayBeforeOnly: (kind === "deliverable" && isExam && dayBefore) || undefined,
+      ...own,
     };
   };
   /** Writes the task, says what is worth saying, and closes the sheet. */
