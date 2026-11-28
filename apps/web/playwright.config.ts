@@ -1,6 +1,6 @@
 import { defineConfig, devices } from "@playwright/test";
 
-const CONNECTED = /carga-progresiva\.spec\.ts/;
+const CONNECTED = /(carga-progresiva|guardado-atomico)\.spec\.ts/;
 const CONNECTED_URL = "http://localhost:4174";
 const baseURL = process.env.E2E_BASE_URL ?? "http://localhost:4173";
 

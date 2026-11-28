@@ -26,8 +26,9 @@ function cover() {
     for (const c of n.parentElement ? [...n.parentElement.children] : []) {
       if (!(c instanceof HTMLElement) || c === n) continue;
       if (c.classList.contains("scrim") && c.nextElementSibling === top) continue;
-      // The app's notices stay readable and tappable over a sheet (its «Deshacer»).
-      if (c.classList.contains("snacks") || c.classList.contains("toasts")) continue;
+      // The app's notices stay readable and tappable over a sheet (its «Deshacer», the «Entendido»
+      // of a save the database refused).
+      if (["snacks", "toasts", "notices"].some((k) => c.classList.contains(k))) continue;
       want.add(c);
     }
   }
@@ -139,7 +140,7 @@ if (typeof document !== "undefined") document.addEventListener("click", undoUnde
 const FOCUSABLE =
   'a[href], button, input, select, textarea, summary, [tabindex]:not([tabindex="-1"])';
 
-/** What Tab can reach inside `top`, then the buttons of the open notices (their «Deshacer»). */
+/** What Tab can reach inside `top`, then the buttons of the open notices (their «Deshacer» or «Entendido»). */
 function tabStops(top: HTMLElement): HTMLElement[] {
   const reachable = (el: HTMLElement) =>
     !el.matches(":disabled") &&
@@ -147,7 +148,7 @@ function tabStops(top: HTMLElement): HTMLElement[] {
     (typeof el.checkVisibility !== "function" || el.checkVisibility());
   return [
     ...top.querySelectorAll<HTMLElement>(FOCUSABLE),
-    ...document.querySelectorAll<HTMLElement>(".snack button"),
+    ...document.querySelectorAll<HTMLElement>(".snack button, .notices.over button"),
   ].filter(reachable);
 }
 

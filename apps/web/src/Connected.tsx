@@ -9,6 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
 import { Loading } from "./components/Loading.js";
 import { RoyLine } from "./components/Roy.js";
 import { WeekSkeleton } from "./components/Skeleton.js";
@@ -29,12 +30,15 @@ import {
   computeTravel,
   connectFakeGoogle,
   diffData,
+  isLostAccess,
   isMissingParent,
   isPermanent,
   loadData,
   loadFirst,
   loadSpan,
   mergeChunk,
+  refusedTaskIds,
+  revertTasks,
   SPOTS_PER_CALL,
   type SyncResult,
   serverNow,
@@ -61,6 +65,8 @@ export interface SyncStatus {
   offline?: boolean;
   /** Changes the database refused for good (invalid data): not saved, and said so. */
   rejected?: number;
+  /** The database no longer accepts this account (the invitation was taken away). */
+  lostAccess?: boolean;
   /** Weeks of history still on their way (or given up on) after the app opened. */
   loading?: number;
 }
@@ -89,6 +95,28 @@ export const SyncContext = createContext<SyncApi | null>(null);
 
 /** Sync controls for the signed-in app; null in demo mode. */
 export const useSync = () => useContext(SyncContext);
+
+/** Fired when the database stops accepting the account: the invitation gate asks again. */
+export const ACCESS_LOST = "critical:access-lost";
+
+/**
+ * The database will never take a part of the save (a check, a type): the rest is written row
+ * by row and what it refused is said and reported, or every later save would fail too. A task
+ * with a refused part is undone whole (all or nothing, SPEC §18.25). Returns how many it refused.
+ */
+async function saveRefused(
+  client: SupabaseClient,
+  before: AppData | null,
+  after: AppData,
+  writes: Writes,
+  e: unknown,
+): Promise<number> {
+  const refused = await applyWritesEach(client, writes);
+  const tasks = refusedTaskIds(refused);
+  if (before && tasks.length) await revertTasks(client, before, after, tasks);
+  reportError(refused[0]?.error ?? e, { where: "save", table: refused[0]?.table ?? "" });
+  return refused.length;
+}
 
 const nothing = (w: Writes) => !w.upserts.length && !w.inserts.length && !w.deletes.length;
 
@@ -328,15 +356,14 @@ export function Connected({
                   continue;
                 }
               }
+              // The invitation was taken away: nothing more is written, and the app asks again.
+              if (isLostAccess(e)) {
+                setStatus((s) => ({ ...s, lostAccess: true }));
+                window.dispatchEvent(new Event(ACCESS_LOST));
+                return false;
+              }
               if (!isPermanent(e)) throw e;
-              // The database will never take it (a check, a type): write the rest row by
-              // row, say what it refused, and move on, or every later save would fail too.
-              const refused = await applyWritesEach(client, writes);
-              rejected += refused.length;
-              reportError(refused[0]?.error ?? e, {
-                where: "save",
-                table: refused[0]?.table ?? "",
-              });
+              rejected += await saveRefused(client, stored.current, target, writes, e);
             }
             stored.current = target;
             wrote = true;
@@ -472,6 +499,7 @@ export function Connected({
       >
         <SaveRefused
           refused={status.rejected}
+          lostAccess={status.lostAccess}
           onDismiss={() => setStatus((s) => ({ ...s, rejected: 0 }))}
         />
         <AutoLocate client={client} flush={flush} />
@@ -483,10 +511,28 @@ export function Connected({
 }
 
 /** Says that a change was not saved because the database refused it (and lets it go). */
-function SaveRefused({ refused, onDismiss }: { refused?: number; onDismiss: () => void }) {
+function SaveRefused({
+  refused,
+  lostAccess,
+  onDismiss,
+}: {
+  refused?: number;
+  lostAccess?: boolean;
+  onDismiss: () => void;
+}) {
+  if (lostAccess) {
+    return createPortal(
+      <div className="notices over">
+        <div className="notice error" role="alert">
+          <RoyLine anim="desarmado">Tu cuenta ya no tiene acceso a critiCal.</RoyLine>
+        </div>
+      </div>,
+      document.body,
+    );
+  }
   if (!refused) return null;
-  return (
-    <div className="notices">
+  return createPortal(
+    <div className="notices over">
       <div className="notice error" role="alert">
         <RoyLine anim="desarmado">
           No se pudo guardar{" "}
@@ -498,7 +544,8 @@ function SaveRefused({ refused, onDismiss }: { refused?: number; onDismiss: () =
           Entendido
         </button>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

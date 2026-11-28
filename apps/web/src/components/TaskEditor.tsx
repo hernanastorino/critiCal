@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { readSheetDraft, SHEET_PREFIX, writeSheetDraft } from "../drafts.js";
 import { type Activity, addDays, localParts, zonedInstant } from "../engine.js";
 import { clipName, dayDate, hours, isHhmm, minutesToHhmm } from "../format.js";
+import { useFreshSave } from "../freshSave.js";
 import { learnedHours, learnedNote } from "../learnedDefaults.js";
 import {
   dateYearInRange,
@@ -341,11 +342,16 @@ export function TaskEditor({
   const gone = !!task && (!live || (live.kind === "habit" && live.status !== "active"));
   const closing = useRef(onClose);
   closing.current = onClose;
+  const say = useRef(toast.show);
+  say.current = toast.show;
   useEffect(() => {
     if (!gone) return;
     writeSheetDraft("editor", null);
+    say.current("Esta tarea ya no existe.");
     closing.current();
   }, [gone]);
+  // An edit reads the database first: another tab may have deleted the task (SPEC §18.25).
+  const existed = useRef(!!task && !gone).current;
   // A new routine typed in the sheet asks too (its draft is not the editor's form).
   const routineDirty = newRoutine && routineDraft[3];
   const askClose = () => (dirty || routineDirty ? setAsking(true) : done());
@@ -494,9 +500,8 @@ export function TaskEditor({
   ].filter(Boolean).length;
   const alertRole = shown === 1 ? ("alert" as const) : undefined;
 
-  const save = () => {
-    setTried(true);
-    // A part typed but not added is not lost: it is added now, or its error is said.
+  /** A part typed but not added is not lost: it is added now, or its error is said. */
+  const readParts = () => {
     const pending = parseUnit(unitTitle);
     const pendingError = pending && "error" in pending ? pending.error : null;
     if (pendingError) setUnitError(pendingError);
@@ -506,35 +511,22 @@ export function TaskEditor({
         : undefined;
     const allUnits = extra ? [...units, extra] : units;
     const allMinutes = allUnits.reduce((n, u) => n + u.estimateMinutes, 0);
-    const due = kind === "deliverable" ? fromLocalInput(tz, deadline) : undefined;
-    const rangeBad =
-      due !== undefined && !(dateYearInRange(deadline, now) && deadlineInRange(due, now));
-    if (rangeBad) {
+    return { allUnits, allMinutes, pendingError };
+  };
+  /** Whether the deadline is out of range (and says so in its field). */
+  const deadlineBad = (due: number | undefined) => {
+    const bad = due !== undefined && !(dateYearInRange(deadline, now) && deadlineInRange(due, now));
+    if (bad) {
       setDeadlineError(
         deadlineUnreal || unrealLocalInput(deadline)
           ? "Esa fecha no existe."
           : `Elegí una fecha entre el 1/1/2000 y el 31/12/${deadlineMaxYear(now)}.`,
       );
     }
-    // Every problem is drawn at once; the focus goes to the first one in the form.
-    const blockers = [
-      startBlocked,
-      hoursBlocked,
-      !!(habit.times || habit.minutes),
-      hoursRead.problems.length > 0,
-      isBlank(title),
-      titleLong,
-      activityMissing,
-      newNameLong,
-      nameMissing,
-      routineClash,
-      rangeBad,
-      !!pendingError,
-    ];
-    if (blockers.some(Boolean)) {
-      setFocusTick((n) => n + 1);
-      return;
-    }
+    return bad;
+  };
+  /** The materia the task goes to (a new one, or an existing one), and the routine it renames. */
+  const chooseActivity = () => {
     let actId = activityId;
     let activity: Activity | undefined;
     // «cálculo ii» when «Cálculo II» exists: that materia is used, never lost to a duplicate.
@@ -567,16 +559,49 @@ export function TaskEditor({
         validHours: hoursRead.hours,
       };
     }
-    const h = fromHours;
-    // A weekly study silo whose times and minutes were not touched keeps its exact total
+    return { actId, activity };
+  };
+  /** The minutes of a habit: a weekly study silo left untouched keeps its exact total. */
+  const habitTotal = () => {
     // (5h30 is 6 sessions of 1 h, but the silo is 5h30).
     const studyKept =
       task?.study &&
       task.estimateMinutes > 0 &&
       Number(sessions) === task.sessionsPerWeek &&
       Number(sessionMin) === task.sessionMinutes;
-    const habitMinutes = studyKept ? task.estimateMinutes : Number(sessions) * Number(sessionMin);
-    const next: AppTask = {
+    return studyKept ? task.estimateMinutes : Number(sessions) * Number(sessionMin);
+  };
+  /** What only a habit has: its sessions and the minutes of the whole. */
+  const habitFields = () => {
+    const habitMinutes = habitTotal();
+    return {
+      estimateMinutes: habitMinutes,
+      minMinutes: habitMinutes,
+      sessionsPerWeek: Number(sessions),
+      sessionMinutes: Number(sessionMin),
+    };
+  };
+  /** What only a deliverable has: its minutes (the sum of its parts, if any) and when it can start. */
+  const deliverableFields = (parts: { allUnits: Unit[]; allMinutes: number }) => ({
+    estimateMinutes: parts.allUnits.length > 0 ? parts.allMinutes : fromHours(estimate),
+    minMinutes: fromHours(minimumIn),
+    sessionsPerWeek: undefined,
+    sessionMinutes: undefined,
+    exam: isExam || undefined,
+    startAfter: startAfter ?? undefined,
+    dayBeforeOnly: (isExam && dayBefore) || undefined,
+  });
+  /** The task as the form has it: new, or the edited one keeping what the form does not edit. */
+  const buildTask = (
+    parts: { allUnits: Unit[]; allMinutes: number },
+    due: number | undefined,
+    actId: string,
+  ): AppTask => {
+    const own =
+      kind === "habit"
+        ? { ...habitFields(), exam: undefined, startAfter: undefined, dayBeforeOnly: undefined }
+        : deliverableFields(parts);
+    return {
       // Keeps fields the form does not edit (e.g. the calendar event it came from).
       ...task,
       id: task?.id ?? freshIds.current.task,
@@ -584,21 +609,17 @@ export function TaskEditor({
       title: stripInvisible(title),
       kind,
       deadline: due,
-      estimateMinutes:
-        kind === "habit" ? habitMinutes : allUnits.length > 0 ? allMinutes : h(estimate),
-      minMinutes: kind === "habit" ? habitMinutes : h(minimumIn),
-      sessionsPerWeek: kind === "habit" ? Number(sessions) : undefined,
-      sessionMinutes: kind === "habit" ? Number(sessionMin) : undefined,
       priority,
       status: task?.status ?? "active",
-      units: allUnits,
-      exam: (kind === "deliverable" && isExam) || undefined,
-      startAfter: kind === "deliverable" ? (startAfter ?? undefined) : undefined,
-      dayBeforeOnly: (kind === "deliverable" && isExam && dayBefore) || undefined,
+      units: parts.allUnits,
+      ...own,
     };
+  };
+  /** Writes the task, says what is worth saying, and closes the sheet. */
+  const commit = (next: AppTask, activity: Activity | undefined) => {
     dispatch({ type: "saveTask", task: next, activity });
     // Saved as asked, but said: a deadline already over gets no time in the plan.
-    if (due !== undefined && due <= now) {
+    if (next.deadline !== undefined && next.deadline <= now) {
       toast.show(
         `«${clipName(next.title)}» quedó con la fecha ya vencida: el plan no le reserva tiempo.`,
       );
@@ -606,6 +627,36 @@ export function TaskEditor({
     onSaved?.(next);
     done();
   };
+  const saveNow = () => {
+    if (gone) return;
+    setTried(true);
+    const parts = readParts();
+    const due = kind === "deliverable" ? fromLocalInput(tz, deadline) : undefined;
+    const rangeBad = deadlineBad(due);
+    // Every problem is drawn at once; the focus goes to the first one in the form.
+    const blockers = [
+      startBlocked,
+      hoursBlocked,
+      !!(habit.times || habit.minutes),
+      hoursRead.problems.length > 0,
+      isBlank(title),
+      titleLong,
+      activityMissing,
+      newNameLong,
+      nameMissing,
+      routineClash,
+      rangeBad,
+      !!parts.pendingError,
+    ];
+    if (blockers.some(Boolean)) {
+      setFocusTick((n) => n + 1);
+      return;
+    }
+    const { actId, activity } = chooseActivity();
+    commit(buildTask(parts, due, actId), activity);
+  };
+
+  const save = useFreshSave<void>(false, saveNow, existed);
 
   return (
     <>
@@ -1069,9 +1120,10 @@ export function TaskEditor({
                 type="button"
                 className="btn primary"
                 aria-disabled={startBlocked || hoursBlocked ? true : undefined}
-                onClick={save}
+                aria-busy={save.busy || undefined}
+                onClick={() => save()}
               >
-                Guardar
+                {save.busy ? "Guardando…" : "Guardar"}
               </button>
             </div>
           </>
