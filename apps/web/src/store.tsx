@@ -1981,6 +1981,7 @@ export function StoreProvider({
       counted.current = {
         choose: asked.hasOptions,
         recommendations: asked.recommendations,
+        displaced: asked.displaced,
       };
     // Signed in, the server times event addresses by itself; the demo has no server.
     const where = unlocated(data, visibleEvents(data), now).map((u) =>

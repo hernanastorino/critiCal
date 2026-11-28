@@ -2475,6 +2475,12 @@ input[type="datetime-local"] {
   box-shadow: 0 0 0 4px var(--focus-halo);
 }
 
+/* A sheet takes the focus when it opens (announced by its title): no ring on the whole sheet. */
+[role="dialog"]:focus {
+  outline: none;
+  box-shadow: none;
+}
+
 /* A block sits in a clipped grid: ring inside, so the neighbour does not hide it. */
 /* Above every state a block can be in (past, meal over a fixed event, pinned, critical mode). */
 .pill:focus-visible,

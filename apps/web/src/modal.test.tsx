@@ -48,7 +48,7 @@ describe("sheets inside sheets", () => {
     expect(screen.getByText("Otra fila").inert).toBe(true);
     expect(screen.getByText("Acción de Ajustes").inert).toBe(true);
     expect(screen.getByText("Fondo").inert).toBe(true);
-    expect(document.activeElement?.textContent).toBe("Silo");
+    expect(document.activeElement).toBe(inner);
     fireEvent.keyDown(document.body, { key: "Escape" });
     expect(closeInner).toHaveBeenCalledOnce();
     expect(closeOuter).not.toHaveBeenCalled();
@@ -56,7 +56,7 @@ describe("sheets inside sheets", () => {
     // Back to the outer sheet: its own controls work again, the page stays covered.
     expect(screen.getByText("Otra fila").inert).toBeFalsy();
     expect(screen.getByText("Fondo").inert).toBe(true);
-    expect(document.activeElement?.textContent).toBe("Ajustes");
+    expect(document.activeElement).toBe(screen.getByRole("dialog", { name: "Ajustes" }));
   });
 });
 

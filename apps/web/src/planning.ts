@@ -274,11 +274,14 @@ export function siloWeekFit(
   if (p.remainingMinutes <= 0) return undefined;
   const short = plan.status.find((s) => s.taskId === p.task.id)?.targetDeficit ?? 0;
   if (short <= 0) return undefined;
+  // A silo made this week asks only the days that remain: the warning counts that part.
+  const asked = p.remainingMinutes - creationWeekCut(p.task, p.totalMinutes, tz, now);
+  if (asked <= 0) return undefined;
   const placed = plan.blocks
     .filter((b) => b.taskId === p.task.id && b.end > now && b.start < end)
     .reduce((sum, b) => sum + (b.end - b.start) / 60_000, 0);
   const rounded = Math.round(placed);
-  return rounded < p.remainingMinutes ? { placed: rounded, of: p.remainingMinutes } : undefined;
+  return rounded < asked ? { placed: rounded, of: asked } : undefined;
 }
 
 /**
@@ -326,6 +329,24 @@ export function sessionsThisWeek(task: AppTask, tz: string, now: number): number
   const daysLeft = 7 - ((localParts(tz, made).weekday + 6) % 7);
   return Math.min(full, Math.ceil((full * daysLeft) / 7));
 }
+
+/**
+ * Minutes of a weekly study silo that the days left of its first week cannot ask (SPEC §18
+ * punto 26): made on a Saturday, it asks the share of the days that remain, as a routine's
+ * sessions do (`sessionsThisWeek`). Only the plan and its warnings use it: what the silo
+ * shows as assigned does not change. 0 for any other task.
+ */
+export function creationWeekCut(task: AppTask, totalMinutes: number, tz: string, now: number) {
+  const made = task.createdAt;
+  if (made === undefined || task.kind !== "habit" || !task.study) return 0;
+  if (made < zonedInstant(tz, weekStart(tz, now), 0) || made >= endOfWeek(tz, now)) return 0;
+  const daysLeft = 7 - ((localParts(tz, made).weekday + 6) % 7);
+  return totalMinutes - Math.min(totalMinutes, Math.ceil((totalMinutes * daysLeft) / 7));
+}
+
+/** Whether the week `weekAt` is in has a day or less left: advice for it comes too late. */
+export const weekEnding = (tz: string, now: number, weekAt = now) =>
+  endOfWeek(tz, weekAt) - now < 24 * 60 * MINUTE;
 
 /**
  * The days of the week of `weekAt` a routine can still be done: from `now` (today counts
@@ -607,16 +628,18 @@ export function toEngineTasks(data: AppData, now: number): Task[] {
   const kept = keptDays(data, now);
   // What the planner reserves is what the screens show as «Faltan» (progress applies the
   // materia's learned effort ratio), so they cannot diverge.
-  const planned = (p: TaskProgress) => p.remainingMinutes;
+  const cut = (p: TaskProgress) => creationWeekCut(p.task, p.totalMinutes, tz, now);
+  const planned = (p: TaskProgress) => Math.max(0, p.remainingMinutes - cut(p));
+  const plannedMin = (p: TaskProgress) => Math.max(0, p.minRemainingMinutes - cut(p));
   return progress(data, now)
-    .filter((p) => p.deadline > now && (p.remainingMinutes > 0 || p.minRemainingMinutes > 0))
+    .filter((p) => p.deadline > now && (planned(p) > 0 || plannedMin(p) > 0))
     .map((p) => ({
       id: p.task.id,
       activityId: p.task.activityId,
       title: p.task.title,
       deadline: p.deadline,
       remainingMinutes: Math.ceil(planned(p)),
-      minRemainingMinutes: Math.ceil(Math.min(planned(p), p.minRemainingMinutes)),
+      minRemainingMinutes: Math.ceil(Math.min(planned(p), plannedMin(p))),
       sessionMinutes: p.task.sessionMinutes,
       // A weekly study silo with its total reserves exactly that: the last session is shorter.
       exactMinutes: (p.task.study && p.task.kind === "habit" && p.task.minMinutes > 0) || undefined,
@@ -1629,6 +1652,74 @@ export interface Decisions {
   impossible: string[];
   /** Of those, the ones no offered option fits: the Bandeja names only these as the cause. */
   readonly noFits: string[];
+  /** Deliveries a routine made in the last week left short of what they had (SPEC §18 punto 26). */
+  readonly displaced: Displaced[];
+}
+
+/** A delivery whose planned time a new routine took: what it had, what it has, and why. */
+export interface Displaced {
+  taskId: string;
+  title: string;
+  /** Minutes planned without the new routines, and with them. */
+  was: number;
+  planned: number;
+  /** With them it does not even reach its minimum. */
+  belowMinimum: boolean;
+  routines: string[];
+}
+
+/** A routine counts as new for this long after it is made. */
+export const NEW_ROUTINE_MS = 7 * 24 * 60 * MINUTE;
+
+/** Gaps smaller than this are the planner's rounding, not time taken (a grid slot). */
+const DISPLACED_MIN = 15;
+
+/**
+ * Deliveries a routine made in the last week took time from: the plan with those routines
+ * against the plan without them. Only deliveries still short of their target are named (one
+ * that has all it needs lost nothing that matters). A routine moves the rest of the week
+ * without a word, so the Bandeja says it, as it does for what does not fit.
+ */
+export function displacedByRoutines(
+  data: AppData,
+  now: number,
+  result: ScheduleResult,
+): Displaced[] {
+  const fresh = data.tasks.filter(
+    (t) =>
+      t.kind === "habit" &&
+      !t.study &&
+      t.status === "active" &&
+      t.createdAt !== undefined &&
+      t.createdAt > now - NEW_ROUTINE_MS &&
+      data.activities.find((a) => a.id === t.activityId)?.kind === "rutina",
+  );
+  if (fresh.length === 0) return [];
+  const without = refreshPlan(
+    { ...data, tasks: data.tasks.filter((t) => !fresh.includes(t)) },
+    now,
+  ).result;
+  const minutesOf = (r: ScheduleResult, id: string) =>
+    r.blocks
+      .filter((b) => b.taskId === id && b.end > now)
+      .reduce((sum, b) => sum + (b.end - b.start) / MINUTE, 0);
+  return result.status.flatMap((s) => {
+    const task = data.tasks.find((t) => t.id === s.taskId);
+    if (!task || task.kind === "habit" || s.targetDeficit <= 0) return [];
+    const was = Math.round(minutesOf(without, s.taskId));
+    const planned = Math.round(minutesOf(result, s.taskId));
+    if (was - planned < DISPLACED_MIN) return [];
+    return [
+      {
+        taskId: s.taskId,
+        title: task.title,
+        was,
+        planned,
+        belowMinimum: s.minDeficit > 0,
+        routines: fresh.map((t) => t.title),
+      },
+    ];
+  });
 }
 
 /**
@@ -1804,6 +1895,7 @@ export function decisions(
       recommendations: recommendations(input, result),
       impossible,
       noFits: impossible,
+      displaced: [],
     };
   }
   // Each is the plan it really gives: one that reaches no minimum the plan did not is no way
@@ -1817,7 +1909,12 @@ export function decisions(
       (improves(result, o.result) && cutsItsOwn(impossible, o) && solvesWithoutRoutine(input, o)));
   let kept: PlanOption[] | undefined;
   let suggested: Recommendation[] | undefined;
+  let moved: Displaced[] | undefined;
   return {
+    get displaced() {
+      moved ??= displacedByRoutines(from.data, from.now, result);
+      return moved;
+    },
     get options() {
       kept ??= tried.filter(helps);
       return kept;

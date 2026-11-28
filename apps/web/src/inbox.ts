@@ -60,7 +60,12 @@ export interface InboxInputs {
   earlyTrips: EarlyTrip[];
   missedMeals: ReturnType<typeof missedMeals>;
   /** «No llegás a todo» is one decision, whatever its options. */
-  asked: { choose: boolean; recommendations: readonly { message: string }[] };
+  asked: {
+    choose: boolean;
+    recommendations: readonly { message: string }[];
+    /** Deliveries a new routine took time from. */
+    displaced?: readonly { title: string }[];
+  };
 }
 
 /** Cards about the calendar: events to move, the wake-up, places. */
@@ -153,6 +158,8 @@ function planCards(i: InboxInputs): InboxCard[] {
   }
   if (i.asked.choose) cards.push({ title: "No llegás a todo", detail: "Elegí cómo acomodarlo" });
   for (const r of i.asked.recommendations) cards.push({ title: "Sugerencia", detail: r.message });
+  for (const d of i.asked.displaced ?? [])
+    cards.push({ title: clipName(d.title), detail: "Una rutina nueva le saca tiempo" });
   return cards;
 }
 
@@ -193,7 +200,11 @@ export function inboxRows(data: AppData, now: number): InboxRow[] {
     routineShort: routineShortfalls(data, now, data.plan, plan.input),
     earlyTrips: earlyTrips(data, now),
     missedMeals: missedMeals(data, now),
-    asked: { choose: asked.hasOptions, recommendations: asked.recommendations },
+    asked: {
+      choose: asked.hasOptions,
+      recommendations: asked.recommendations,
+      displaced: asked.displaced,
+    },
   });
   return asking(cards).map(({ title, detail, color }) => ({ title, detail, color }));
 }

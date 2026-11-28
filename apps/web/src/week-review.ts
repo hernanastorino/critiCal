@@ -74,8 +74,11 @@ export function weekLeft(data: AppData, now: number): WeekLeft[] {
   for (const c of standingCheckIns(data)) {
     if (blockStartOf(data, c) >= since) involved.add(c.taskId);
   }
+  // Deadline first, then priority (the order of the silos above): a bigger total does not
+  // move a task to the top (SPEC §18 punto 26).
   return progress(data, now)
     .filter((p) => involved.has(p.task.id) && shownTotal(p) > 0)
+    .sort((a, b) => a.deadline - b.deadline || b.task.priority - a.task.priority)
     .map((p) => {
       const activity = data.activities.find((a) => a.id === p.task.activityId);
       const routine = activity?.kind === "rutina";
@@ -90,6 +93,5 @@ export function weekLeft(data: AppData, now: number): WeekLeft[] {
         left: Math.round(p.remainingMinutes * takes),
         assigned: Math.round(shownTotal(p) * takes),
       };
-    })
-    .sort((a, b) => b.assigned - a.assigned);
+    });
 }

@@ -12,17 +12,23 @@ export const MAX_DETECTED_HOURS = 200;
 export function detectedProblem(
   estimate: string,
   min: string,
-): { field: "estimate" | "min"; text: string } | null {
+): { field: "estimate" | "min"; fields: ("estimate" | "min")[]; text: string } | null {
   const own = hoursProblem(estimate, true);
-  if (own) return { field: "estimate", text: own };
+  if (own) return { field: "estimate", fields: ["estimate"], text: own };
   if (isZeroHours(estimate)) {
-    return { field: "estimate", text: "Las horas no pueden ser 0: poné cuánto planificar." };
+    return {
+      field: "estimate",
+      fields: ["estimate"],
+      text: "Las horas no pueden ser 0: poné cuánto planificar.",
+    };
   }
   if (typedHours(estimate) > MAX_DETECTED_HOURS) {
-    return { field: "estimate", text: `Hasta ${MAX_DETECTED_HOURS} h.` };
+    return { field: "estimate", fields: ["estimate"], text: `Hasta ${MAX_DETECTED_HOURS} h.` };
   }
   const low = minimumProblem(min, typedHours(estimate));
-  return low ? { field: "min", text: low } : null;
+  if (!low) return null;
+  // A minimum above the hours is a problem of the pair: both fields say so (SPEC §18 punto 26).
+  return { field: "min", fields: hoursProblem(min) ? ["min"] : ["estimate", "min"], text: low };
 }
 
 /** How many detected tasks «Volver todo lo detectado a estas horas» would change. */

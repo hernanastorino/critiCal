@@ -4,6 +4,7 @@ import { App } from "./App.js";
 import { ErrorBoundary } from "./components/ErrorBoundary.js";
 import { watchRootFontSize } from "./fontCap.js";
 import { startMonitoring } from "./monitoring.js";
+import { registerWorker } from "./registerWorker.js";
 import "./styles.css";
 import { watchUpdates } from "./updates.js";
 
@@ -20,6 +21,7 @@ void startMonitoring();
 // A start that failed offline tries again when the connection is back.
 window.addEventListener("online", () => void startMonitoring());
 watchUpdates();
+registerWorker();
 
 const root = document.getElementById("root");
 if (!root) throw new Error("#root missing");

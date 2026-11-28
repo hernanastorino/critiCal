@@ -162,7 +162,7 @@ function keepTabInside(e: KeyboardEvent, top: HTMLElement) {
   if (!first || !last) return;
   const active = document.activeElement;
   const inside = active instanceof HTMLElement && stops.includes(active);
-  // A heading that took the focus is not a stop: Shift+Tab from it goes to the end.
+  // The sheet itself, holding the focus, is not a stop: Shift+Tab from it goes to the end.
   const lost = !top.contains(active) && !inside;
   const edge = lost || (e.shiftKey ? !inside || active === first : active === last);
   if (!edge) return;
@@ -247,7 +247,7 @@ function pullToClose(el: HTMLElement, close: () => void): () => void {
 /**
  * Makes a sheet a real modal: everything else is inert while it is the top one (even
  * what mounts later, like a tab a notification switches to), focus moves into it (to its
- * heading when `focusFirst`), Escape calls `onEscape`, and focus goes back to whatever
+ * sheet, named by its title, when `focusFirst`), Escape calls `onEscape`, and focus goes back to whatever
  * opened it on closing, or to `fallback` when that is gone (Safari does not focus a tapped
  * button). Returns a guard for the backdrop: true while a tap there should be ignored.
  */
@@ -292,12 +292,14 @@ export function useModal(
       el.setAttribute("aria-labelledby", heading.id);
     }
     if (focusFirst) {
-      // Where it asks to start ([data-autofocus]), else its heading, else its first control.
+      // Where it asks to start ([data-autofocus]); else the sheet itself, which the reader
+      // announces by its name (the title) as a dialog; a sheet with no name starts at its
+      // first control (SPEC §18 punto 26).
+      const named = el.hasAttribute("aria-label") || el.hasAttribute("aria-labelledby");
       const first =
         el.querySelector<HTMLElement>("[data-autofocus]") ??
-        el.querySelector<HTMLElement>("h2") ??
-        el.querySelector<HTMLElement>("button");
-      if (first && first.tagName === "H2" && !first.hasAttribute("tabindex")) first.tabIndex = -1;
+        (named ? el : el.querySelector<HTMLElement>("button"));
+      if (first === el && !el.hasAttribute("tabindex")) el.tabIndex = -1;
       first?.focus({ preventScroll: true });
     }
     const release = el.classList.contains("sheet") ? pullToClose(el, () => onEsc.current()) : null;
@@ -315,8 +317,7 @@ export function useModal(
         !!n && n.isConnected && n !== document.body && !n.closest("[inert]");
       // With another sheet still open, focus goes back into it.
       const lower = stack[stack.length - 1]?.sheet;
-      const below =
-        lower?.querySelector<HTMLElement>("h2") ?? lower?.querySelector<HTMLElement>("button");
+      const below = lower?.tabIndex === -1 ? lower : lower?.querySelector<HTMLElement>("button");
       const preferred = preferFallback ? back.current?.() : null;
       const to = usable(preferred)
         ? preferred

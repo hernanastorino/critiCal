@@ -47,7 +47,9 @@ describe("«Guardar avance» de una entrega con partes", () => {
     expect(screen.queryByText(/se mide por las partes/)).toBeNull();
     fireEvent.change(screen.getByPlaceholderText("40"), { target: { value: "60" } });
     fireEvent.click(screen.getByRole("button", { name: "Guardar avance" }));
-    expect(screen.getByText("Avance guardado: 1h en Informe Lab Física")).toBeTruthy();
+    expect(
+      screen.getByText("Anotaste 1h. Marcá las partes que terminaste para que baje lo que falta."),
+    ).toBeTruthy();
   });
 });
 

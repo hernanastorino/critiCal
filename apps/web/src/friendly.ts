@@ -87,8 +87,14 @@ export function optionLine(
 /** What a task that fits nowhere is: a routine, a materia's weekly hours, or one with a date. */
 export type NoFitKind = "routine" | "hours" | "habit" | "study" | "dated";
 
-/** A task whose minimum does not fit even with the whole time to itself: it is the cause. */
-export function noFit(name: string, kind: NoFitKind): string {
+/**
+ * A task whose minimum does not fit even with the whole time to itself: it is the cause.
+ * `ending`: the week has a day or less left, so a weekly task says only what happens, with
+ * no advice to cut its hours or times (it comes too late; SPEC §18 punto 26).
+ */
+export function noFit(name: string, kind: NoFitKind, ending = false): string {
+  if (ending && kind !== "dated" && kind !== "hours")
+    return `«${name}» no entra esta semana aunque no hubiera nada más: ${kind === "study" ? "quedan menos horas de las que pide" : "quedan menos días de los que necesita"}.`;
   if (kind === "routine")
     return `«${name}» no entra esta semana aunque no hubiera nada más: son más veces de las que caben en los días que quedan. Bajá las veces en Ajustes › Rutinas o elegí «No hacer ${name}».`;
   if (kind === "hours")
@@ -158,3 +164,17 @@ export function loginProblem(params: URLSearchParams): string | null {
  */
 export const skipLoss = (minutes: number, deadline: string) =>
   `Si lo salteás, el plan tiene que encontrar ${minutes >= 60 ? `${Math.round((minutes / 60) * 10) / 10} h`.replace(".", ",") : `${minutes} min`} en otro momento antes de la entrega del ${deadline}.`;
+
+/** What a new routine did to a delivery's plan: «Con Gym pasa de 6h15 a 4h10 planificadas». */
+export function displacedText(d: {
+  was: number;
+  planned: number;
+  belowMinimum: boolean;
+  routines: string[];
+}): string {
+  const names =
+    d.routines.length > 2
+      ? `${d.routines.length} rutinas nuevas`
+      : joinList(d.routines.map((r) => `«${r}»`));
+  return `Con ${names} pasa de ${hours(d.was)} a ${hours(d.planned)} planificadas${d.belowMinimum ? ", menos que su mínimo" : ""}.`;
+}
