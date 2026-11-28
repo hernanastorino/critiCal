@@ -152,8 +152,8 @@ describe("4 y 5. Eventos y versiones del respaldo", () => {
 });
 
 describe("3. El tope de tareas", () => {
-  it("son 800: 2000 tareas congelaban la página unos 36 s", () => {
-    expect(BACKUP_TASKS_MAX).toBe(800);
+  it("son 2000 activas: 2000 tareas congelaban la página unos 36 s con el motor anterior", () => {
+    expect(BACKUP_TASKS_MAX).toBe(2000);
     const d = demoData(FIXED);
     const task = d.tasks.at(0);
     if (!task) throw new Error("falta una tarea");
@@ -163,7 +163,7 @@ describe("3. El tope de tareas", () => {
       units: [],
     }));
     expect(errorOf(exportJson({ ...d, tasks }, FIXED))).toBe(
-      "El respaldo tiene 801 tareas: el máximo son 800.",
+      "El respaldo tiene 2001 tareas activas: el máximo son 2000.",
     );
   });
 });

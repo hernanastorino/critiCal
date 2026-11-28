@@ -11,6 +11,7 @@ export default defineConfig({
         "**/main.tsx",
         "**/*.d.ts",
         "**/testing.ts",
+        "**/legacy/**",
         "**/test-setup.ts",
         "**/vitest.config.ts",
       ],

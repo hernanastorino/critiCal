@@ -73,6 +73,14 @@ const option = (
   taskId?: string,
 ): PlanOption => ({ id, kind, taskId, label, input, result: schedule(input) });
 
+/**
+ * The most tasks (or events) an option kind is offered for. Each option is previewed with
+ * its own full plan, so offering «No hacer» for every one of 500 tasks is 500 plans (and
+ * a Bandeja nobody reads): the first ones are offered, and when they are settled the next
+ * ones come up. Plans with fewer than this are not touched (SPEC §18.8).
+ */
+export const OPTION_TASKS_MAX = 20;
+
 const STEP = 15;
 /** The minimum an option leaves: down to a quarter of an hour, as the sliders do. */
 export const floorStep = (m: number) => Math.floor(m / STEP) * STEP;
@@ -147,6 +155,7 @@ function freeTimeOptions(input: ScheduleInput): PlanOption[] {
 function moveEventOptions(input: ScheduleInput, limit: number): PlanOption[] {
   const options: PlanOption[] = [];
   for (const e of input.events) {
+    if (options.length >= OPTION_TASKS_MAX) break;
     if (!e.flexible || !e.busy || e.allDay || e.start <= input.now || e.start >= limit) continue;
     const to = moveSpot(input, e);
     if (!to) continue;
@@ -174,9 +183,12 @@ function moveEventOptions(input: ScheduleInput, limit: number): PlanOption[] {
  */
 function startEarlierOptions(input: ScheduleInput, pending: Task[]): PlanOption[] {
   const tz = input.settings.timezone;
-  return pending.flatMap((t) => {
-    const from = t.earliestStart;
-    if (from === undefined || from <= input.now) return [];
+  // Each one tries day after day, a plan each: the first ones only.
+  const waiting = pending
+    .filter((t) => t.earliestStart !== undefined && t.earliestStart > input.now)
+    .slice(0, OPTION_TASKS_MAX);
+  return waiting.flatMap((t) => {
+    const from = t.earliestStart as number;
     const at = earlierStart(input, t, from);
     if (at === undefined) return [];
     return [
@@ -225,7 +237,7 @@ function ownOptions(
   input: ScheduleInput,
   short: { taskId: string; minDeficit: number }[],
 ): PlanOption[] {
-  return short.flatMap((s) => {
+  return short.slice(0, OPTION_TASKS_MAX).flatMap((s) => {
     const t = input.tasks.find((x) => x.id === s.taskId) as Task;
     const lowered = Math.max(0, t.minRemainingMinutes - s.minDeficit);
     return [
@@ -267,6 +279,16 @@ const dropOption = (input: ScheduleInput, t: Task) =>
     t.id,
   );
 
+/** The options of the first tasks, until there are `OPTION_TASKS_MAX` (each costs a plan). */
+function firstOptions(tasks: Task[], make: (t: Task) => PlanOption[]): PlanOption[] {
+  const out: PlanOption[] = [];
+  for (const t of tasks) {
+    if (out.length >= OPTION_TASKS_MAX) break;
+    out.push(...make(t));
+  }
+  return out;
+}
+
 /** Cuts to the tasks due by the last deadline in trouble, to make room for the short ones. */
 function cutOptions(
   input: ScheduleInput,
@@ -279,10 +301,12 @@ function cutOptions(
   );
   const deficit = short.reduce((sum, s) => sum + s.minDeficit, 0);
   const options = [
-    ...involved.flatMap((t) => prioritizeOption(input, t, deficit)),
-    ...involved.flatMap((t) => minimumViableOption(input, t)),
+    ...firstOptions(involved, (t) => prioritizeOption(input, t, deficit)),
+    ...firstOptions(involved, (t) => minimumViableOption(input, t)),
   ];
-  for (const t of [...involved].sort((a, b) => a.priority - b.priority)) {
+  // The least important first: the ones a cut costs least.
+  const byPriority = [...involved].sort((a, b) => a.priority - b.priority);
+  for (const t of byPriority.slice(0, OPTION_TASKS_MAX)) {
     const lowered = Math.max(0, t.minRemainingMinutes - deficit);
     // Lowering to zero is just "No hacer", which is offered too.
     if (lowered > 0) options.push(lowerOption(input, t, lowered, deficit));
