@@ -4,14 +4,16 @@
 -- alias 500, minutos 100 000 = BACKUP_MINUTES_MAX, veces por semana 168). Antes de cada
 -- tope se recorta o se acomoda lo que ya estuviera afuera, así la migración no falla.
 
--- Filas derivadas con claves absurdas: se vuelven a bajar en la próxima sincronización.
+-- Solo se borran filas sincronizadas de calendario (derivadas: se vuelven a bajar) con claves
+-- de más de 2000 caracteres. Nada escrito por la persona se borra: se recorta o se acomoda.
 delete from public.calendar_events
   where length(external_id) > 2000 or length(coalesce(calendar_id, '')) > 2000;
 delete from public.calendars where length(external_id) > 2000;
-delete from public.proposals
-  where length(kind) > 100 or pg_column_size(payload) > 262144;
-delete from public.push_subscriptions
-  where length(endpoint) > 2048 or pg_column_size(keys) > 2048;
+update public.proposals set
+  kind = left(kind, 100),
+  payload = case when pg_column_size(payload) > 262144 then '{}' else payload end
+where length(kind) > 100 or pg_column_size(payload) > 262144;
+update public.push_subscriptions set keys = '{}' where pg_column_size(keys) > 2048;
 
 -- activities
 update public.activities set
@@ -147,10 +149,11 @@ alter table public.proposals
   );
 
 -- push_subscriptions
+-- El endpoint es único y lo da el navegador: no se recorta, el tope vale para los nuevos.
 alter table public.push_subscriptions
   add constraint push_subscriptions_limits check (
     length(endpoint) <= 2048 and pg_column_size(keys) <= 2048
-  );
+  ) not valid;
 
 -- settings: `data` ya lo valida un trigger; `state` y el calendario del Plan, acá.
 update public.settings set
