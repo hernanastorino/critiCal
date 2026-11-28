@@ -33,8 +33,13 @@ export function maxLogMinutes(data: AppData, now: number): number {
 }
 
 /** What is wrong with the minutes typed in the log, if anything (empty is fine: 0). */
-/** What the notice says once progress is saved. */
-function savedText(logged: number, title: string): string {
+/**
+ * What the notice says once progress is saved. A task with parts counts what is left by
+ * the parts: minutes alone do not lower «Faltan», and the notice says so (SPEC §18 punto 26).
+ */
+function savedText(logged: number, title: string, partsOpen: boolean): string {
+  if (logged > 0 && partsOpen)
+    return `Anotaste ${hours(logged)}. Marcá las partes que terminaste para que baje lo que falta.`;
   return logged > 0
     ? `Avance guardado: ${hours(logged)} en ${clipName(title)}`
     : `Avance guardado en ${clipName(title)}`;
@@ -403,7 +408,9 @@ export function TaskDetail({
                     made = after.planHistory?.at(-1);
                   },
                 );
-                toast.show(savedText(logged, task.title), {
+                const partsOpen =
+                  units.length === 0 && task.units.some((u) => !u.doneAt && !u.skipped);
+                toast.show(savedText(logged, task.title, partsOpen), {
                   undo: () => {
                     if (made) dispatch({ type: "undoPlan", only: made });
                   },

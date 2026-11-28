@@ -6,7 +6,6 @@ import {
   focusWeekAt,
   isRunning,
   progress,
-  refreshPlan,
   semesterLabel,
   shownTotal,
   siloWeekFit,
@@ -23,7 +22,8 @@ import { useToast } from "./Toast.js";
 let pastOpen = false;
 
 export function Silos() {
-  const { data, now, dispatch, routineShort } = useStore();
+  const store = useStore();
+  const { data, now, dispatch, routineShort, result: planned } = store;
   const tz = data.settings.timezone;
   const [showArchived, setShowArchived] = useState(false);
   // Only the ones whose materia still exists: recovering a task of a deleted one would lead nowhere.
@@ -48,12 +48,11 @@ export function Silos() {
   // Routines (Gym, etc.) live in Ajustes → Rutinas: they are not silos to empty.
   const isRoutine = (t: AppTask) =>
     data.activities.find((a) => a.id === t.activityId)?.kind === "rutina";
-  const planned = refreshPlan(data, now).result;
   const levels = new Map(planned.status.map((s) => [s.taskId, s.level]));
   const { current: items, past } = splitPastSilos(
     progress(data, now, focusWeekAt(data, now))
       .filter((p) => !isRoutine(p.task))
-      .sort((a, b) => a.deadline - b.deadline),
+      .sort((a, b) => a.deadline - b.deadline || b.task.priority - a.task.priority),
     tz,
     // The real week, not the planned one: planning next week does not make this week's
     // deliveries «anteriores» (they are still ahead or just due).
@@ -89,7 +88,10 @@ export function Silos() {
           ? "esta semana"
           : "la semana próxima"
         : dueDate(tz, p.deadline, now);
-    const fit = siloWeekFit(data, now, p, planned);
+    // Said only while the Bandeja still asks about the plan: the same plan, the same verdict.
+    const raw = siloWeekFit(data, now, p, planned);
+    const asks = !!raw && store.planAsks;
+    const fit = asks ? raw : undefined;
     const overdue = p.task.kind !== "habit" && p.deadline <= now && p.remainingMinutes > 0;
     return (
       <button

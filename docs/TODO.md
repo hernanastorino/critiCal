@@ -96,17 +96,7 @@ Cuando el usuario dé los textos nuevos, se cambian en un PR y se actualiza la S
 1. **Probar con la cuenta de prueba local** (Supabase en Docker) y **en la preview de un PR**, no solo en modo demo (SPEC §17). Sirve para lo que la demo no cubre: carga paginada con más de 1000 registros, pantalla de «sin conexión» con «Reintentar», Deshacer tras guardar contra la base.
 2. **Borradores por dispositivo y validación contra la base** (decidido el 2026-11-28, SPEC §18 punto 21; trabajo de código para una hija). Un borrador de formulario vive en el dispositivo, no en la cuenta. Al seguir cualquier acción desde un borrador (guardar, elegir, aceptar), se valida contra la base (unicidad, reglas, esquema) antes de aplicarlo, como si fuera nuevo; si ya no vale, avisa y no pisa nada.
 3. **Esperas fijas en los e2e**: quedan `waitForTimeout` en 7 archivos (`bajas-32b`, `bajas-46`, `bandeja-partes`, `helpers.ts`, `escape-formularios`, `medias-37`, `minimo-unico`). Cambiarlas por esperas a un estado visible.
-4. **Bajas abiertas** (Demo de pruebas, 375×812; verificadas contra el código el 2026-11-28):
-   - Al abrir una hoja el foco cae en el título (42.ª).
-   - Silos reordena una tarea al primer lugar tras un Total grande (42.ª).
-   - «Horas para lo detectado» con 2 h y mínimo 5 h marca solo «Mínimo» y deja `aria-invalid` vacío en «Horas» (41.ª).
-   - 7 rutinas nuevas desplazan estudio (Parcial Física I 6h15 → 4h10) sin aviso en la Bandeja (41.ª).
-   - Domingo 22:30, «entran 0h de 4h» aconseja «Bajá sus horas en Ajustes › Materias» (44.ª; texto en `friendly.ts`).
-   - Un silo creado el sábado avisa «no entra» en su primera vista (44.ª).
-   - Tras «Usar tiempo libre» la sección se va de la Bandeja, pero los silos dicen «entran 6h30 de 10h» (44.ª).
-   - «Avance guardado: 3h» en una tarea con partes no baja «Faltan» (por diseño: cuenta por partes; el aviso confunde; `TaskDetail.tsx`) (43.ª).
-   - `sw.js` no cargó una vez en la demo normal en producción (2026-11-28); no se reprodujo, mirar si reaparece.
-5. **Motor** (baja prioridad): `minimumsFit` crece con el cuadrado de las tareas (800 tareas, 3 s; 2000, 36 s). El respaldo acepta hasta 800 (SPEC §18 punto 19).
+4. **Motor** (baja prioridad): `minimumsFit` crece con el cuadrado de las tareas (800 tareas, 3 s; 2000, 36 s). El respaldo acepta hasta 800 (SPEC §18 punto 19).
 
 ## 6. En validación
 

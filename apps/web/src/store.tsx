@@ -1886,6 +1886,8 @@ interface Store {
   /** Meals of the coming week with no room near their time. */
   missedMeals: ReturnType<typeof missedMeals>;
   inboxCount: number;
+  /** The Bandeja still asks about the plan (options or tasks that fit nowhere). */
+  planAsks: boolean;
 }
 
 type DistributiveOmit<T, K extends keyof T> = T extends unknown ? Omit<T, K> : never;
@@ -1956,6 +1958,8 @@ export function StoreProvider({
     };
   }, [data, now]);
   const counted = useRef<InboxInputs["asked"] | null>(null);
+  // Whether the Bandeja asks about the plan, as last worked out (Silos reads it, never the decisions).
+  const planAsks = useRef(false);
   const [settled, setSettled] = useState(plan);
   useEffect(() => {
     if (plan.peek()) {
@@ -1977,10 +1981,12 @@ export function StoreProvider({
     const asked =
       (settled === plan ? plan.get() : plan.peek()) ??
       (counted.current === null ? plan.get() : undefined);
+    if (asked) planAsks.current = asked.hasOptions || asked.impossible.length > 0;
     if (asked)
       counted.current = {
         choose: asked.hasOptions,
         recommendations: asked.recommendations,
+        displaced: asked.displaced,
       };
     // Signed in, the server times event addresses by itself; the demo has no server.
     const where = unlocated(data, visibleEvents(data), now).map((u) =>
@@ -2007,6 +2013,7 @@ export function StoreProvider({
         return plan.get();
       },
       result: r.result,
+      planAsks: planAsks.current,
       unlocated: where,
       pinShort,
       routineShort,

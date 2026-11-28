@@ -107,7 +107,7 @@ describe("Avance: tope del día", () => {
     expect(screen.queryByText(/^Avance guardado/)).toBeNull();
     fireEvent.change(field, { target: { value: "120" } });
     fireEvent.click(sheet.getByRole("button", { name: "Guardar avance" }));
-    expect(screen.getByText(/^Avance guardado: 2h/)).toBeTruthy();
+    expect(screen.getByText(/^Anotaste 2h\. Marcá las partes/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Deshacer" }));
     expect([total(), week()]).toEqual(before);
   });

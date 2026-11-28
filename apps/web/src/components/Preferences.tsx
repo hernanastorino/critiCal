@@ -544,8 +544,10 @@ export function DetectedDefaults() {
                   inputMode="text"
                   aria-label={`Horas de ${label}`}
                   value={form[kind]?.estimate}
-                  aria-invalid={problem?.field === "estimate" ? true : undefined}
-                  aria-describedby={problem?.field === "estimate" ? `detected-${kind}` : undefined}
+                  aria-invalid={problem?.fields.includes("estimate") ? true : undefined}
+                  aria-describedby={
+                    problem?.fields.includes("estimate") ? `detected-${kind}` : undefined
+                  }
                   onChange={(e) => set("estimate", e.target.value)}
                 />
               </label>
@@ -555,8 +557,10 @@ export function DetectedDefaults() {
                   inputMode="text"
                   aria-label={`Mínimo de ${label}`}
                   value={form[kind]?.min}
-                  aria-invalid={problem?.field === "min" ? true : undefined}
-                  aria-describedby={problem?.field === "min" ? `detected-${kind}` : undefined}
+                  aria-invalid={problem?.fields.includes("min") ? true : undefined}
+                  aria-describedby={
+                    problem?.fields.includes("min") ? `detected-${kind}` : undefined
+                  }
                   onChange={(e) => set("min", e.target.value)}
                 />
               </label>

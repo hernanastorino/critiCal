@@ -118,8 +118,8 @@ describe("Ajustes as a modal", () => {
     const late = document.createElement("div");
     container.querySelector(".app")?.appendChild(late);
     await waitFor(() => expect(late.inert).toBe(true));
-    expect(document.activeElement?.textContent).toBe("Ajustes");
     const dialog = screen.getByRole("dialog", { name: "Ajustes" });
+    expect(document.activeElement).toBe(dialog);
     fireEvent.click(screen.getByRole("button", { name: /Reglas/ }));
     fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Escape" });
     expect(screen.getByRole("dialog", { name: "Ajustes" })).toBe(dialog);

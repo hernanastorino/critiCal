@@ -32,6 +32,8 @@ export default defineConfig({
       filename: "sw.ts",
       injectManifest: { globPatterns: ["**/*.{js,css,html,png,svg,webmanifest}"] },
       includeAssets: ["favicon.png", "apple-touch-icon.png", "privacy.html"],
+      // The page registers it (src/registerWorker.ts), so a failure retries and is reported.
+      injectRegister: false,
       registerType: "autoUpdate",
       manifest: {
         name: "critiCal",

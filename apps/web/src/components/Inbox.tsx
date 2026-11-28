@@ -21,6 +21,7 @@ import {
   time,
 } from "../format.js";
 import {
+  displacedText,
   FREE_TODAY,
   mealNoRoom,
   type NoFitKind,
@@ -44,6 +45,7 @@ import {
   mealOffers,
   onlyImpossibleLeft,
   refreshPlan,
+  weekEnding,
 } from "../planning.js";
 import { hoursRange, preferenceMisfits } from "../preferredHours.js";
 import { hoursTooShort } from "../routineHours.js";
@@ -208,7 +210,11 @@ export function Inbox({
       earlyTrips,
       clashes,
       missedMeals,
-      asked: { choose: decisions.hasOptions, recommendations: decisions.recommendations },
+      asked: {
+        choose: decisions.hasOptions,
+        recommendations: decisions.recommendations,
+        displaced: decisions.displaced,
+      },
     }).length === 0;
 
   // Addresses being timed now, and the most there were at once: «Calculando traslados 3 de 8».
@@ -666,7 +672,11 @@ export function Inbox({
               <div key={t.id} className="card" style={{ ["--c" as string]: "var(--warn)" }}>
                 <div className="title">«{t.title}» no entra</div>
                 <RoyLine anim="hombros" size={ELEGI_ROY} uniform>
-                  {noFit(t.title, noFitKind(t, data.activities, data.settings.slotMinutes))}
+                  {noFit(
+                    t.title,
+                    noFitKind(t, data.activities, data.settings.slotMinutes),
+                    weekEnding(tz, now),
+                  )}
                 </RoyLine>
               </div>
             ))}
@@ -743,6 +753,16 @@ export function Inbox({
             >
               Hacelo por hoy
             </button>
+          </div>
+        ))}
+
+        {decisions.displaced.length > 0 && (
+          <div className="section-title">Una rutina nueva le saca tiempo</div>
+        )}
+        {decisions.displaced.map((d) => (
+          <div key={d.taskId} className="card" style={{ ["--c" as string]: "var(--warn)" }}>
+            <div className="title">{clipName(d.title)}</div>
+            <p className="meta">{displacedText(d)}</p>
           </div>
         ))}
 

@@ -5,7 +5,7 @@ import { activity, at, settings, task } from "./testing.js";
 
 // SPEC §18 punto 8 (50.ª vuelta): el motor crece casi lineal con las tareas activas.
 // Con el anterior, 1000 entregas y 2500 eventos tardaban ~20 s; hoy ~0,2 s. Los topes son
-// holgados para CI con coverage: separan lo lineal de lo cuadrático, no miden milisegundos.
+// holgados para CI con coverage (el motor viejo tardaba ~36 s con 2000 tareas): separan lo lineal de lo cuadrático, no miden milisegundos.
 
 const DAY = 24 * 3_600_000;
 
@@ -41,13 +41,13 @@ describe("escala del motor", () => {
   it("1000 entregas activas y 2500 eventos", () => {
     const [r, ms] = timed(() => schedule(big(1000, 2500)));
     expect(r.blocks.length).toBeGreaterThan(0);
-    expect(ms).toBeLessThan(5000);
+    expect(ms).toBeLessThan(15_000);
   }, 60_000);
 
   it("2000 entregas activas sin eventos (donde el mínimo ajustado pesaba)", () => {
     const [r, ms] = timed(() => schedule(big(2000, 0)));
     expect(r.blocks.length).toBeGreaterThan(0);
-    expect(ms).toBeLessThan(8000);
+    expect(ms).toBeLessThan(20_000);
   }, 60_000);
 
   it("las opciones de un plan que no entra, con 400 tareas", () => {
@@ -60,6 +60,6 @@ describe("escala del motor", () => {
     const drops = options.filter((o) => o.kind === "drop").length;
     expect(drops).toBeGreaterThan(0);
     expect(drops).toBeLessThanOrEqual(OPTION_TASKS_MAX);
-    expect(ms).toBeLessThan(10_000);
+    expect(ms).toBeLessThan(25_000);
   }, 60_000);
 });

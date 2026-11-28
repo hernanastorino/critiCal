@@ -99,8 +99,10 @@ describe("Horas para lo detectado", () => {
     fireEvent.change(minField, { target: { value: "50" } });
     fireEvent.change(hoursField, { target: { value: "10" } });
     fireEvent.click(screen.getByRole("button", { name: "Guardar horas" }));
+    // The minimum above the hours is a problem of the pair: both fields say so (SPEC §18.26).
     expect(minField.getAttribute("aria-invalid")).toBe("true");
-    expect(document.activeElement).toBe(minField);
+    expect(hoursField.getAttribute("aria-invalid")).toBe("true");
+    expect(document.activeElement).toBe(hoursField);
     expect(screen.queryByText("Horas guardadas")).toBeNull();
   });
 
