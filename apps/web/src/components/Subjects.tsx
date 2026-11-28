@@ -293,22 +293,20 @@ function ActivityRow({
   const problem = nameProblem ?? numberProblem ?? blockProblem ?? windowProblem?.message;
   // Brought back from a draft: saving first reads the database again (SPEC §18.21).
   const restored = useRef(dirty).current;
+  const toSave = (): Activity => ({
+    ...savedActivity(activity, form, maxSession, minBlock),
+    // Another form may have taken this colour meanwhile.
+    color: taken.has(form.color.toLowerCase())
+      ? nextColor(data.activities.filter((a) => a.id !== activity.id))
+      : form.color,
+    startAfter: activity.kind === "rutina" ? undefined : (startAfter ?? undefined),
+  });
   const submit = (parent: Element | null) => {
     if (!hoursOk || hoursTiny || problem || startAfter === null) {
       focusFirstInvalid(parent);
       return;
     }
-    dispatch({
-      type: "saveActivity",
-      activity: {
-        ...savedActivity(activity, form, maxSession, minBlock),
-        // Another form may have taken this colour meanwhile.
-        color: taken.has(form.color.toLowerCase())
-          ? nextColor(data.activities.filter((a) => a.id !== activity.id))
-          : form.color,
-        startAfter: activity.kind === "rutina" ? undefined : (startAfter ?? undefined),
-      },
-    });
+    dispatch({ type: "saveActivity", activity: toSave() });
     if (studies && weekly !== studyHours)
       dispatch({
         type: "weeklyStudy",

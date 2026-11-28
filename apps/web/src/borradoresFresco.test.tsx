@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Connected } from "./Connected.js";
 import { Places } from "./components/Places.js";
@@ -62,18 +62,15 @@ describe("guardar desde un borrador lee la base primero", () => {
     await applyWrites(seed.client, diffData(emptyData(), withPlaces([casa])));
     draftOfNewPlace();
     await openPlaces(tables);
-    const field = screen.getByPlaceholderText("Facu") as HTMLInputElement;
-    expect(field.value).toBe("Facultad");
+    expect(screen.getByDisplayValue("Facultad")).toBeTruthy();
     expect(screen.queryByText(/Ya tenés un lugar con ese nombre/)).toBeNull();
     // Meanwhile another device saves «Facultad».
     await applyWrites(seed.client, diffData(withPlaces([casa]), withPlaces([casa, otro])));
-    await act(async () => {
-      fireEvent.click(screen.getByText("Guardar"));
-    });
+    fireEvent.click(screen.getByText("Guardar"));
     await waitFor(() =>
       expect(screen.getAllByText(/Ya tenés un lugar con ese nombre/).length).toBeGreaterThan(0),
     );
-    expect(field.getAttribute("aria-invalid")).toBe("true");
+    expect(screen.getByDisplayValue("Facultad").getAttribute("aria-invalid")).toBe("true");
     expect((tables.get("places") ?? []).filter((p) => p.name === "Facultad")).toHaveLength(1);
   });
 
@@ -83,9 +80,7 @@ describe("guardar desde un borrador lee la base primero", () => {
     await applyWrites(seed.client, diffData(emptyData(), withPlaces([casa])));
     draftOfNewPlace();
     await openPlaces(tables);
-    await act(async () => {
-      fireEvent.click(screen.getByText("Guardar"));
-    });
+    fireEvent.click(screen.getByText("Guardar"));
     await waitFor(() => expect(screen.queryByPlaceholderText("Facu")).toBeNull());
     expect(screen.getAllByText("Facultad").length).toBeGreaterThan(0);
   });

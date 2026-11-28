@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { Places } from "./components/Places.js";
 import { ToastProvider } from "./components/Toast.js";
@@ -29,7 +29,6 @@ const mount = (places: Place[]) =>
       </ToastProvider>
     </StoreProvider>,
   );
-const nameField = () => screen.getByPlaceholderText("Facu") as HTMLInputElement;
 const keyOf = (scope: string) => `critical.drafts:${scope}`;
 
 describe("borradores por dispositivo (SPEC §18.21)", () => {
@@ -120,7 +119,7 @@ describe("un lugar a medio editar y la base (SPEC §18.21)", () => {
     setDraftScope("otra");
     setDraftScope("demo");
     mount([casa, facu]);
-    expect(nameField().value).toBe("Facultad de Ingeniería");
+    expect(screen.getByDisplayValue("Facultad de Ingeniería")).toBeTruthy();
   });
 
   it("si el lugar se borró desde otro dispositivo, avisa y descarta el borrador", () => {
@@ -139,7 +138,7 @@ describe("un lugar a medio editar y la base (SPEC §18.21)", () => {
     setDraftScope("otra");
     setDraftScope("demo");
     mount([casa]);
-    expect(nameField().value).toBe("Gimnasio");
+    expect(screen.getByDisplayValue("Gimnasio")).toBeTruthy();
     expect(screen.queryByText("Este lugar ya no existe.")).toBeNull();
   });
 
@@ -151,10 +150,8 @@ describe("un lugar a medio editar y la base (SPEC §18.21)", () => {
     setDraftScope("demo");
     mount([casa]);
     expect(screen.getAllByText(/Ya tenés un lugar con ese nombre/).length).toBeGreaterThan(0);
-    await act(async () => {
-      fireEvent.click(screen.getByText("Guardar"));
-    });
+    fireEvent.click(screen.getByText("Guardar"));
     expect(screen.getAllByText(/Ya tenés un lugar con ese nombre/).length).toBeGreaterThan(0);
-    expect(nameField().getAttribute("aria-invalid")).toBe("true");
+    expect(screen.getByDisplayValue("casa").getAttribute("aria-invalid")).toBe("true");
   });
 });

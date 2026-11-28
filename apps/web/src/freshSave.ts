@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { type Dispatch, useEffect, useRef, useState } from "react";
 import { useSync } from "./Connected.js";
 
 /**
@@ -10,7 +10,7 @@ import { useSync } from "./Connected.js";
  * `submit` is the form's own save, with its checks; it is called after the fresh data reached the
  * screen, so a name now taken or a place now gone stops it in its own field as usual.
  */
-export function useFreshSave<T>(restored: boolean, submit: (arg: T) => void): (arg: T) => void {
+export function useFreshSave<T>(restored: boolean, submit: Dispatch<T>): Dispatch<T> {
   const sync = useSync();
   const stale = useRef(restored);
   const latest = useRef(submit);
