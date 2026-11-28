@@ -22,7 +22,8 @@ import { useToast } from "./Toast.js";
 let pastOpen = false;
 
 export function Silos() {
-  const { data, now, dispatch, routineShort, result: planned, decisions } = useStore();
+  const store = useStore();
+  const { data, now, dispatch, routineShort, result: planned } = store;
   const tz = data.settings.timezone;
   const [showArchived, setShowArchived] = useState(false);
   // Only the ones whose materia still exists: recovering a task of a deleted one would lead nowhere.
@@ -89,7 +90,9 @@ export function Silos() {
         : dueDate(tz, p.deadline, now);
     // Said only while the Bandeja still asks about the plan: the same plan, the same verdict.
     const raw = siloWeekFit(data, now, p, planned);
-    const fit = raw && (decisions.hasOptions || decisions.impossible.length > 0) ? raw : undefined;
+    // `decisions` is read only now: it replans once per option, so never on every render.
+    const asks = !!raw && (store.decisions.hasOptions || store.decisions.impossible.length > 0);
+    const fit = asks ? raw : undefined;
     const overdue = p.task.kind !== "habit" && p.deadline <= now && p.remainingMinutes > 0;
     return (
       <button
