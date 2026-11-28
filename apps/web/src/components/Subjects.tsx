@@ -247,6 +247,7 @@ function ActivityRow({
   onRemove: () => void;
 }) {
   const { data, now, dispatch } = useStore();
+  const toast = useToast();
   const key = `activity:${activity.id}`;
   const [startAfter, setStartAfter, startSaved, startDirty] = useDraft<
     Activity["startAfter"] | null
@@ -301,7 +302,26 @@ function ActivityRow({
       : form.color,
     startAfter: activity.kind === "rutina" ? undefined : (startAfter ?? undefined),
   });
+  // Saved before: it is read again first, and one another tab deleted is not written back.
+  const existed = useRef(data.activities.some((a) => a.id === activity.id)).current;
+  const goneText =
+    activity.kind === "rutina" ? "Esta rutina ya no existe." : "Esta materia ya no existe.";
+  // Waiting for the fresh read: if the row disappears in the meantime (deleted elsewhere), it says so.
+  const waitingRead = useRef(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only at the unmount
+  useEffect(
+    () => () => {
+      if (waitingRead.current) toast.show(goneText);
+    },
+    [],
+  );
   const submit = (parent: Element | null) => {
+    waitingRead.current = false;
+    if (existed && !data.activities.some((a) => a.id === activity.id)) {
+      toast.show(goneText);
+      setOpen(false);
+      return;
+    }
     if (!hoursOk || hoursTiny || problem || startAfter === null) {
       focusFirstInvalid(parent);
       return;
@@ -319,7 +339,11 @@ function ActivityRow({
     formSaved(savedForm(form, maxSession, minBlock));
     setOpen(false);
   };
-  const saveFresh = useFreshSave(restored, submit);
+  const saveRead = useFreshSave(restored, submit, existed);
+  const saveFresh = (parent: Element | null) => {
+    waitingRead.current = true;
+    saveRead(parent);
+  };
   const saved = activity.name;
   // A long name would wrap the button onto two lines.
   const named = saved.length > 24 ? "" : ` ${saved}`;

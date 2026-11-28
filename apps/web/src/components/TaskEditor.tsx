@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { readSheetDraft, SHEET_PREFIX, writeSheetDraft } from "../drafts.js";
 import { type Activity, addDays, localParts, zonedInstant } from "../engine.js";
 import { clipName, dayDate, hours, isHhmm, minutesToHhmm } from "../format.js";
+import { useFreshSave } from "../freshSave.js";
 import { learnedHours, learnedNote } from "../learnedDefaults.js";
 import {
   dateYearInRange,
@@ -341,11 +342,16 @@ export function TaskEditor({
   const gone = !!task && (!live || (live.kind === "habit" && live.status !== "active"));
   const closing = useRef(onClose);
   closing.current = onClose;
+  const say = useRef(toast.show);
+  say.current = toast.show;
   useEffect(() => {
     if (!gone) return;
     writeSheetDraft("editor", null);
+    say.current("Esta tarea ya no existe.");
     closing.current();
   }, [gone]);
+  // An edit reads the database first: another tab may have deleted the task (SPEC §18.25).
+  const existed = useRef(!!task && !gone).current;
   // A new routine typed in the sheet asks too (its draft is not the editor's form).
   const routineDirty = newRoutine && routineDraft[3];
   const askClose = () => (dirty || routineDirty ? setAsking(true) : done());
@@ -494,7 +500,8 @@ export function TaskEditor({
   ].filter(Boolean).length;
   const alertRole = shown === 1 ? ("alert" as const) : undefined;
 
-  const save = () => {
+  const saveNow = () => {
+    if (gone) return;
     setTried(true);
     // A part typed but not added is not lost: it is added now, or its error is said.
     const pending = parseUnit(unitTitle);
@@ -606,6 +613,8 @@ export function TaskEditor({
     onSaved?.(next);
     done();
   };
+
+  const save = useFreshSave<void>(false, saveNow, existed);
 
   return (
     <>
@@ -1069,7 +1078,7 @@ export function TaskEditor({
                 type="button"
                 className="btn primary"
                 aria-disabled={startBlocked || hoursBlocked ? true : undefined}
-                onClick={save}
+                onClick={() => save()}
               >
                 Guardar
               </button>

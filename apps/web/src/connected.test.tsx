@@ -70,6 +70,14 @@ function calendarClient() {
       }),
     upsert: (rows: unknown) => {
       writes.push({ table, rows });
+      // What is saved is read back (an edit reads the database first, SPEC §18.25).
+      if (["activities", "tasks", "task_units"].includes(table) && Array.isArray(rows))
+        tables[table] = [
+          ...(tables[table] ?? []).filter(
+            (old) => !rows.some((r) => r.id === (old as { id?: string }).id),
+          ),
+          ...rows,
+        ];
       return Promise.resolve({ error: null });
     },
     insert: () => Promise.resolve({ error: null }),
@@ -114,8 +122,9 @@ describe("Connected", () => {
 
     // Adjusting keeps the link to the event: no second card for the same parcial.
     fireEvent.click(screen.getByText("Ajustar"));
+    // Saving an edit reads the database first (SPEC §18.25), so it lands a moment later.
     fireEvent.click(screen.getByText("Guardar"));
-    expect(screen.queryByText("Detectado en tu calendario")).toBeNull();
+    await waitFor(() => expect(screen.queryByText("Detectado en tu calendario")).toBeNull());
     expect(screen.getByText("Todo al día ✓")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: /Semana/ }));

@@ -1844,6 +1844,23 @@ input[type="radio"]:disabled {
   margin-bottom: var(--space-2);
 }
 
+/* The notice that a save was refused sits above every sheet (Ajustes too), so its button can be reached. */
+.notices.over {
+  position: fixed;
+  top: calc(var(--safe-t) + 8px);
+  left: 12px;
+  right: 12px;
+  z-index: 80;
+  margin: 0;
+}
+
+@media (min-width: 720px) {
+  .notices.over {
+    left: auto;
+    width: 380px;
+  }
+}
+
 .notice {
   border-radius: var(--radius-m);
   padding: var(--space-3) var(--space-3);

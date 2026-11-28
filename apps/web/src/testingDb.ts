@@ -30,7 +30,14 @@ const uuid = () => {
 /** The error PostgREST gives for a foreign key or a unique index. */
 const refused = (code: string) => ({ error: { code, message: `refused ${code}` } });
 
-export function dbClient(userId: string, tables: Map<string, Row[]> = new Map<string, Row[]>()) {
+/** What a test makes the database refuse: a code (Postgres error class) for a row going in, or nothing. */
+export type Refuse = (table: string, row: Row) => string | undefined;
+
+export function dbClient(
+  userId: string,
+  tables: Map<string, Row[]> = new Map<string, Row[]>(),
+  refuse?: Refuse,
+) {
   const rowsOf = (table: string): Row[] => {
     const rows = tables.get(table) ?? [];
     tables.set(table, rows);
@@ -48,6 +55,8 @@ export function dbClient(userId: string, tables: Map<string, Row[]> = new Map<st
     inserting: boolean,
   ): { row: Row } | { code: string } => {
     const row: Row = { user_id: userId, ...input };
+    const code = refuse?.(table, row);
+    if (code) return { code };
     if (inserting && !KEYS.has(table) && cell(row, "id") === undefined) row.id = uuid();
     if (table === "bus_routes") {
       const places = new Set(rowsOf("places").map((p) => p.id));

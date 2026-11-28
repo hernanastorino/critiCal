@@ -1,6 +1,6 @@
 import type { Session, SupabaseClient } from "@supabase/supabase-js";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
-import { Connected } from "./Connected.js";
+import { ACCESS_LOST, Connected } from "./Connected.js";
 import { BusPrefetch } from "./components/BusPrefetch.js";
 import { Celebrations } from "./components/Celebrations.js";
 import { resumeFirstSteps } from "./components/FirstSteps.js";
@@ -390,6 +390,12 @@ export function InviteGate({
   // Asked for each account signed in, and again on coming back to the app: an
   // invitation given or taken away meanwhile shows up.
   useEffect(() => (uid ? check() : undefined), [check, uid]);
+  // The database refused the account for lack of access: asked again at once.
+  useEffect(() => {
+    const lost = () => void check();
+    window.addEventListener(ACCESS_LOST, lost);
+    return () => window.removeEventListener(ACCESS_LOST, lost);
+  }, [check]);
   useEffect(() => {
     const again = () => {
       if (document.visibilityState === "visible") check();

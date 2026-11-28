@@ -591,6 +591,16 @@ export function withoutDeleted(before: AppData, server: AppData, local: AppData)
   };
 }
 
+/**
+ * The database no longer lets this account in: the session is not accepted (401) or the
+ * row-level security refuses it (403, `42501`), as when the invitation was taken away.
+ */
+export const isLostAccess = (e: unknown) => {
+  if (typeof e !== "object" || !e) return false;
+  const { code, status } = e as { code?: unknown; status?: unknown };
+  return code === "42501" || code === "PGRST301" || status === 401 || status === 403;
+};
+
 /** A write that points at a row another device deleted (Postgres foreign key violation). */
 export const isMissingParent = (e: unknown) =>
   typeof e === "object" && !!e && (e as { code?: unknown }).code === "23503";
@@ -1012,14 +1022,14 @@ export async function applyWrites(client: SupabaseClient, w: Writes): Promise<vo
 export async function applyWritesEach(
   client: SupabaseClient,
   w: Writes,
-): Promise<{ table: string; error: unknown }[]> {
-  const refused: { table: string; error: unknown }[] = [];
+): Promise<{ table: string; row: Row; error: unknown }[]> {
+  const refused: { table: string; row: Row; error: unknown }[] = [];
   const each = async (table: string, rows: Row[], options?: object) => {
     for (const row of rows) {
       const { error } = await client.from(table).upsert([row], options);
       if (!error) continue;
       if (!isPermanent(error)) throw error;
-      refused.push({ table, error });
+      refused.push({ table, row, error });
     }
   };
   for (const table of WRITE_ORDER)
@@ -1029,4 +1039,43 @@ export async function applyWritesEach(
   // Deletes have nothing the database could refuse but the network.
   await applyWrites(client, { upserts: [], inserts: [], deletes: w.deletes });
   return refused;
+}
+
+/** The tasks a refused row belongs to: its own id for a task, `task_id` for its parts. */
+export function refusedTaskIds(refused: { table: string; row: Row }[]): string[] {
+  const ids = refused.flatMap(({ table, row }) => {
+    const id = table === "tasks" ? row.id : table === "task_units" ? row.task_id : undefined;
+    return typeof id === "string" ? [id] : [];
+  });
+  return [...new Set(ids)];
+}
+
+/**
+ * A save is all or nothing (SPEC §18.25): when the database refused a part of a task (its
+ * units), what of that task did get written is undone, so the database holds the task as it
+ * was before: a new one is deleted (its parts go with it), an edited one gets its old rows back.
+ * `before` is what the database held, `after` what was being written.
+ */
+export async function revertTasks(
+  client: SupabaseClient,
+  before: AppData,
+  after: AppData,
+  ids: string[],
+): Promise<void> {
+  const gone = ids.filter((id) => !before.tasks.some((t) => t.id === id));
+  const kept = ids.filter((id) => before.tasks.some((t) => t.id === id));
+  const only = (d: AppData, list: string[]): AppData => ({
+    ...before,
+    tasks: d.tasks.filter((t) => list.includes(t.id)),
+  });
+  // The old copy of the edited ones goes back (and the parts that were added go away).
+  await applyWrites(client, diffData(only(after, kept), only(before, kept)));
+  // Deleting a task takes its units, blocks and check-ins along (FK cascade).
+  if (gone.length) {
+    await applyWrites(client, {
+      upserts: [],
+      inserts: [],
+      deletes: [{ table: "tasks", ids: gone }],
+    });
+  }
 }

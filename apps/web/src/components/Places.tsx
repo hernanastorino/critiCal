@@ -656,7 +656,11 @@ function PlaceForm({
   // Brought back from a draft: saving first reads the database again, so a name another device
   // took meanwhile is said in its field (SPEC §18.21).
   const restored = useRef(dirty).current;
+  // Editing a place that was saved: it is read again before saving, and one that another tab
+  // deleted is not written back (the list says it is gone, SPEC §18.25).
+  const existed = useRef((data.places ?? []).some((p) => p.id === place.id)).current;
   const submit = () => {
+    if (existed && !(data.places ?? []).some((p) => p.id === place.id)) return;
     if (blocked) {
       setTried(true);
       fields[field].current?.focus();
@@ -686,7 +690,7 @@ function PlaceForm({
       travelMode: travelMode === "bus" ? "bus" : undefined,
     });
   };
-  const saveFresh = useFreshSave(restored, submit);
+  const saveFresh = useFreshSave(restored, submit, existed);
   return (
     <div className="card">
       <label className="field">
