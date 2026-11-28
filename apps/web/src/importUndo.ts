@@ -7,7 +7,11 @@ import type { AppData } from "./model.js";
  * versioned came after it: a later change goes first, and once taken back the load is the last
  * one again.
  */
-type Entry = { before: AppData; last: unknown; extras: Promise<() => Promise<void>> | null };
+interface Entry {
+  before: AppData;
+  last: unknown;
+  extras: Promise<() => Promise<void>> | null;
+}
 const stack: Entry[] = [];
 
 /** Remembers `before`, replaced by `after` (what the import stored). */
