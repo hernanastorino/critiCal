@@ -142,7 +142,7 @@ describe("un lugar a medio editar y la base (SPEC §18.21)", () => {
     expect(screen.queryByText("Este lugar ya no existe.")).toBeNull();
   });
 
-  it("el nombre ya tomado sale como error en su campo y no se guarda", async () => {
+  it("el nombre ya tomado sale como error en su campo y no se guarda", () => {
     const nuevo: Place = { id: "nuevo", name: "", aliases: [] };
     // Another device added «Casa» meanwhile.
     localStorage.setItem(keyOf("demo"), typed(nuevo, "casa", false));
