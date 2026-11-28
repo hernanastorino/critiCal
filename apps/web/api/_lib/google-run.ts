@@ -1,4 +1,5 @@
 // The steps of a Google sync, shared by the app's sync call, the webhook and the cron.
+import { clip, SYNC_COLOR_MAX, SYNC_TITLE_MAX } from "../../src/limits.js";
 import {
   type CalendarListItem,
   choosePlanCalendar,
@@ -89,8 +90,8 @@ export async function importGoogle(s: GoogleSession, now: number): Promise<Impor
       .map((c) => ({
         source: "google",
         external_id: c.id,
-        name: c.summary,
-        color: c.backgroundColor ?? null,
+        name: c.summary.slice(0, SYNC_TITLE_MAX),
+        color: clip(c.backgroundColor, SYNC_COLOR_MAX),
       })),
   );
   // Plan calendars (and anything no longer listed) must never count as busy time.
