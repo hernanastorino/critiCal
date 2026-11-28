@@ -90,8 +90,7 @@ export function Silos() {
         : dueDate(tz, p.deadline, now);
     // Said only while the Bandeja still asks about the plan: the same plan, the same verdict.
     const raw = siloWeekFit(data, now, p, planned);
-    // `decisions` is read only now: it replans once per option, so never on every render.
-    const asks = !!raw && (store.decisions.hasOptions || store.decisions.impossible.length > 0);
+    const asks = !!raw && store.planAsks;
     const fit = asks ? raw : undefined;
     const overdue = p.task.kind !== "habit" && p.deadline <= now && p.remainingMinutes > 0;
     return (

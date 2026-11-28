@@ -122,7 +122,7 @@ describe("Aviso de la semana que termina", () => {
   });
 
   it("la Bandeja del domingo a las 22:30 no aconseja nada de lo que no entra", () => {
-    const { data } = withStudy(sunday, 6000);
+    const { data } = withStudy(sunday, 1200);
     render(
       <ToastProvider>
         <StoreProvider initial={() => data} persist={false} fixedNow={sunday}>
