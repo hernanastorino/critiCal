@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useSync } from "../Connected.js";
 import { dropDrafts, useDraft } from "../drafts.js";
 import { dayDate } from "../format.js";
+import { useFreshSave } from "../freshSave.js";
 import {
   ADDRESS_MAX,
   ALIASES_FIELD_MAX,
@@ -652,6 +653,40 @@ function PlaceForm({
   const fields = { name: nameField, address: addressField, aliases: aliasField };
   // Opened from «Agregar lugar» or «Editar»: the keyboard lands on the first field.
   useEffect(() => nameField.current?.focus(), []);
+  // Brought back from a draft: saving first reads the database again, so a name another device
+  // took meanwhile is said in its field (SPEC §18.21).
+  const restored = useRef(dirty).current;
+  const submit = () => {
+    if (blocked) {
+      setTried(true);
+      fields[field].current?.focus();
+      return;
+    }
+    finish();
+    onSave({
+      ...place,
+      name: stripInvisible(name),
+      address: isBlank(address) ? undefined : address.trim(),
+      // A new address needs geocoding again.
+      ...((isBlank(address) ? "" : address.trim()) !== (place.address ?? "")
+        ? { lat: undefined, lon: undefined }
+        : {}),
+      // «casa, CASA, casa» is one alias.
+      aliases: aliases
+        .split(",")
+        .map((a) => a.trim())
+        .filter(
+          (a, i, all) =>
+            a &&
+            all.findIndex((b) => b.toLowerCase() === a.toLowerCase()) === i &&
+            // Its own name is not another way to call it.
+            !sameName(a, name),
+        ),
+      isHome: makesHome || undefined,
+      travelMode: travelMode === "bus" ? "bus" : undefined,
+    });
+  };
+  const saveFresh = useFreshSave(restored, submit);
   return (
     <div className="card">
       <label className="field">
@@ -747,36 +782,7 @@ function PlaceForm({
           type="button"
           className="btn primary"
           aria-disabled={blocked ? true : undefined}
-          onClick={() => {
-            if (blocked) {
-              setTried(true);
-              fields[field].current?.focus();
-              return;
-            }
-            finish();
-            onSave({
-              ...place,
-              name: stripInvisible(name),
-              address: isBlank(address) ? undefined : address.trim(),
-              // A new address needs geocoding again.
-              ...((isBlank(address) ? "" : address.trim()) !== (place.address ?? "")
-                ? { lat: undefined, lon: undefined }
-                : {}),
-              // «casa, CASA, casa» is one alias.
-              aliases: aliases
-                .split(",")
-                .map((a) => a.trim())
-                .filter(
-                  (a, i, all) =>
-                    a &&
-                    all.findIndex((b) => b.toLowerCase() === a.toLowerCase()) === i &&
-                    // Its own name is not another way to call it.
-                    !sameName(a, name),
-                ),
-              isHome: makesHome || undefined,
-              travelMode: travelMode === "bus" ? "bus" : undefined,
-            });
-          }}
+          onClick={saveFresh}
         >
           Guardar
         </button>

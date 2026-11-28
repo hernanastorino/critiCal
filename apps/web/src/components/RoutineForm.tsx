@@ -1,5 +1,6 @@
-import { type Dispatch, useState } from "react";
+import { type Dispatch, useRef, useState } from "react";
 import { useDraft } from "../drafts.js";
+import { useFreshSave } from "../freshSave.js";
 import { isBlank, NAME_MAX, stripBidi } from "../limits.js";
 import { daysAllowed, emptyHoursForm, readHours } from "../routineHours.js";
 import { useStore } from "../store.js";
@@ -224,7 +225,7 @@ export function RoutineForm({
   const status = nameStatus(name, repeated, nameTried, bad);
   const askFocus = useFocusInvalid();
   // The button and Enter in any field do the same: a wrong field is said, not added.
-  const add = (form: Element | null) => {
+  const addNow = (form: Element | null) => {
     if (status.empty) {
       setNameTried(true);
       askFocus(form?.querySelector(".fields") ?? null);
@@ -243,6 +244,9 @@ export function RoutineForm({
       onAdded();
     }
   };
+  // Brought back from a draft: adding first reads the database again, so a name another device
+  // took meanwhile is said in its field (SPEC §18.21).
+  const add = useFreshSave(useRef(dirty).current, addNow);
   const onEnter: Enter = (e) => {
     if (e.key !== "Enter") return;
     e.preventDefault();

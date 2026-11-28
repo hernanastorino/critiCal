@@ -69,6 +69,8 @@ export interface SyncApi {
   client: SupabaseClient;
   status: SyncStatus;
   syncNow: () => Promise<void>;
+  /** Reads what changed in the database since (the incremental reload), and puts it on screen. */
+  refresh: () => Promise<void>;
   /** Writes pending changes now; false if they could not be written (offline). */
   /** `quiet`: a failure that is not the network's is reported but does not take over the screen. */
   flush: (quiet?: boolean) => Promise<boolean>;
@@ -661,6 +663,7 @@ function SyncProvider({
       client,
       status,
       syncNow,
+      refresh: reload,
       flush,
       seal,
       weekReady: (monday) => progressive.current?.ready(weekNo(monday)) ?? true,
