@@ -8,6 +8,15 @@ configure({ asyncUtilTimeout: 5000 });
 
 // What was typed in Ajustes outlives its sheet: one test's drafts must not reach the next.
 import { afterEach } from "vitest";
-import { clearDrafts } from "./drafts.js";
+import { clearDrafts, setDraftScope } from "./drafts.js";
 
-afterEach(clearDrafts);
+afterEach(() => {
+  clearDrafts();
+  // Each account's drafts live under its own key: none stays for the next test.
+  for (const k of Object.keys(globalThis.localStorage ?? {})) {
+    if (k.startsWith("critical.drafts") || k.startsWith("critical.settingsPage")) {
+      globalThis.localStorage?.removeItem(k);
+    }
+  }
+  setDraftScope("demo");
+});

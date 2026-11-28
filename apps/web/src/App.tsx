@@ -15,7 +15,7 @@ import { Week } from "./components/Week.js";
 import { WeeklyPlan } from "./components/WeeklyPlan.js";
 import { demoKind, isTestDemo, setDemoKind } from "./demoPruebas.js";
 import { localDev } from "./devAuth.js";
-import { clearDrafts, settingsToRestore } from "./drafts.js";
+import { clearDrafts, dropStaleDrafts, setDraftScope, settingsToRestore } from "./drafts.js";
 import { loginProblem } from "./friendly.js";
 import type { AppData } from "./model.js";
 import { clearLocal } from "./offline.js";
@@ -66,6 +66,10 @@ export function Shell({
       (editorDraft("silos") ? "silos" : editorDraft("inbox") ? "inbox" : "week"),
   );
   const [weekly, setWeekly] = useState(() => wantsWeeklyPlan(globalThis.location?.search ?? ""));
+  // What was typed for a materia or rutina deleted meanwhile (from another device) is dropped.
+  useEffect(() => {
+    dropStaleDrafts("activity:", (id) => data.activities.some((a) => a.id === id));
+  }, [data.activities]);
   useEffect(() => {
     // A notification tapped while the app is open: the service worker says where to go.
     const onMessage = (e: MessageEvent) => {
@@ -448,14 +452,10 @@ export function App({
   const [before, setBefore] = useState<AppData | null>(null);
   const client = initial ? null : supabase;
   const session = useSession(client);
-  // Whatever way a session ends, the next account does not see what the last one typed.
+  // Drafts are of this device and of the account (the demos have their own): another account
+  // signing in finds its own, never the last one's.
   const uid = session?.user?.id;
-  const lastUid = useRef(uid);
-  useEffect(() => {
-    // (Loading the session on a reload is not a change of account: the drafts stay.)
-    if (lastUid.current && lastUid.current !== uid) clearDrafts();
-    lastUid.current = uid;
-  }, [uid]);
+  setDraftScope(client && uid ? uid : "demo");
   const remember = (m: "login" | "demo") => {
     try {
       globalThis.localStorage?.setItem("critical.mode", m);

@@ -2,39 +2,97 @@ import { createContext, useContext, useState } from "react";
 
 /**
  * What was typed in a form (Ajustes, the editor of a silo or entrega) and not saved yet.
- * Closing the sheet unmounts the form, so the text waits here; it is mirrored to
- * `sessionStorage` so a reload of the page brings the form back as it was (SPEC §14).
- * It dies with the tab, and with the account (`clearDrafts`).
+ * Closing the sheet unmounts the form, so the text waits here; it is mirrored to this
+ * device's `localStorage` (under the account: `critical.drafts:<userId>`, the demo has its
+ * own) so a reload, or coming back later, brings the form back as it was (SPEC §14, §18.21).
+ * Drafts are of the device: they never reach the database nor a backup. They die when it is
+ * saved or discarded, and with the account signing out (`clearDrafts`).
  */
 /** What was typed, with what it was compared to when the form was last saved. */
 type Entry = { value: unknown; base: unknown; page?: string };
 /** The screen of Ajustes a form lives on (set by Ajustes around each one), to know whose draft it is. */
 export const DraftPage = createContext<string | null>(null);
 const STORE = "critical.drafts";
+/** The shape of what is stored: a draft of an older shape is dropped without a word. */
+export const DRAFTS_FORMAT = 2;
 /** The editor of a silo or entrega keeps its draft under this prefix, apart from Ajustes'. */
 export const SHEET_PREFIX = "sheet:";
 
-function load(): Map<string, Entry> {
+/** Whose drafts these are: the account's id, or `demo`. */
+let scope = "demo";
+
+const storeKey = () => `${STORE}:${scope}`;
+const pageKey = () => `critical.settingsPage:${scope}`;
+
+const isEntry = (e: unknown): e is Entry =>
+  typeof e === "object" && e !== null && !Array.isArray(e) && "value" in e && "base" in e;
+
+/** The drafts as stored, if they are of the current format and whole; otherwise none. */
+function parse(raw: string | null | undefined): Map<string, Entry> {
   try {
-    const raw = globalThis.sessionStorage?.getItem(STORE);
     const parsed = raw ? (JSON.parse(raw) as unknown) : null;
-    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-      return new Map(Object.entries(parsed as Record<string, Entry>));
+    if (
+      parsed &&
+      typeof parsed === "object" &&
+      (parsed as { format?: unknown }).format === DRAFTS_FORMAT
+    ) {
+      const list = (parsed as { drafts?: unknown }).drafts;
+      if (list && typeof list === "object" && !Array.isArray(list)) {
+        return new Map(Object.entries(list).filter(([, e]) => isEntry(e)));
+      }
     }
   } catch {
-    // Storage blocked or corrupt: no drafts, nothing breaks.
+    // Corrupt: no drafts, nothing breaks.
   }
   return new Map();
+}
+
+function load(): Map<string, Entry> {
+  try {
+    return parse(globalThis.localStorage?.getItem(storeKey()));
+  } catch {
+    // Storage blocked: no drafts, nothing breaks.
+    return new Map();
+  }
 }
 const drafts = load();
 
 function persist(): void {
   try {
-    if (drafts.size === 0) globalThis.sessionStorage?.removeItem(STORE);
-    else globalThis.sessionStorage?.setItem(STORE, JSON.stringify(Object.fromEntries(drafts)));
+    if (drafts.size === 0) globalThis.localStorage?.removeItem(storeKey());
+    else {
+      const stored = { format: DRAFTS_FORMAT, drafts: Object.fromEntries(drafts) };
+      globalThis.localStorage?.setItem(storeKey(), JSON.stringify(stored));
+    }
   } catch {
     // Full or blocked: the draft still lives in memory.
   }
+}
+
+/**
+ * Whose drafts are shown from now on (the signed-in account's id, `demo` for the demos).
+ * Another account's drafts stay on the device under its own key, untouched.
+ */
+export function setDraftScope(next: string): void {
+  if (next === scope) return;
+  scope = next;
+  const loaded = load();
+  drafts.clear();
+  for (const [k, e] of loaded) drafts.set(k, e);
+}
+
+/** Forgets the drafts of what no longer exists: `prefix` + id (+ more) for an id `exists` denies. */
+export function dropStaleDrafts(prefix: string, exists: (id: string) => boolean): void {
+  let changed = false;
+  for (const k of [...drafts.keys()]) {
+    if (!k.startsWith(prefix)) continue;
+    const id = k.slice(prefix.length).split(":").at(0) ?? "";
+    if (!exists(id)) {
+      drafts.delete(k);
+      changed = true;
+    }
+  }
+  if (changed) persist();
 }
 
 /** Forgets every draft (a different account, a reset demo). */
@@ -82,13 +140,11 @@ export function hasSettingsDrafts(): boolean {
   return preferencesEditorDrafted();
 }
 
-const PAGE = "critical.settingsPage";
-
 /** Which screen of Ajustes is open (`null`: its list), for a reload to bring it back. */
 export function rememberSettingsPage(page: string | null): void {
   try {
-    if (page) globalThis.sessionStorage?.setItem(PAGE, page);
-    else globalThis.sessionStorage?.removeItem(PAGE);
+    if (page) globalThis.localStorage?.setItem(pageKey(), page);
+    else globalThis.localStorage?.removeItem(pageKey());
   } catch {
     // Blocked storage: the reload lands on the list.
   }
@@ -98,7 +154,7 @@ export function rememberSettingsPage(page: string | null): void {
 export function settingsToRestore(): string | true | false {
   if (!hasSettingsDrafts()) return false;
   try {
-    return globalThis.sessionStorage?.getItem(PAGE) || true;
+    return globalThis.localStorage?.getItem(pageKey()) || true;
   } catch {
     return true;
   }
