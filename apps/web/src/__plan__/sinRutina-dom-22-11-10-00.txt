@@ -4,9 +4,11 @@
   "meals": "2154fd5c3a80",
   "feasible": false,
   "options": [
-    "drop:gym:5b780cd27205",
-    "use-free-time:844c5b8c6ffe",
-    "drop:parcial-calc:245020131f46"
+    "drop:gym:db929abe0e31",
+    "use-free-time:d6e785c2d313",
+    "lower-minimum:parcial-calc:92e4dbc71577",
+    "proportional:634dc17d3678",
+    "drop:parcial-calc:981aad9fcb16"
   ],
   "hasOptions": true,
   "impossible": [
