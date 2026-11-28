@@ -140,7 +140,7 @@ describe("4. Tope al importar", () => {
       id: `t${i}`,
     }));
     const b = parseBackup(exportJson({ ...d, tasks }, now));
-    expect("error" in b && b.error).toMatch(/tareas: el máximo son 800/);
+    expect("error" in b && b.error).toMatch(/tareas activas: el máximo son 2000/);
     const ok = parseBackup(exportJson({ ...d, events: events(BACKUP_EVENTS_MAX) }, now));
     expect("error" in ok).toBe(false);
   });

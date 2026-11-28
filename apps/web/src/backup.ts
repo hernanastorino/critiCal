@@ -7,6 +7,7 @@ import { type BusRoute, backupRoute } from "./busRoutes.js";
 import {
   BACKUP_EVENTS_MAX,
   BACKUP_TASKS_MAX,
+  BACKUP_TASKS_TOTAL_MAX,
   BACKUP_TEXT_MAX,
   deadlineInRange,
   deadlineMaxYear,
@@ -153,8 +154,16 @@ function sizeProblem(data: Task): string | null {
   if (count(data.events) > BACKUP_EVENTS_MAX) {
     return `El respaldo tiene ${count(data.events)} eventos: el máximo son ${BACKUP_EVENTS_MAX}.`;
   }
-  if (count(data.tasks) > BACKUP_TASKS_MAX) {
-    return `El respaldo tiene ${count(data.tasks)} tareas: el máximo son ${BACKUP_TASKS_MAX}.`;
+  // Only the tasks the planner works on weigh: done and dropped ones are history (SPEC §18.8).
+  const tasks = Array.isArray(data.tasks) ? data.tasks : [];
+  const active = tasks.filter(
+    (t) => !(isRecord(t) && (t.status === "done" || t.status === "dropped")),
+  ).length;
+  if (active > BACKUP_TASKS_MAX) {
+    return `El respaldo tiene ${active} tareas activas: el máximo son ${BACKUP_TASKS_MAX}.`;
+  }
+  if (count(tasks) > BACKUP_TASKS_TOTAL_MAX) {
+    return `El respaldo tiene ${count(tasks)} tareas: el máximo son ${BACKUP_TASKS_TOTAL_MAX}.`;
   }
   return null;
 }

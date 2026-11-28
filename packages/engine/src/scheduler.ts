@@ -1,4 +1,5 @@
 import { buildSlots, placeMeals, type Slot } from "./availability.js";
+import { Fenwick } from "./fenwick.js";
 import { addDays, localParts, weekdayOf } from "./time.js";
 import { type TravelOptions, travelBuffers } from "./travel.js";
 import {
@@ -67,6 +68,8 @@ interface Prepared {
   target: number;
   frozenMinutes: number;
   chunkSlots: number;
+  /** Minutes placed so far (shared by the tasks that have the same id). */
+  done: { minutes: number };
 }
 
 class Board {
@@ -74,12 +77,64 @@ class Board {
   readonly dayLoad = new Map<string, number>();
   readonly dayActivities = new Map<string, Map<string, number>>();
   readonly dayTask = new Map<string, number>();
+  /**
+   * Free slots (all of them / those outside free time), counted by position: how much room
+   * is left in a range of slots in O(log n) instead of walking it.
+   */
+  readonly freeAll: Fenwick;
+  readonly freeHard: Fenwick;
+  /** Slots, all of them / those outside free time, up to each position (never change). */
+  readonly totalAll: Int32Array;
+  readonly totalHard: Int32Array;
+  /** Whether starts and ends only grow: then a task's time window is a range of positions. */
+  readonly ordered: boolean;
 
   constructor(
     readonly slots: Slot[],
     readonly slotMinutes: number,
   ) {
     this.owner = slots.map(() => null);
+    this.freeAll = new Fenwick(slots.map(() => 1));
+    this.freeHard = new Fenwick(slots.map((s) => (s.soft ? 0 : 1)));
+    this.totalAll = new Int32Array(slots.length + 1);
+    this.totalHard = new Int32Array(slots.length + 1);
+    let ordered = true;
+    slots.forEach((s, i) => {
+      this.totalAll[i + 1] = (this.totalAll[i] ?? 0) + 1;
+      this.totalHard[i + 1] = (this.totalHard[i] ?? 0) + (s.soft ? 0 : 1);
+      const prev = slots[i - 1];
+      if (prev && !(prev.start <= s.start && prev.end <= s.end)) ordered = false;
+    });
+    this.ordered = ordered;
+  }
+
+  /** The first position whose slot starts at or after `t` (slots are ordered). */
+  firstStartFrom(t: number): number {
+    let lo = 0;
+    let hi = this.slots.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if ((this.slots[mid] as Slot).start >= t) hi = mid;
+      else lo = mid + 1;
+    }
+    return lo;
+  }
+
+  /** The first position whose slot ends after `t`: the slots before it end by `t`. */
+  firstEndAfter(t: number): number {
+    let lo = 0;
+    let hi = this.slots.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if ((this.slots[mid] as Slot).end > t) hi = mid;
+      else lo = mid + 1;
+    }
+    return lo;
+  }
+
+  private take(i: number, delta: number): void {
+    this.freeAll.add(i, delta);
+    if (!(this.slots[i] as Slot).soft) this.freeHard.add(i, delta);
   }
 
   contiguous(i: number): boolean {
@@ -90,6 +145,7 @@ class Board {
 
   assign(i: number, p: Prepared): void {
     const slot = this.slots[i] as Slot;
+    if (this.owner[i] === null) this.take(i, -1);
     this.owner[i] = p.task.id;
     this.count(slot.date, p.task.id, p.activity.id, this.slotMinutes);
   }
@@ -106,6 +162,7 @@ class Board {
 
   unassign(i: number, p: Prepared): void {
     const slot = this.slots[i] as Slot;
+    if (this.owner[i] !== null) this.take(i, 1);
     this.owner[i] = null;
     this.dayLoad.set(slot.date, (this.dayLoad.get(slot.date) ?? 0) - this.slotMinutes);
     const acts = this.dayActivities.get(slot.date) as Map<string, number>;
@@ -148,6 +205,77 @@ function fitsNowhere(input: ScheduleInput, task: Task): boolean {
   return short;
 }
 
+/** What the events, travel and frozen blocks leave free: it does not depend on the tasks. */
+interface Surroundings {
+  input: ScheduleInput;
+  busy: Interval[];
+  unresolved: string[];
+  slots: Slot[];
+  meals?: MealTime[];
+}
+
+/** The meals of an input, worked out once for its surroundings (a copy of the list each time). */
+function mealsOf(around: Surroundings, input: ScheduleInput): MealTime[] {
+  if (!around.meals) {
+    around.meals = placeMeals(
+      input.settings,
+      input.overrides ?? [],
+      input.now,
+      input.horizonEnd,
+      around.busy,
+      input.events,
+    );
+  }
+  return around.meals.slice();
+}
+
+/** Whether two inputs leave the same time free (the tasks and caps do not matter). */
+function sameSurroundings(a: ScheduleInput, b: ScheduleInput): boolean {
+  return (
+    a.settings === b.settings &&
+    a.overrides === b.overrides &&
+    a.frozen === b.frozen &&
+    a.travel === b.travel &&
+    a.now === b.now &&
+    a.horizonEnd === b.horizonEnd &&
+    a.events === b.events
+  );
+}
+
+const surroundingsCache = new WeakMap<readonly CalendarEvent[], Surroundings[]>();
+
+/**
+ * The fixed times, free slots and meals of an input. The options run `schedule` many times
+ * over inputs that differ in their tasks only, so they are kept while the rest of the
+ * input is made of the same objects.
+ */
+function surroundingsOf(input: ScheduleInput): Surroundings {
+  const kept = surroundingsCache.get(input.events) ?? [];
+  const hit = kept.find((k) => sameSurroundings(k.input, input));
+  if (hit) return hit;
+  const travel = input.travel
+    ? travelBuffers(input.events, input.travel)
+    : { busy: [], unresolved: [] };
+  const busy: Interval[] = [
+    ...input.events.filter((e) => e.busy && !e.allDay),
+    ...travel.busy,
+    ...(input.frozen ?? []),
+  ];
+  const slots = buildSlots(
+    input.settings,
+    input.overrides ?? [],
+    input.now,
+    input.horizonEnd,
+    busy,
+    input.events,
+  );
+  const made = { input, busy, unresolved: travel.unresolved, slots };
+  kept.push(made);
+  if (kept.length > 8) kept.shift();
+  surroundingsCache.set(input.events, kept);
+  return made;
+}
+
 /**
  * `alone` is internal: the check of a task that fits nowhere runs the plan with that
  * task by itself, and must not look for more of them.
@@ -159,18 +287,10 @@ export function schedule(input: ScheduleInput, alone = false): ScheduleResult {
   const activityById = new Map(input.activities.map((a) => [a.id, a]));
   const maxActivities = input.maxActivitiesPerDay ?? settings.maxActivitiesPerDay;
 
-  const travel = input.travel
-    ? travelBuffers(input.events, input.travel)
-    : { busy: [], unresolved: [] };
-  const busy: Interval[] = [
-    ...input.events.filter((e) => e.busy && !e.allDay),
-    ...travel.busy,
-    ...frozen,
-  ];
-  const board = new Board(
-    buildSlots(settings, input.overrides ?? [], now, input.horizonEnd, busy, input.events),
-    slotMinutes,
-  );
+  const around = surroundingsOf(input);
+  const { busy } = around;
+  const travel = { unresolved: around.unresolved };
+  const board = new Board(around.slots, slotMinutes);
   // Frozen work still counts towards each day's subject cap and per-task cap.
   // Counted slot by slot so a block that crosses wake-up time is split between days.
   const overrideByDate = new Map((input.overrides ?? []).map((o) => [o.date, o]));
@@ -182,7 +302,10 @@ export function schedule(input: ScheduleInput, alone = false): ScheduleResult {
   }
 
   const prepared: Prepared[] = [];
+  const counters = new Map<string, { minutes: number }>();
   for (const task of input.tasks) {
+    const done = counters.get(task.id) ?? { minutes: 0 };
+    counters.set(task.id, done);
     const activity = activityById.get(task.activityId);
     if (!activity)
       throw new Error(`Task ${task.id} references unknown activity ${task.activityId}`);
@@ -211,6 +334,7 @@ export function schedule(input: ScheduleInput, alone = false): ScheduleResult {
       target,
       frozenMinutes,
       chunkSlots,
+      done,
     });
   }
   prepared.sort((a, b) => a.task.deadline - b.task.deadline || b.task.priority - a.task.priority);
@@ -232,14 +356,56 @@ export function schedule(input: ScheduleInput, alone = false): ScheduleResult {
     const key = p.index * 2 + (strict ? 1 : 0);
     let mask = masks[key];
     if (!mask) {
-      mask = Uint8Array.from(board.slots, (slot) => (eligibleSlot(p, slot, strict) ? 1 : 0));
+      const r = rangeOf(p);
+      if (r) {
+        // A range of positions (outside free time for an academic task): no slot is asked.
+        mask = new Uint8Array(board.slots.length);
+        const all = !p.activity.academic || (!strict && !!input.allowFreeTime);
+        for (let i = r.lo; i < r.hi; i++) {
+          if (all || !(board.slots[i] as Slot).soft) mask[i] = 1;
+        }
+      } else {
+        mask = Uint8Array.from(board.slots, (slot) => (eligibleSlot(p, slot, strict) ? 1 : 0));
+      }
       masks[key] = mask;
     }
     return mask;
   };
   const eligible = (p: Prepared, i: number, strict: boolean): boolean => maskOf(p, strict)[i] === 1;
 
-  const placed = new Map<string, number>(prepared.map((p) => [p.task.id, 0]));
+  /**
+   * The slots a task may use, as a range of positions, when that is all its rules are (a
+   * time window and the free-time rule: no avoided times or valid hours) and the slots are
+   * in order: then the room left for it is a range sum, not a walk over every slot.
+   */
+  const ranges: ({ lo: number; hi: number } | null | undefined)[] = [];
+  const rangeOf = (p: Prepared): { lo: number; hi: number } | null => {
+    let r = ranges[p.index];
+    if (r === undefined) {
+      const from = Math.max(now, p.task.earliestStart ?? now);
+      const simple = !p.task.avoid?.length && !p.task.validHours;
+      r =
+        board.ordered && simple && !Number.isNaN(from) && !Number.isNaN(p.task.deadline)
+          ? { lo: board.firstStartFrom(from), hi: board.firstEndAfter(p.task.deadline) }
+          : null;
+      ranges[p.index] = r;
+    }
+    return r;
+  };
+  /** Free slots `p` may use now, in minutes. */
+  const freeFor = (p: Prepared, strict: boolean): number => {
+    const r = rangeOf(p);
+    if (r) {
+      const all = !p.activity.academic || (!strict && !!input.allowFreeTime);
+      return (all ? board.freeAll : board.freeHard).range(r.lo, r.hi) * slotMinutes;
+    }
+    const mask = maskOf(p, strict);
+    let free = 0;
+    for (let i = 0; i < mask.length; i++) {
+      if (mask[i] === 1 && board.owner[i] === null) free += slotMinutes;
+    }
+    return free;
+  };
 
   /**
    * Which pending tasks may use each slot does not depend on the board: kept while the
@@ -264,28 +430,66 @@ export function schedule(input: ScheduleInput, alone = false): ScheduleResult {
     groupKeys = { signature, keys, lists };
     return groupKeys;
   };
+  const needOf = (p: Prepared) => Math.max(0, p.min - p.done.minutes);
+  const isComplex = (p: Prepared) => !!(p.task.avoid?.length || p.task.validHours);
+  // Tasks with the same id share what is placed: the tallies below need one owner each.
+  const shared = counters.size !== prepared.length;
+  const needs = new Fenwick(prepared.map(needOf));
+  let complexPending = prepared.filter((p) => needOf(p) > 0 && isComplex(p)).length;
+  /** Adds placed minutes (or takes them back), keeping the tallies of what is pending. */
+  const addDone = (p: Prepared, delta: number) => {
+    const before = needOf(p);
+    p.done.minutes += delta;
+    const after = needOf(p);
+    if (before === after) return;
+    needs.add(p.index, after - before);
+    if (isComplex(p) && before > 0 !== after > 0) complexPending += after > 0 ? 1 : -1;
+  };
+  /** The pending task the last check found without room: most tries fail on the same one. */
+  let witness = -1;
+  /**
+   * The cumulative check over deadline prefixes, when no pending task avoids times or has
+   * valid hours. The task that failed last is tried first, in O(log n); only when it now
+   * passes is every pending task walked.
+   */
+  const nestedFit = (): boolean => {
+    const w = prepared[witness];
+    if (w && needOf(w) > 0 && freeFor(w, false) < needs.prefix(witness + 1)) return false;
+    let demand = 0;
+    for (const p of prepared) {
+      const need = needOf(p);
+      if (need <= 0) continue;
+      demand += need;
+      if (freeFor(p, false) < demand) {
+        witness = p.index;
+        return false;
+      }
+    }
+    return true;
+  };
   /**
    * Whether every pending minimum can still get free slots it may use, all at once:
    * an exact assignment check (max flow from tasks to groups of slots with the same
    * eligible tasks), since days avoided by some tasks break the deadline nesting.
    */
   const minimumsFit = (): boolean => {
-    const pending = prepared
-      .map((p) => ({ p, need: Math.max(0, p.min - (placed.get(p.task.id) ?? 0)) }))
-      .filter((x) => x.need > 0);
+    if (complexPending === 0 && !shared) return nestedFit();
+    const pending: { p: Prepared; need: number }[] = [];
+    let complex = false;
+    for (const p of prepared) {
+      const need = Math.max(0, p.min - p.done.minutes);
+      if (need <= 0) continue;
+      pending.push({ p, need });
+      if (p.task.avoid?.length || p.task.validHours) complex = true;
+    }
     if (pending.length === 0) return true;
     // Without avoided times eligibility is nested by deadline, so the cumulative check
     // over deadline prefixes is already exact (and much cheaper than the flow).
-    if (!pending.some((x) => x.p.task.avoid?.length || x.p.task.validHours)) {
+    if (!complex) {
       let demand = 0;
       for (const x of pending) {
         demand += x.need;
-        const mask = maskOf(x.p, false);
-        let capacity = 0;
-        for (let i = 0; i < mask.length; i++) {
-          if (mask[i] === 1 && board.owner[i] === null) capacity += slotMinutes;
-        }
-        if (capacity < demand) return false;
+        if (freeFor(x.p, false) < demand) return false;
       }
       return true;
     }
@@ -316,9 +520,12 @@ export function schedule(input: ScheduleInput, alone = false): ScheduleResult {
   const mixScore = (p: Prepared, date: string): number | null => {
     const acts = board.dayActivities.get(date);
     if (acts?.has(p.activity.id)) return W.sameActivityOnDay;
-    const materias = [...(acts?.keys() ?? [])].filter(academic).length;
     // The daily subject cap is firm; `recommendations` proposes relaxing it.
-    if (p.activity.academic && materias >= maxActivities) return null;
+    if (p.activity.academic && acts) {
+      let materias = 0;
+      for (const id of acts.keys()) if (academic(id)) materias++;
+      if (materias >= maxActivities) return null;
+    }
     return W.newActivityOnDay;
   };
 
@@ -341,7 +548,7 @@ export function schedule(input: ScheduleInput, alone = false): ScheduleResult {
     const sessionCap = Math.max(p.activity.maxSessionMinutes, p.chunkSlots * slotMinutes);
     if (run * slotMinutes > sessionCap) return null;
     const perDay = p.task.maxPerDayMinutes;
-    const today = board.dayTask.get(`${p.task.id}|${first.date}`) ?? 0;
+    const today = perDay === undefined ? 0 : (board.dayTask.get(`${p.task.id}|${first.date}`) ?? 0);
     // A session of 45 min on 30-min slots is two slots (60 min): the day's cap never sits
     // under one whole session, or a routine of 45 min could not be placed on any day.
     const dayCap = perDay === undefined ? undefined : Math.max(perDay, p.chunkSlots * slotMinutes);
@@ -377,7 +584,10 @@ export function schedule(input: ScheduleInput, alone = false): ScheduleResult {
   const candidates = (p: Prepared, length: number, strict: boolean, urgent: boolean) => {
     const out: { start: number; score: number }[] = [];
     const mask = maskOf(p, strict);
-    for (let i = 0; i + length <= board.slots.length; i++) {
+    // A task whose slots are a range of positions has none to try outside it.
+    const window = rangeOf(p);
+    const last = Math.min(board.slots.length, window ? window.hi : board.slots.length);
+    for (let i = window ? window.lo : 0; i + length <= last; i++) {
       let ok = true;
       for (let j = i; j < i + length; j++) {
         if (board.owner[j] !== null || mask[j] !== 1) ok = false;
@@ -393,14 +603,10 @@ export function schedule(input: ScheduleInput, alone = false): ScheduleResult {
 
   const place = (p: Prepared, goal: number, guard: boolean) => {
     // Tight tasks get pulled early; relaxed ones spread out.
-    const strictMask = maskOf(p, true);
-    let free = 0;
-    for (let i = 0; i < strictMask.length; i++) {
-      if (strictMask[i] === 1 && board.owner[i] === null) free += slotMinutes;
-    }
+    const free = freeFor(p, true);
     const urgent = guard && free - goal < 4 * p.chunkSlots * slotMinutes;
     for (let attempt = 0; attempt < 1000; attempt++) {
-      const missing = goal - (placed.get(p.task.id) ?? 0);
+      const missing = goal - p.done.minutes;
       if (missing <= 0) return;
       // A session is always whole: its last one is not cut to what is missing (unless the
       // task asks exact minutes: then the last one is as short as what is left).
@@ -414,13 +620,13 @@ export function schedule(input: ScheduleInput, alone = false): ScheduleResult {
         for (const length of lengths) {
           for (const c of candidates(p, length, strict, urgent)) {
             for (let j = c.start; j < c.start + length; j++) board.assign(j, p);
-            placed.set(p.task.id, (placed.get(p.task.id) ?? 0) + length * slotMinutes);
+            addDone(p, length * slotMinutes);
             if (!guard || minimumsFit()) {
               done = true;
               break;
             }
             for (let j = c.start; j < c.start + length; j++) board.unassign(j, p);
-            placed.set(p.task.id, (placed.get(p.task.id) ?? 0) - length * slotMinutes);
+            addDone(p, -length * slotMinutes);
           }
           if (done) break;
         }
@@ -432,7 +638,7 @@ export function schedule(input: ScheduleInput, alone = false): ScheduleResult {
           const c = candidates(p, length, false, true)[0];
           if (!c) continue;
           for (let j = c.start; j < c.start + length; j++) board.assign(j, p);
-          placed.set(p.task.id, (placed.get(p.task.id) ?? 0) + length * slotMinutes);
+          addDone(p, length * slotMinutes);
           done = true;
           break;
         }
@@ -444,6 +650,19 @@ export function schedule(input: ScheduleInput, alone = false): ScheduleResult {
   for (const p of prepared) place(p, p.min, true);
   for (const p of prepared) place(p, p.target, false);
 
+  // The check of a task by itself only asks whether its minimum was reached.
+  if (alone) {
+    const status = prepared.map((p) => ({
+      taskId: p.task.id,
+      scheduledMinutes: p.done.minutes + p.frozenMinutes,
+      minDeficit: Math.max(0, p.min - p.done.minutes),
+      targetDeficit: Math.max(0, p.target - p.done.minutes),
+      slack: 0,
+      level: "ok" as const,
+    }));
+    return { blocks: [], status, feasible: false, unresolvedLocations: [], meals: [] };
+  }
+
   const blocks = collectBlocks(board);
   // A task whose minimum does not fit even with all the time to itself is reported on
   // its own: it must not make the others' time critical (it could use it, but no cut
@@ -451,7 +670,7 @@ export function schedule(input: ScheduleInput, alone = false): ScheduleResult {
   const impossible = new Set<string>();
   if (!alone) {
     for (const p of prepared) {
-      if (p.min - (placed.get(p.task.id) ?? 0) <= 0) continue;
+      if (p.min - p.done.minutes <= 0) continue;
       if (fitsNowhere(input, p.task)) impossible.add(p.task.id);
     }
   }
@@ -478,9 +697,8 @@ export function schedule(input: ScheduleInput, alone = false): ScheduleResult {
         ).filter((s) => heldBlocks.some((b) => s.start >= b.start && s.end <= b.end));
   const status = statuses(
     prepared,
-    placed,
     board,
-    { at: eligible, slot: eligibleSlot },
+    { at: eligible, slot: eligibleSlot, range: rangeOf },
     settings,
     excused,
     held,
@@ -518,7 +736,8 @@ export function schedule(input: ScheduleInput, alone = false): ScheduleResult {
     status,
     feasible: status.every((s) => s.minDeficit === 0),
     unresolvedLocations: travel.unresolved,
-    meals: placeMeals(settings, input.overrides ?? [], now, input.horizonEnd, busy, input.events),
+    // The check of a task by itself only looks at its status.
+    meals: alone ? [] : mealsOf(around, input),
   };
 }
 
@@ -629,13 +848,95 @@ export function assignable(
   return flow >= needs.reduce((a, b) => a + b, 0);
 }
 
-function statuses(
-  prepared: Prepared[],
-  placed: Map<string, number>,
+type Range = { lo: number; hi: number };
+type Room = (p: Prepared, skip: boolean, range: Range | null) => { own: number; capacity: number };
+
+/**
+ * A task's own room and the room of every task so far, walking each slot (the general
+ * case: avoided times and valid hours make a task's slots no range of positions).
+ */
+function walkRoom(
   board: Board,
   eligible: {
     at: (p: Prepared, i: number, strict: boolean) => boolean;
     slot: (p: Prepared, s: Slot, strict: boolean) => boolean;
+  },
+  slotMinutes: number,
+  held: readonly Slot[],
+): Room {
+  let capacity = 0;
+  const counted = board.slots.map(() => false);
+  const heldCounted = held.map(() => false);
+  return (p, skip) => {
+    let own = 0;
+    // The time a forgiven routine holds frozen is free for the minimums of the others, as
+    // when it is placed after them: counted for the tasks that could use it.
+    held.forEach((s, i) => {
+      if (!eligible.slot(p, s, true)) return;
+      own += slotMinutes;
+      if (!skip && !heldCounted[i]) {
+        heldCounted[i] = true;
+        capacity += slotMinutes;
+      }
+    });
+    board.slots.forEach((_s, i) => {
+      if (!eligible.at(p, i, true)) return;
+      own += slotMinutes;
+      if (!skip && !counted[i]) {
+        counted[i] = true;
+        capacity += slotMinutes;
+      }
+    });
+    return { own, capacity };
+  };
+}
+
+/** Where the next slot not yet counted is, from a position on (union–find, path halving). */
+function nextOpen(next: Int32Array, from: number): number {
+  let i = from;
+  while ((next[i] as number) !== i) {
+    const up = next[next[i] as number] as number;
+    next[i] = up;
+    i = up;
+  }
+  return i;
+}
+
+/**
+ * The same room when every task's slots are a range of positions (outside free time for
+ * the academic ones): its own is a count over the range, and each slot is counted once
+ * for all the tasks, jumping over the ones already counted.
+ */
+function rangeRoom(board: Board, slotMinutes: number): Room {
+  const n = board.slots.length;
+  const nextAll = Int32Array.from({ length: n + 1 }, (_v, i) => i);
+  const nextHard = Int32Array.from({ length: n + 1 }, (_v, i) =>
+    i < n && (board.slots[i] as Slot).soft ? i + 1 : i,
+  );
+  let capacity = 0;
+  return (p, skip, range) => {
+    const { lo, hi } = range as Range;
+    const all = !p.activity.academic;
+    const total = all ? board.totalAll : board.totalHard;
+    const own = hi > lo ? ((total[hi] as number) - (total[lo] as number)) * slotMinutes : 0;
+    if (skip) return { own, capacity };
+    const next = all ? nextAll : nextHard;
+    for (let i = nextOpen(next, lo); i < hi; i = nextOpen(next, i + 1)) {
+      nextAll[i] = i + 1;
+      nextHard[i] = i + 1;
+      capacity += slotMinutes;
+    }
+    return { own, capacity };
+  };
+}
+
+function statuses(
+  prepared: Prepared[],
+  board: Board,
+  eligible: {
+    at: (p: Prepared, i: number, strict: boolean) => boolean;
+    slot: (p: Prepared, s: Slot, strict: boolean) => boolean;
+    range: (p: Prepared) => Range | null;
   },
   settings: Settings,
   impossible: ReadonlySet<string>,
@@ -646,32 +947,16 @@ function statuses(
   // Capacity is every slot some task of the deadline prefix may use (avoided days make
   // eligibility not nested), and a task's own slots bound its slack too.
   let demand = 0;
-  let capacity = 0;
-  const counted = board.slots.map(() => false);
-  const heldCounted = held.map(() => false);
-  return prepared.map((p) => {
+  const ranges = prepared.map(eligible.range);
+  const room =
+    held.length === 0 && ranges.every((r) => r !== null)
+      ? rangeRoom(board, settings.slotMinutes)
+      : walkRoom(board, eligible, settings.slotMinutes, held);
+  return prepared.map((p, at) => {
     const skip = impossible.has(p.task.id);
     if (!skip) demand += p.min;
-    let own = 0;
-    // The time a forgiven routine holds frozen is free for the minimums of the others, as
-    // when it is placed after them: counted for the tasks that could use it.
-    held.forEach((s, i) => {
-      if (!eligible.slot(p, s, true)) return;
-      own += settings.slotMinutes;
-      if (!skip && !heldCounted[i]) {
-        heldCounted[i] = true;
-        capacity += settings.slotMinutes;
-      }
-    });
-    board.slots.forEach((_s, i) => {
-      if (!eligible.at(p, i, true)) return;
-      own += settings.slotMinutes;
-      if (!skip && !counted[i]) {
-        counted[i] = true;
-        capacity += settings.slotMinutes;
-      }
-    });
-    const scheduled = placed.get(p.task.id) ?? 0;
+    const { own, capacity } = room(p, skip, ranges[at] ?? null);
+    const scheduled = p.done.minutes;
     const slack = Math.min(capacity - demand, own - p.min);
     const minDeficit = Math.max(0, p.min - scheduled);
     const chunk = p.chunkSlots * settings.slotMinutes;

@@ -67,8 +67,13 @@ export const TITLE_MAX = 80;
 export const BACKUP_TEXT_MAX = 300;
 /** The most events and tasks a backup may carry: more is not a calendar, and freezes the page. */
 export const BACKUP_EVENTS_MAX = 5000;
-// 800 tareas se cargan en unos 3 s (la replanificación crece con el cuadrado): 2000 eran ~36 s con la página congelada.
-export const BACKUP_TASKS_MAX = 800;
+/**
+ * Tareas activas (las que el planificador reparte) de un respaldo: el motor crece casi lineal
+ * con ellas, y 2000 con 2500 eventos cargan en ~1,5 s en Node (SPEC §18.8, 50.ª vuelta).
+ */
+export const BACKUP_TASKS_MAX = 2000;
+/** Todas las tareas de un respaldo, hechas y descartadas incluidas: son historia, pesan poco. */
+export const BACKUP_TASKS_TOTAL_MAX = 10_000;
 /** Events of a backup start and end from 2000 to 2100 (SPEC §18.20). */
 export const eventTimeInRange = (t: number) =>
   t >= Date.UTC(2000, 0, 1) && t < Date.UTC(2100, 0, 1);

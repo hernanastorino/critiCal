@@ -155,6 +155,8 @@ function placeDayMeals(
   busy: readonly Interval[],
   eaten: readonly MealEvent[],
 ): MealTime[] {
+  // Only the events that are a meal can replace one.
+  eaten = eaten.filter((e) => e.meal !== undefined);
   // An event that is the meal, anywhere in the day (waking to bedtime), replaces it.
   const out = (kind?: MealKind) =>
     !!kind && eaten.some((e) => e.meal === kind && e.start < window.bedAt && window.wakeAt < e.end);
@@ -199,6 +201,48 @@ function placeDayMeals(
   });
 }
 
+/**
+ * The fixed times sorted once, so each day looks only at the ones near it instead of
+ * sorting and merging every event again (a day's meals and slots depend on its own
+ * neighbourhood only).
+ */
+class BusyIndex {
+  private readonly merged: Interval[];
+  /** Intervals with no length (or backwards): merging drops them, a meal still sees them. */
+  private readonly odd: Interval[];
+
+  constructor(busy: readonly Interval[]) {
+    this.merged = merge(busy);
+    this.odd = busy.filter((i) => !(i.end > i.start));
+  }
+
+  /** What overlaps (from, to): the merged intervals, whole, and the odd ones. */
+  near(from: number, to: number): Interval[] {
+    let lo = 0;
+    let hi = this.merged.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if ((this.merged[mid] as Interval).end > from) hi = mid;
+      else lo = mid + 1;
+    }
+    const out: Interval[] = [];
+    for (let i = lo; i < this.merged.length && (this.merged[i] as Interval).start < to; i++) {
+      out.push(this.merged[i] as Interval);
+    }
+    for (const o of this.odd) if (o.start < to && from < o.end) out.push(o);
+    return out;
+  }
+
+  /**
+   * What a day's meals and free slots can depend on: from a meal's reach before its first
+   * time to its reach after its last (or waking up and bedtime, if they are beyond).
+   */
+  forDay(window: DayWindow): Interval[] {
+    const starts = [window.wakeAt, window.bedAt, ...window.meals.flatMap((m) => [m.start, m.end])];
+    return this.near(Math.min(...starts) - MEAL_RANGE - 1, Math.max(...starts) + MEAL_RANGE + 1);
+  }
+}
+
 /** Days (wake-up dates) that may have time between `from` and `to`, the one before included. */
 function windowsBetween(
   settings: Settings,
@@ -233,9 +277,10 @@ export function placeMeals(
   busy: readonly Interval[],
   eaten: readonly MealEvent[] = [],
 ): MealTime[] {
+  const index = new BusyIndex(busy);
   return (
     windowsBetween(settings, overrides, from, to)
-      .flatMap((w) => placeDayMeals(w, busy, eaten))
+      .flatMap((w) => placeDayMeals(w, index.forDay(w), eaten))
       // Placed: where it ended up. On top of something fixed: until its last possible
       // start too, so the inbox notice stays while it could still move.
       .filter((m) =>
@@ -260,11 +305,13 @@ export function buildSlots(
 ): Slot[] {
   const step = settings.slotMinutes * MINUTE;
   const slots: Slot[] = [];
+  const index = new BusyIndex(busy);
 
   for (const window of windowsBetween(settings, overrides, from, to)) {
     const { date } = window;
-    const meals = placeDayMeals(window, busy, eaten).flatMap((m) => (m.at ? [m.at] : []));
-    for (const free of subtract(window.awake, [...busy, ...meals])) {
+    const near = index.forDay(window);
+    const meals = placeDayMeals(window, near, eaten).flatMap((m) => (m.at ? [m.at] : []));
+    for (const free of subtract(window.awake, [...near, ...meals])) {
       // Grid anchored to the logical day's local midnight, not the UTC epoch.
       const offset = Math.max(free.start, from) - window.midnight;
       let start = window.midnight + Math.ceil(offset / step) * step;
