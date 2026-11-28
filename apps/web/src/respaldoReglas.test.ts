@@ -1,4 +1,3 @@
-import type { Dispatch } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { exportJson, parseBackup } from "./backup.js";
 import { type BackupRoute, type BusRoute, replaceRoutes } from "./busRoutes.js";
@@ -117,46 +116,41 @@ describe("qué viaja en el respaldo", () => {
 });
 
 describe("mensajes al cargar un respaldo con datos que faltan", () => {
-  const edited = (change: Dispatch<ReturnType<typeof demoData>>) => {
-    const d = demoData(NOW);
-    return parseBackup(
-      JSON.stringify({ app: "critiCal", version: 3, exportedAt: NOW, data: change(d) }),
-    );
-  };
+  const d = demoData(NOW);
+  const edited = (data: unknown) =>
+    parseBackup(JSON.stringify({ app: "critiCal", version: 3, exportedAt: NOW, data }));
 
   it("un evento que termina antes de empezar dice cuál", () => {
-    const r = edited((d) => ({
+    const r = edited({
       ...d,
       events: d.events.map((e, i) =>
         i === 0 ? { ...e, title: "Clase de Cálculo", end: e.start - 60_000 } : e,
       ),
-    }));
+    });
     expect(r).toEqual({ error: 'El evento "Clase de Cálculo" termina antes de empezar.' });
   });
 
   it("sin semana tipo dice que falta, y con otra cantidad de días dice cuántos", () => {
-    expect(edited((d) => ({ ...d, settings: { ...d.settings, week: [] } }))).toEqual({
+    expect(edited({ ...d, settings: { ...d.settings, week: [] } })).toEqual({
       error: "Falta tu semana tipo.",
     });
-    expect(edited((d) => ({ ...d, settings: { ...d.settings, week: undefined } }))).toEqual({
+    expect(edited({ ...d, settings: { ...d.settings, week: undefined } })).toEqual({
       error: "Falta tu semana tipo.",
     });
     expect(
-      edited((d) => ({ ...d, settings: { ...d.settings, week: d.settings.week.slice(0, 5) } })),
+      edited({ ...d, settings: { ...d.settings, week: d.settings.week.slice(0, 5) } }),
     ).toEqual({
       error: "Tu semana tipo tiene 5 días: tienen que ser los 7.",
     });
   });
 
   it("lo demás sigue diciendo lo de siempre", () => {
-    expect(edited((d) => ({ ...d, tasks: [{ ...d.tasks[0], priority: 9 }] }))).toHaveProperty(
-      "error",
-    );
+    expect(edited({ ...d, tasks: [{ ...d.tasks[0], priority: 9 }] })).toHaveProperty("error");
     expect(
-      edited((d) => ({
+      edited({
         ...d,
         events: d.events.map((e, i) => (i === 0 ? { ...e, busy: "sí" } : e)),
-      })),
+      }),
     ).toEqual({ error: "Al respaldo le faltan datos." });
   });
 });

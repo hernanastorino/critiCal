@@ -28,8 +28,8 @@ type Row = Record<string, unknown>;
 
 /** Every event row of the account, as it is now; null when the database did not answer. */
 export async function savedEvents(client: SupabaseClient): Promise<Row[] | null> {
-  const rows: Row[] = [];
   try {
+    const rows: Row[] = [];
     for (let from = 0; ; from += 1000) {
       const { data, error } = await client
         .from("calendar_events")
