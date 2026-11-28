@@ -72,8 +72,9 @@ export const BACKUP_TASKS_MAX = 800;
 /** Events of a backup start and end from 2000 to 2100 (SPEC §18.20). */
 export const eventTimeInRange = (t: number) =>
   t >= Date.UTC(2000, 0, 1) && t < Date.UTC(2100, 0, 1);
-/** An event lasts from a minute to a week (in milliseconds). */
-export const eventLengthOk = (ms: number) => ms >= 60_000 && ms <= 7 * 86_400_000;
+/** An event lasts from a minute (an all-day one may be 0) to 366 days (in milliseconds). */
+export const eventLengthOk = (ms: number, allDay = false) =>
+  (allDay ? ms >= 0 : ms >= 60_000) && ms <= 366 * 86_400_000;
 /** Longest address of a place (what the travel function reads of it). */
 export const ADDRESS_MAX = SPOT_TEXT_MAX;
 /** Longest text of the «Alias» field (all of them, with their commas). */

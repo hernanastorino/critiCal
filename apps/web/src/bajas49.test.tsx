@@ -127,14 +127,14 @@ describe("4 y 5. Eventos y versiones del respaldo", () => {
     );
   });
 
-  it("la duración va de 1 min a 7 días", () => {
-    const largo = 'El evento "Charla" tiene que durar de 1 min a 7 días.';
+  it("la duración va de 1 min a 366 días", () => {
+    const largo = 'El evento "Charla" tiene que durar de 1 min a 366 días.';
     expect(errorOf(withEvent({ start: AT, end: AT }))).toBe(largo);
     expect(errorOf(withEvent({ start: AT, end: AT + 59_000 }))).toBe(largo);
-    expect(errorOf(withEvent({ start: AT, end: AT + 365 * DAY }))).toBe(largo);
-    expect(errorOf(withEvent({ start: AT, end: AT + 7 * DAY + 1 }))).toBe(largo);
+    expect(errorOf(withEvent({ start: AT, end: AT + 367 * DAY }))).toBe(largo);
+    expect(errorOf(withEvent({ start: AT, end: AT + 366 * DAY + 1 }))).toBe(largo);
     expect(errorOf(withEvent({ start: AT, end: AT + 60_000 }))).toBe("");
-    expect(errorOf(withEvent({ start: AT, end: AT + 7 * DAY }))).toBe("");
+    expect(errorOf(withEvent({ start: AT, end: AT + 366 * DAY }))).toBe("");
   });
 
   it.each([0, -1, 4, 1.5, 99])("la versión %s no es un respaldo de la app", (version) => {
@@ -196,5 +196,23 @@ describe("6. «Avisar cuando el margen baja de» vacío", () => {
     expect(screen.getByRole("alert").textContent).toBe(
       "Poné horas de 0 a 168 (3, 3,5, 3h15 o 3:15).",
     );
+  });
+});
+
+describe("un evento de día entero largo", () => {
+  it("de 14 días se descarga y se vuelve a cargar sin error", () => {
+    const d = demoData(FIXED);
+    const long = {
+      id: "google:vacaciones",
+      title: "Vacaciones",
+      start: AT,
+      end: AT + 14 * DAY,
+      busy: false,
+      allDay: true,
+      source: "google" as const,
+    };
+    const back = parseBackup(exportJson({ ...d, events: [...d.events, long] }, FIXED));
+    if ("error" in back) throw new Error(back.error);
+    expect(back.data.events.find((e) => e.id === long.id)?.end).toBe(long.end);
   });
 });

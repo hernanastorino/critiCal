@@ -217,7 +217,7 @@ const eventTests: Test[] = [
   ["start", (v) => instant(v) && eventTimeInRange(v as number)],
   ["end", (v) => instant(v) && eventTimeInRange(v as number)],
   ["end", after("start", true)],
-  ["end", (v, x) => eventLengthOk((v as number) - (x?.start as number))],
+  ["end", (v, x) => eventLengthOk((v as number) - (x?.start as number), x?.allDay === true)],
 ];
 const proposalTests: Test[] = [
   ...looseProposalTests,

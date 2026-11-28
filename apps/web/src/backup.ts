@@ -232,8 +232,8 @@ function oneEventProblem(e: Task): string | null {
   if (!eventTimeInRange(start) || !eventTimeInRange(end))
     return `El evento ${nameOf(e)} tiene una fecha imposible.`;
   if (end < start) return `El evento ${nameOf(e)} termina antes de empezar.`;
-  return !eventLengthOk(end - start)
-    ? `El evento ${nameOf(e)} tiene que durar de 1 min a 7 días.`
+  return !eventLengthOk(end - start, e.allDay === true)
+    ? `El evento ${nameOf(e)} tiene que durar de 1 min a 366 días.`
     : null;
 }
 
