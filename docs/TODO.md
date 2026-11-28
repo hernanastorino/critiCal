@@ -8,10 +8,11 @@ Mantené este archivo al día: al empezar, al abrir o mergear un PR, y antes de 
 
 ## Estado actual (2026-11-28)
 
-- `main` = #358 + el PR de este archivo. Sin PRs abiertos (salvo ese), sin hijas vivas.
-- Ciclo del atacante: las vueltas 48.ª y 49.ª salieron limpias (sin Altas ni Medias), dos seguidas.
-- Todo lo mergeado hasta #358 está probado en producción por Claude. El usuario lo validó con su iPhone y su cuenta real: Primeros pasos con cuenta nueva, Respaldo de una cuenta a otra y teclado de horas (2026-11-28); zoom bloqueado, importar respaldo sin duplicar y script del widget (2026-11-25). No hay nada en validación (§6).
-- Próximo: lo de §5, en ese orden. Después, otra vuelta del atacante cuando se junten 2–3 PRs.
+- `main` = #366 + el PR de este archivo. Sin PRs abiertos (salvo ese), sin hijas vivas.
+- Ciclo del atacante: la 50.ª vuelta, con cuenta local y sin Altas, salió limpia. Van tres vueltas limpias seguidas (48.ª, 49.ª y 50.ª).
+- Todo lo mergeado hasta #366 está probado en producción por Claude (§6). El usuario lo validó con su iPhone y su cuenta real: Primeros pasos con cuenta nueva, Respaldo de una cuenta a otra y teclado de horas (2026-11-28); zoom bloqueado, importar respaldo sin duplicar y script del widget (2026-11-25).
+- Better Stack: no se pudo mirar en esta prueba (la extensión de Chrome no estaba conectada). Queda pendiente mirar errores nuevos desde el 27/11, sobre todo `where: service-worker-register`.
+- Próximo: lo de §5. Después, otra vuelta del atacante cuando se junten 2–3 PRs.
 
 ## Retomar desde otra cuenta o sin memoria
 
@@ -73,31 +74,27 @@ Vigilar: un error nuevo se clasifica (seguridad primero: sesión o tokens filtra
 
 ## 1. En curso
 
-| Qué                                    | Estado                                               | Qué falta                                  |
-| -------------------------------------- | ---------------------------------------------------- | ------------------------------------------ |
-| Ciclo del agente atacante sobre `main` | 48.ª y 49.ª limpias (2026-11-28); Bajas en #356/#358 | Otra vuelta cuando se junten 2–3 PRs (§5). |
+| Qué                                    | Estado                                 | Qué falta                                  |
+| -------------------------------------- | -------------------------------------- | ------------------------------------------ |
+| Ciclo del agente atacante sobre `main` | 48.ª, 49.ª y 50.ª limpias (2026-11-28) | Otra vuelta cuando se junten 2–3 PRs (§5). |
 
 Si en esta tabla hay un PR con checks corriendo, esperá y seguilo; no empieces otro tema.
 
-### 1.1 Revisar textos de avisos (pedido por el usuario)
+### 1.1 Preguntas abiertas
 
-El usuario va a revisar los textos de los avisos con Deshacer (#139 y siguientes). Los actuales, de `apps/web/src/components/useUndoable.ts` y `apps/web/src/friendly.ts`:
-
-- «"X" ignorada» y «"X" planificada» (lo detectado en el calendario).
-- «"X" juntada con Y», «"X" es una materia» / «"X" es una rutina» / «"X" es un evento suelto».
-- «Todo sigue como estaba» (rechazar un cambio propuesto) y «La comida queda; saqué el bloque que tenía encima».
-- «Listo, reacomodé el plan. Bien ahí.» (aceptar un cambio o una opción de la Bandeja).
-- Otros avisos con Deshacer: «"X" borrado» (lugar), «Traslado de X olvidado», «X olvidada» (dirección), «Dirección borrada · los N min de traslado quedan en el evento y el plan los sigue contando», «X eliminada, con su silo» / «N eliminadas: …», «X eliminada, con lo registrado» / «X eliminada de hoy en adelante», «X en pausa» / «X salteada esta semana», «X archivada», «Soltaste N bloques · el plan los reacomodó», «Hoy se mezclan más materias.», «X: entrega cerrada. Bien ahí.», «Demo reiniciada».
-
-Cuando el usuario dé los textos nuevos, se cambian en un PR y se actualiza la SPEC.
+Nada abierto. (El usuario aprobó los textos de los avisos como están, 2026-11-28.)
 
 ## 5. Pendientes (en este orden)
 
 1. **Probar con la cuenta de prueba local** (Supabase en Docker) y **en la preview de un PR**, no solo en modo demo (SPEC §17). Sirve para lo que la demo no cubre: carga paginada con más de 1000 registros, pantalla de «sin conexión» con «Reintentar», Deshacer tras guardar contra la base.
-2. **Borradores por dispositivo y validación contra la base** (decidido el 2026-11-28, SPEC §18 punto 21; trabajo de código para una hija). Un borrador de formulario vive en el dispositivo, no en la cuenta. Al seguir cualquier acción desde un borrador (guardar, elegir, aceptar), se valida contra la base (unicidad, reglas, esquema) antes de aplicarlo, como si fuera nuevo; si ya no vale, avisa y no pisa nada.
-3. **Esperas fijas en los e2e**: quedan `waitForTimeout` en 7 archivos (`bajas-32b`, `bajas-46`, `bandeja-partes`, `helpers.ts`, `escape-formularios`, `medias-37`, `minimo-unico`). Cambiarlas por esperas a un estado visible.
-4. **Motor** (baja prioridad): `minimumsFit` crece con el cuadrado de las tareas (800 tareas, 3 s; 2000, 36 s). El respaldo acepta hasta 800 (SPEC §18 punto 19).
 
 ## 6. En validación
 
-Nada. Todo lo mergeado hasta #358 está probado en producción y validado por el usuario (ver «Estado actual»). Lo próximo que se mergee entra acá hasta cumplir los criterios de arriba.
+Probado en producción por Claude (2026-11-28, Playwright WebKit 375×812 con toque, <https://critical-cal.vercel.app/?demo=pruebas>, consola sin errores), pendiente de que cumplan los criterios de arriba:
+
+- #360: las opciones de «No llegás a todo» prometen lo que cumplen (elegir «No hacer» deja solo «Llegás a los mínimos, no a todo»); ninguna dice «menos ,».
+- #361 y #365: un borrador de lugar sigue después de recargar (`critical.drafts:demo`, la hoja vuelve abierta con el nombre). Lo de la base (revertir todo, «ya no existe») no se ve en la demo.
+- #364: la demo carga en ~1,5 s, sin trabarse.
+- #366: al abrir una hoja el foco queda en la hoja; «Anotaste 3h. Marcá las partes que terminaste…» al guardar avance sin partes; con 3 rutinas nuevas sale «Una rutina nueva le saca tiempo»; el service worker queda activo.
+- #362 y #363 son de tests y de base: no hay nada que ver en la demo.
+- Sin probar: Better Stack (extensión de Chrome desconectada).
