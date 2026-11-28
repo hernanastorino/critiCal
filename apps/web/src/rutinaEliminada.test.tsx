@@ -53,7 +53,7 @@ describe("una rutina eliminada con su formulario abierto", () => {
     expect(hasSettingsDrafts()).toBe(false);
     expect(settingsToRestore()).toBe(false);
     expect(screen.queryByRole("button", { name: /^Gym, / })).toBeNull();
-    expect(sessionStorage.getItem("critical.drafts")).toBeNull();
+    expect(localStorage.getItem("critical.drafts:demo")).toBeNull();
   });
 });
 
@@ -74,7 +74,7 @@ describe("una materia o un lugar eliminados con un campo editado", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Eliminar/ }));
     expect(screen.queryByRole("button", { name: /^Programación/ })).toBeNull();
     expect(hasSettingsDrafts()).toBe(false);
-    expect(sessionStorage.getItem("critical.drafts")).toBeNull();
+    expect(localStorage.getItem("critical.drafts:demo")).toBeNull();
   });
 
   it("el lugar se lleva su borrador", () => {
@@ -94,6 +94,6 @@ describe("una materia o un lugar eliminados con un campo editado", () => {
     expect(hasSettingsDrafts()).toBe(true);
     fireEvent.click(screen.getByText("Borrar lugar"));
     expect(hasSettingsDrafts()).toBe(false);
-    expect(sessionStorage.getItem("critical.drafts")).toBeNull();
+    expect(localStorage.getItem("critical.drafts:demo")).toBeNull();
   });
 });

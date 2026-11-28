@@ -32,7 +32,7 @@ describe("borradores de formularios (SPEC §14)", () => {
     openNew();
     fireEvent.keyDown(document.body, { key: "Escape" });
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(sessionStorage.getItem("critical.drafts")).toBeNull();
+    expect(localStorage.getItem("critical.drafts:demo")).toBeNull();
   });
 
   it("con cambios, Escape, ✕ y el fondo preguntan; Escape en la pregunta sigue editando", () => {
@@ -58,11 +58,11 @@ describe("borradores de formularios (SPEC §14)", () => {
     mount();
     openNew();
     typeName("Algo");
-    expect(sessionStorage.getItem("critical.drafts")).toContain("Algo");
+    expect(localStorage.getItem("critical.drafts:demo")).toContain("Algo");
     fireEvent.keyDown(document.body, { key: "Escape" });
     fireEvent.click(screen.getByRole("button", { name: "Descartar" }));
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(sessionStorage.getItem("critical.drafts")).toBeNull();
+    expect(localStorage.getItem("critical.drafts:demo")).toBeNull();
   });
 
   it("guardar borra el borrador", () => {
@@ -70,17 +70,17 @@ describe("borradores de formularios (SPEC §14)", () => {
     openNew();
     pickMateria();
     typeName("Entrega final");
-    expect(sessionStorage.getItem("critical.drafts")).toContain("Entrega final");
+    expect(localStorage.getItem("critical.drafts:demo")).toContain("Entrega final");
     fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(sessionStorage.getItem("critical.drafts")).toBeNull();
+    expect(localStorage.getItem("critical.drafts:demo")).toBeNull();
   });
 
   it("recargar restaura el formulario abierto con lo escrito", () => {
     const first = mount();
     openNew();
     typeName("Parcial de Algebra");
-    // A reload: the page is gone, the tab's sessionStorage is not.
+    // A reload: the page is gone, the device's localStorage is not.
     first.unmount();
     mount();
     expect(screen.getByRole("dialog", { name: "Nueva actividad" })).toBeTruthy();

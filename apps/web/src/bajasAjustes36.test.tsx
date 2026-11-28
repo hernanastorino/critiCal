@@ -226,6 +226,6 @@ describe("una materia eliminada mientras se editaba", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Eliminar/ }));
     expect(hasSettingsDrafts()).toBe(false);
     expect(hasPageDrafts("subjects")).toBe(false);
-    expect(sessionStorage.getItem("critical.drafts")).toBeNull();
+    expect(localStorage.getItem("critical.drafts:demo")).toBeNull();
   });
 });

@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { dropDrafts, dropEditorDraftOf, useDraft } from "../drafts.js";
 import type { Activity } from "../engine.js";
 import { clipName, minutesToHhmm, parseClock, parseHoursText } from "../format.js";
+import { useFreshSave } from "../freshSave.js";
 import { isBlank, NAME_MAX, stripInvisible } from "../limits.js";
 import { nextColor, PALETTE } from "../model.js";
 import { type RemovedActivity, removedWith, useStore } from "../store.js";
@@ -290,6 +291,35 @@ function ActivityRow({
   const nameProblem = nameError(form.name, repeated);
   const numberProblem = numbers.max ?? numbers.min;
   const problem = nameProblem ?? numberProblem ?? blockProblem ?? windowProblem?.message;
+  // Brought back from a draft: saving first reads the database again (SPEC §18.21).
+  const restored = useRef(dirty).current;
+  const toSave = (): Activity => ({
+    ...savedActivity(activity, form, maxSession, minBlock),
+    // Another form may have taken this colour meanwhile.
+    color: taken.has(form.color.toLowerCase())
+      ? nextColor(data.activities.filter((a) => a.id !== activity.id))
+      : form.color,
+    startAfter: activity.kind === "rutina" ? undefined : (startAfter ?? undefined),
+  });
+  const submit = (parent: Element | null) => {
+    if (!hoursOk || hoursTiny || problem || startAfter === null) {
+      focusFirstInvalid(parent);
+      return;
+    }
+    dispatch({ type: "saveActivity", activity: toSave() });
+    if (studies && weekly !== studyHours)
+      dispatch({
+        type: "weeklyStudy",
+        activityId: activity.id,
+        minutes: Math.round(hours * 60),
+      });
+    // Reopened, it shows what was saved.
+    startSaved(startAfter ?? undefined);
+    weeklySaved(weekly);
+    formSaved(savedForm(form, maxSession, minBlock));
+    setOpen(false);
+  };
+  const saveFresh = useFreshSave(restored, submit);
   const saved = activity.name;
   // A long name would wrap the button onto two lines.
   const named = saved.length > 24 ? "" : ` ${saved}`;
@@ -435,34 +465,7 @@ function ActivityRow({
             aria-disabled={
               !hoursOk || hoursTiny || problem || startAfter === null ? true : undefined
             }
-            onClick={(e) => {
-              if (!hoursOk || hoursTiny || problem || startAfter === null) {
-                focusFirstInvalid(e.currentTarget.parentElement);
-                return;
-              }
-              dispatch({
-                type: "saveActivity",
-                activity: {
-                  ...savedActivity(activity, form, maxSession, minBlock),
-                  // Another form may have taken this colour meanwhile.
-                  color: taken.has(form.color.toLowerCase())
-                    ? nextColor(data.activities.filter((a) => a.id !== activity.id))
-                    : form.color,
-                  startAfter: activity.kind === "rutina" ? undefined : (startAfter ?? undefined),
-                },
-              });
-              if (studies && weekly !== studyHours)
-                dispatch({
-                  type: "weeklyStudy",
-                  activityId: activity.id,
-                  minutes: Math.round(hours * 60),
-                });
-              // Reopened, it shows what was saved.
-              startSaved(startAfter ?? undefined);
-              weeklySaved(weekly);
-              formSaved(savedForm(form, maxSession, minBlock));
-              setOpen(false);
-            }}
+            onClick={(e) => saveFresh(e.currentTarget.parentElement)}
           >
             Guardar{named}
           </button>

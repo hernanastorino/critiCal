@@ -128,7 +128,7 @@ describe("Ajustes: borradores uniformes", () => {
     expect(screen.getByRole("alertdialog")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Descartar" }));
     expect(screen.queryByRole("alertdialog")).toBeNull();
-    expect(sessionStorage.getItem("critical.drafts")).toBeNull();
+    expect(localStorage.getItem("critical.drafts:demo")).toBeNull();
     expect(screen.queryByPlaceholderText("Gimnasio")).toBeNull();
     expect(screen.getByRole("button", { name: "Crear rutina nueva" })).toBeTruthy();
   });
