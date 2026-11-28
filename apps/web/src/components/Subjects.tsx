@@ -489,9 +489,10 @@ function ActivityRow({
             aria-disabled={
               !hoursOk || hoursTiny || problem || startAfter === null ? true : undefined
             }
+            aria-busy={saveRead.busy || undefined}
             onClick={(e) => saveFresh(e.currentTarget.parentElement)}
           >
-            Guardar{named}
+            {saveRead.busy ? "Guardando…" : `Guardar${named}`}
           </button>
           <button
             type="button"

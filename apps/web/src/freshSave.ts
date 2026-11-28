@@ -14,11 +14,14 @@ import { useSync } from "./Connected.js";
  * `submit` is the form's own save, with its checks; it is called after the fresh data reached the
  * screen, so a name now taken or a place now gone stops it in its own field as usual.
  */
+/** The read may take this long; slower, it is saved on what is here (the reconciliation of §14 does the rest). */
+export const FRESH_READ_MS = 3000;
+
 export function useFreshSave<T>(
   restored: boolean,
   submit: Dispatch<T>,
   existing = false,
-): Dispatch<T> {
+): Dispatch<T> & { busy: boolean } {
   const sync = useSync();
   const stale = useRef(restored);
   const latest = useRef(submit);
@@ -30,7 +33,7 @@ export function useFreshSave<T>(
     setReady(null);
     latest.current(ready.arg);
   }, [ready]);
-  return (arg: T) => {
+  const save = (arg: T) => {
     if (!(stale.current || existing) || !sync || waiting) {
       if (!waiting) latest.current(arg);
       return;
@@ -39,12 +42,15 @@ export function useFreshSave<T>(
     const pending = { arg };
     setWaiting(pending);
     // A refresh that fails (no network) is no reason to stop: it is saved on what is here.
-    void sync
-      .refresh()
+    void Promise.race([
+      sync.refresh(),
+      new Promise<void>((resolve) => setTimeout(resolve, FRESH_READ_MS)),
+    ])
       .catch(() => undefined)
       .finally(() => {
         setWaiting(null);
         setReady(pending);
       });
   };
+  return Object.assign(save, { busy: waiting !== null });
 }

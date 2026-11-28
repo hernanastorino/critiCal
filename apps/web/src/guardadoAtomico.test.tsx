@@ -191,3 +191,51 @@ describe("editar lo que otra pestaña borró no lo resucita", () => {
     expect((tables.get("places") ?? []).map((p) => p.name)).toEqual(["Casa"]);
   });
 });
+
+describe("la lectura antes de guardar tiene tope", () => {
+  it("con la base demorada más que el tope, guarda igual con lo local", async () => {
+    const tables = new Map<string, Row[]>();
+    const seed = dbClient(ME, tables);
+    const casa: Place = { id: "11111111-1111-4111-8111-111111111111", name: "Casa", aliases: [] };
+    const base: AppData = { ...emptyData(), owner: ME, places: [casa] };
+    await applyWrites(seed.client, diffData(emptyData(), base));
+    const db = dbClient(ME, tables);
+    let slow = false;
+    const real = db.client.from.bind(db.client);
+    // A read that never answers: every method of the query builder gives it back.
+    const hung: unknown = new Proxy(new Promise(() => undefined), {
+      get: (target, key) => (key === "then" ? target.then.bind(target) : () => hung),
+    });
+    const client = {
+      ...db.client,
+      from: (table: string) => {
+        const t = real(table);
+        return {
+          ...t,
+          select: (...args: Parameters<typeof t.select>) => (slow ? hung : t.select(...args)),
+        };
+      },
+    } as unknown as typeof db.client;
+    render(
+      <Connected client={client} session={{ user: { id: ME } } as never}>
+        <ToastProvider>
+          <Places />
+        </ToastProvider>
+      </Connected>,
+    );
+    await waitFor(() => expect(screen.getAllByText("Casa").length).toBeGreaterThan(0));
+    fireEvent.click(screen.getByLabelText("Editar Casa"));
+    fireEvent.change(await screen.findByPlaceholderText("Facu"), { target: { value: "Casa 2" } });
+    slow = true;
+    fireEvent.click(screen.getByText("Guardar"));
+    // Mientras espera, lo dice y un segundo toque no hace nada.
+    await screen.findByText("Guardando…");
+    fireEvent.click(screen.getByText("Guardando…"));
+    await waitFor(() => expect(screen.queryByPlaceholderText("Facu")).toBeNull(), {
+      timeout: 4500,
+    });
+    await waitFor(() =>
+      expect((tables.get("places") ?? []).map((p) => p.name)).toEqual(["Casa 2"]),
+    );
+  }, 10_000);
+});

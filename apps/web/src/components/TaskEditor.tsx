@@ -1078,9 +1078,10 @@ export function TaskEditor({
                 type="button"
                 className="btn primary"
                 aria-disabled={startBlocked || hoursBlocked ? true : undefined}
+                aria-busy={save.busy || undefined}
                 onClick={() => save()}
               >
-                Guardar
+                {save.busy ? "Guardando…" : "Guardar"}
               </button>
             </div>
           </>

@@ -786,9 +786,10 @@ function PlaceForm({
           type="button"
           className="btn primary"
           aria-disabled={blocked ? true : undefined}
+          aria-busy={saveFresh.busy || undefined}
           onClick={saveFresh}
         >
-          Guardar
+          {saveFresh.busy ? "Guardando…" : "Guardar"}
         </button>
         <button type="button" className="btn" onClick={cancel}>
           Cancelar
