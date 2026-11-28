@@ -190,3 +190,33 @@ describe("plan events and Google's API", () => {
     expect(failed.message).toBe("google_api_error (404)");
   });
 });
+
+describe("sync size limits", () => {
+  it("cuts long titles, places and links to what the database holds", () => {
+    const row = toRow(
+      "u",
+      "cal",
+      {
+        id: "x",
+        summary: "t".repeat(5000),
+        location: "l".repeat(5000),
+        htmlLink: "h".repeat(5000),
+        start: { dateTime: "2026-11-28T10:00:00Z" },
+        end: { dateTime: "2026-11-28T11:00:00Z" },
+      },
+      "UTC",
+    );
+    expect(row?.title).toHaveLength(300);
+    expect(row?.location).toHaveLength(500);
+    expect(row?.link).toHaveLength(2000);
+  });
+
+  it("skips an event whose key is longer than the database accepts", () => {
+    const e = {
+      id: "i".repeat(2500),
+      start: { dateTime: "2026-11-28T10:00:00Z" },
+      end: { dateTime: "2026-11-28T11:00:00Z" },
+    };
+    expect(toRow("u", "cal", e, "UTC")).toBeNull();
+  });
+});

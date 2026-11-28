@@ -133,3 +133,17 @@ export function dateError(value: string, now: number): string | null {
     ? null
     : `Elegí una fecha entre el 1/1/2000 y el 31/12/${deadlineMaxYear(now)}.`;
 }
+
+/**
+ * What the database holds of a synced event or calendar (the CHECKs of `size_limits`): longer
+ * text is cut before it is written, so a long description or address never fails the sync.
+ */
+export const SYNC_TITLE_MAX = 300;
+export const SYNC_LOCATION_MAX = 500;
+export const SYNC_LINK_MAX = 2000;
+export const SYNC_KEY_MAX = 2000;
+export const SYNC_COLOR_MAX = 50;
+
+/** Text cut to `max` characters (null stays null). */
+export const clip = (s: string | null | undefined, max: number): string | null =>
+  s == null ? null : s.slice(0, max);
