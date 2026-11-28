@@ -76,10 +76,10 @@ export function dbClient(userId: string, tables: Map<string, Row[]> = new Map<st
   };
 
   const remove = (table: string) => {
-    const tests: ((...args: [Row]) => boolean)[] = [];
+    const tests: Parameters<Row[]["some"]>[0][] = [];
     const run = () => {
       const rows = rowsOf(table);
-      const gone = rows.filter((r) => tests.every((t) => t(r)));
+      const gone = rows.filter((r, i) => tests.every((t) => t(r, i, rows)));
       tables.set(
         table,
         rows.filter((r) => !gone.includes(r)),

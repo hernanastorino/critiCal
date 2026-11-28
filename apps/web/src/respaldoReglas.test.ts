@@ -1,3 +1,4 @@
+import type { Dispatch } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { exportJson, parseBackup } from "./backup.js";
 import { type BackupRoute, type BusRoute, replaceRoutes } from "./busRoutes.js";
@@ -116,7 +117,7 @@ describe("qué viaja en el respaldo", () => {
 });
 
 describe("mensajes al cargar un respaldo con datos que faltan", () => {
-  const edited = (change: (...args: [ReturnType<typeof demoData>]) => unknown) => {
+  const edited = (change: Dispatch<ReturnType<typeof demoData>>) => {
     const d = demoData(NOW);
     return parseBackup(
       JSON.stringify({ app: "critiCal", version: 3, exportedAt: NOW, data: change(d) }),

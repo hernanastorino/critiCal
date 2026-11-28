@@ -252,7 +252,7 @@ Object.assign(URL, {
 });
 const takenBlob = (): Blob | undefined => saved.blob;
 // The page names the file by setting `download` on a link it never attaches to the document.
-Object.defineProperty(HTMLAnchorElement.prototype, "download", {
+Reflect.defineProperty(HTMLAnchorElement.prototype, "download", {
   configurable: true,
   get: () => saved.name,
   set: (name: string) => {
