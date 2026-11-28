@@ -119,7 +119,8 @@ export type RecurrenceChange = "skipWeek" | "pause" | "resume" | "endFromToday" 
 
 export type Action =
   | { type: "refresh"; now: number }
-  | { type: "replace"; data: AppData; now: number }
+  /** `settled`: `data` is already the result of `refresh` (a backup load), so it is not planned again. */
+  | { type: "replace"; data: AppData; settled?: true; now: number }
   /** Rows of other weeks that arrive after the app opened (`progressive.ts`): added, nothing replanned. */
   | { type: "chunk"; chunk: Chunk; now: number }
   /** `id` lets the caller name the record it may take back (and keeps a repeat harmless). */
@@ -705,7 +706,7 @@ function apply(data: AppData, action: Action): AppData {
     case "batch":
       return batched(data, action);
     case "replace":
-      return refresh(rekeySpots(action.data), now);
+      return action.settled ? rekeySpots(action.data) : refresh(rekeySpots(action.data), now);
     case "checkIn": {
       const id = action.checkIn.id ?? newId();
       if (data.checkIns.some((c) => c.id === id)) return data;

@@ -465,4 +465,58 @@ describe.each([
     await weekReady();
     expect(dbB.rows("bus_routes")).toHaveLength(1);
   }, 120_000);
+
+  it("dos cargas seguidas dejan dos ↶: cada una vuelve a lo anterior, base incluida", async () => {
+    const a = account();
+    const file = exportJson(
+      a.data,
+      now,
+      a.routes.map((r, i) => ({ ...r, id: `r${i}` })),
+    );
+    const mine: AppData = {
+      ...a.data,
+      owner: B_ID,
+      events: a.data.events.slice(0, 3).map((e, i) => ({
+        ...e,
+        id: `google:otro|x${i}`,
+        calendarId: "google:otro",
+      })),
+    };
+    const dbB = await seeded(refresh(mine, now), a.routes.slice(0, 1), B_ID);
+    const before = await read(dbB);
+    const eventsBefore = JSON.stringify(dbB.rows("calendar_events"));
+    open(dbB, B_ID);
+    await weekReady();
+    await load(file);
+    await waitFor(() => expect(dbB.rows("bus_routes")).toHaveLength(3), { timeout: 20_000 });
+    await waitFor(() => expect(dbB.rows("calendar_events").length).toBeGreaterThan(3));
+    const first = await read(dbB);
+    // La misma carga otra vez (A no cambió): su ↶ también existe.
+    await load(file);
+    await waitFor(() => expect(dbB.rows("bus_routes")).toHaveLength(3), { timeout: 20_000 });
+    const undo = () => screen.queryByRole("button", { name: "Deshacer: cargar un respaldo" });
+    const press1 = async () => {
+      const button = undo();
+      if (!button) throw new Error("no hay ↶ de la carga");
+      await act(async () => {
+        fireEvent.click(button);
+        await Promise.resolve();
+      });
+    };
+    // El primer ↶ vuelve a la primera carga y el ↶ sigue ofreciendo la otra.
+    await press1();
+    expect(undo()).not.toBeNull();
+    await waitFor(async () => expect(await read(dbB)).toEqual(first), { timeout: 20_000 });
+    // El segundo vuelve a lo de antes de cargar, y ya no queda ninguno.
+    await press1();
+    expect(undo()).toBeNull();
+    await waitFor(() => expect(dbB.rows("bus_routes")).toHaveLength(1), { timeout: 20_000 });
+    await waitFor(() => expect(dbB.rows("calendar_events")).toHaveLength(3));
+    await weekReady();
+    cleanup();
+    forgetImport();
+    await clearLocal();
+    expect(await read(dbB)).toEqual(before);
+    expect(JSON.stringify(dbB.rows("calendar_events"))).toBe(eventsBefore);
+  }, 120_000);
 });

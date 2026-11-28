@@ -1,6 +1,7 @@
 import type { Dispatch } from "react";
 import { useId, useRef, useState } from "react";
 import { hours, parseHoursText } from "../format.js";
+import { UNIT_MINUTES_MAX } from "../limits.js";
 import {
   addRow,
   byWeight,
@@ -39,6 +40,12 @@ const at = (frac: number) => `calc(var(--rep-thumb) / 2 + (100% - var(--rep-thum
  * NaN when it is not hours.
  */
 function typedMinutes(text: string, chip: number): number {
+  const minutes = typedRaw(text, chip);
+  // The same top as a part of a silo (SPEC §18.20).
+  return minutes > UNIT_MINUTES_MAX ? Number.NaN : minutes;
+}
+
+function typedRaw(text: string, chip: number): number {
   const plain = text.normalize("NFKC");
   if (/^\s*\d{1,3}\s*$/.test(plain)) return Number(plain) * 60 + chip;
   const parsed = parseHoursText(text);

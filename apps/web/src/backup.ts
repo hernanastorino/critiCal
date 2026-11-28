@@ -10,6 +10,8 @@ import {
   BACKUP_TEXT_MAX,
   deadlineInRange,
   deadlineMaxYear,
+  eventLengthOk,
+  eventTimeInRange,
   stripInvisible,
   UNIT_MINUTES_MAX,
   UNIT_MINUTES_MIN,
@@ -207,6 +209,8 @@ function readFile(text: string): { raw: Task; version: number } | { error: strin
     return { error: "No es un respaldo de critiCal." };
   }
   if (version > BACKUP_VERSION) return { error: "El respaldo es de una versión más nueva." };
+  // Only the versions that existed: 1, 2 and 3 (0, -1 or 1.5 are not a backup of this app).
+  if (![1, 2, 3].includes(version)) return { error: "No es un respaldo de critiCal." };
   const big = sizeProblem(data);
   return big ? { error: big } : { raw: data, version };
 }
@@ -221,13 +225,25 @@ function weekMissing(settings: unknown): string | null {
     : `Tu semana tipo tiene ${week.length} días: tienen que ser los 7.`;
 }
 
-/** The first event that ends before it starts, said with its name, or null. */
+/** What is wrong with the times of one event, said with its name, or null. */
+function oneEventProblem(e: Task): string | null {
+  const { start, end } = e;
+  if (typeof start !== "number" || typeof end !== "number") return null;
+  if (!eventTimeInRange(start) || !eventTimeInRange(end))
+    return `El evento ${nameOf(e)} tiene una fecha imposible.`;
+  if (end < start) return `El evento ${nameOf(e)} termina antes de empezar.`;
+  return !eventLengthOk(end - start)
+    ? `El evento ${nameOf(e)} tiene que durar de 1 min a 7 días.`
+    : null;
+}
+
+/** The first event with times that make no sense, said with its name, or null. */
 function eventTimeProblem(events: unknown): string | null {
-  const bad = (Array.isArray(events) ? events : []).find(
-    (e) =>
-      isRecord(e) && typeof e.start === "number" && typeof e.end === "number" && e.end < e.start,
-  );
-  return bad === undefined ? null : `El evento ${nameOf(bad as Task)} termina antes de empezar.`;
+  for (const e of Array.isArray(events) ? events : []) {
+    const found = isRecord(e) ? oneEventProblem(e) : null;
+    if (found) return found;
+  }
+  return null;
 }
 
 /** What is wrong with the data of the file, said for the user, or null. */
