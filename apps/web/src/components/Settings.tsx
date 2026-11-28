@@ -404,7 +404,7 @@ export function Settings({
   };
   const toList = () => setPage(null);
   // Leaving Ajustes with something typed and unsaved asks first (SPEC §14); a reload
-  // brings back the screen that was open (the drafts are kept in sessionStorage).
+  // brings back the screen that was open (the drafts are kept on the device).
   const [asking, setAsking] = useState<false | "close" | "back">(false);
   // «Hoy» edited and not applied counts like a draft: Escape, ✕ and the backdrop ask first.
   const hoyEdited =

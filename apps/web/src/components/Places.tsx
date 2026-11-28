@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useSync } from "../Connected.js";
 import { dropDrafts, useDraft } from "../drafts.js";
 import { dayDate } from "../format.js";
+import { useFreshSave } from "../freshSave.js";
 import {
   ADDRESS_MAX,
   ALIASES_FIELD_MAX,
@@ -66,12 +67,33 @@ export function Places() {
   const { data, now, dispatch } = useStore();
   const sync = useSync();
   const places = data.places ?? [];
-  const [editing, setEditing] = useDraft<Place | null>("places:editing", () => null);
+  const [held, setEditing] = useDraft<Place | null>("places:editing", () => null);
+  // The id of the saved place the form was opened on (null: a new one).
+  const [from, setFrom] = useDraft<string | null>("places:from", () => null);
+  const startEditing = (p: Place) => {
+    setFrom(p.id);
+    setEditing(p);
+  };
+  const stopEditing = () => {
+    setFrom(null);
+    setEditing(null);
+  };
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   // The last try failed for a reason that trying again can fix.
   const [retry, setRetry] = useState(false);
   const toast = useToast();
+  // A place that was being edited and is gone (deleted from another device): there is nothing
+  // to save over, so what was typed is dropped and the list says so (SPEC §18.21).
+  const vanished = held !== null && from === held.id && !places.some((p) => p.id === held.id);
+  const editing = vanished ? null : held;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs once, when the place vanishes
+  useEffect(() => {
+    if (!vanished || !held) return;
+    dropDrafts(`place:${held.id}`);
+    stopEditing();
+    toast.show("Este lugar ya no existe.");
+  }, [vanished]);
   const kept = data.events.flatMap((event) => {
     const minutes = keptTravel(data, event);
     return minutes === undefined ? [] : [{ event, minutes }];
@@ -166,10 +188,10 @@ export function Places() {
           <PlaceForm
             key={p.id}
             place={editing}
-            onCancel={() => setEditing(null)}
+            onCancel={() => stopEditing()}
             onSave={(place) => {
               savePlace(place);
-              setEditing(null);
+              stopEditing();
               refocusPlace(place.id);
             }}
             onDelete={() => {
@@ -181,7 +203,7 @@ export function Places() {
                 version = after.planHistory?.at(-1);
               });
               dropDrafts(`place:${p.id}`);
-              setEditing(null);
+              stopEditing();
               toast.show(`${short(label(p.name))} borrado`, {
                 // Its times typed by hand come back; computed ones are worked out again.
                 undo: () => dispatch({ type: "restorePlace", place: p, times, only: version }),
@@ -217,7 +239,7 @@ export function Places() {
               type="button"
               className="btn small"
               aria-label={`Editar ${label(p.name)}`}
-              onClick={() => setEditing(p)}
+              onClick={() => startEditing(p)}
             >
               Editar
             </button>
@@ -228,10 +250,10 @@ export function Places() {
         <PlaceForm
           key={editing.id}
           place={editing}
-          onCancel={() => setEditing(null)}
+          onCancel={() => stopEditing()}
           onSave={(place) => {
             savePlace(place);
-            setEditing(null);
+            stopEditing();
             refocusPlace(place.id);
           }}
         />
@@ -631,6 +653,40 @@ function PlaceForm({
   const fields = { name: nameField, address: addressField, aliases: aliasField };
   // Opened from «Agregar lugar» or «Editar»: the keyboard lands on the first field.
   useEffect(() => nameField.current?.focus(), []);
+  // Brought back from a draft: saving first reads the database again, so a name another device
+  // took meanwhile is said in its field (SPEC §18.21).
+  const restored = useRef(dirty).current;
+  const submit = () => {
+    if (blocked) {
+      setTried(true);
+      fields[field].current?.focus();
+      return;
+    }
+    finish();
+    onSave({
+      ...place,
+      name: stripInvisible(name),
+      address: isBlank(address) ? undefined : address.trim(),
+      // A new address needs geocoding again.
+      ...((isBlank(address) ? "" : address.trim()) !== (place.address ?? "")
+        ? { lat: undefined, lon: undefined }
+        : {}),
+      // «casa, CASA, casa» is one alias.
+      aliases: aliases
+        .split(",")
+        .map((a) => a.trim())
+        .filter(
+          (a, i, all) =>
+            a &&
+            all.findIndex((b) => b.toLowerCase() === a.toLowerCase()) === i &&
+            // Its own name is not another way to call it.
+            !sameName(a, name),
+        ),
+      isHome: makesHome || undefined,
+      travelMode: travelMode === "bus" ? "bus" : undefined,
+    });
+  };
+  const saveFresh = useFreshSave(restored, submit);
   return (
     <div className="card">
       <label className="field">
@@ -726,36 +782,7 @@ function PlaceForm({
           type="button"
           className="btn primary"
           aria-disabled={blocked ? true : undefined}
-          onClick={() => {
-            if (blocked) {
-              setTried(true);
-              fields[field].current?.focus();
-              return;
-            }
-            finish();
-            onSave({
-              ...place,
-              name: stripInvisible(name),
-              address: isBlank(address) ? undefined : address.trim(),
-              // A new address needs geocoding again.
-              ...((isBlank(address) ? "" : address.trim()) !== (place.address ?? "")
-                ? { lat: undefined, lon: undefined }
-                : {}),
-              // «casa, CASA, casa» is one alias.
-              aliases: aliases
-                .split(",")
-                .map((a) => a.trim())
-                .filter(
-                  (a, i, all) =>
-                    a &&
-                    all.findIndex((b) => b.toLowerCase() === a.toLowerCase()) === i &&
-                    // Its own name is not another way to call it.
-                    !sameName(a, name),
-                ),
-              isHome: makesHome || undefined,
-              travelMode: travelMode === "bus" ? "bus" : undefined,
-            });
-          }}
+          onClick={saveFresh}
         >
           Guardar
         </button>
