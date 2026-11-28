@@ -1,5 +1,14 @@
 import { expect, test } from "@playwright/test";
-import { goTab, IPHONE_375, MONDAY, openDemo, openSettingsPage, sheet, tabs } from "./helpers";
+import {
+  esperaQueAsiente,
+  goTab,
+  IPHONE_375,
+  MONDAY,
+  openDemo,
+  openSettingsPage,
+  sheet,
+  tabs,
+} from "./helpers";
 
 test.use(IPHONE_375);
 
@@ -42,7 +51,7 @@ test("Mi semana: los siete días se ven y se alcanzan, el domingo también", asy
   await openSettingsPage(page, "Mi semana");
   const dias = sheet(page).locator(".day-chips .chip");
   await expect(dias).toHaveCount(7);
-  await page.waitForTimeout(600);
+  await esperaQueAsiente(page);
   for (let i = 0; i < 7; i++) {
     const caja = await dias.nth(i).boundingBox();
     expect(caja?.x ?? -1).toBeGreaterThanOrEqual(0);

@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { goTab, IPHONE_375, sheet, toast } from "./helpers";
+import { goTab, IPHONE_375, pasaElDobleToque, sheet, toast } from "./helpers";
 
 test.use(IPHONE_375);
 
@@ -40,7 +40,7 @@ test("la versión mínima deja el mismo mínimo en la Bandeja, la ficha y el for
   await opcion.getByRole("button", { name: /^Elegir: / }).click();
   await page.getByRole("button", { name: "Aceptar reparto" }).click();
   // Un toque humano llega unos cientos de ms después de cerrar la hoja.
-  await page.waitForTimeout(700);
+  await pasaElDobleToque(page);
   await expect(toast(page)).toContainText("Listo, reacomodé el plan");
   // La entrega ya llega: ninguna opción habla de ella.
   await expect(

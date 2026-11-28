@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { goTab, IPHONE_375, openDemo, siloLabels, toast, undo } from "./helpers";
+import { goTab, IPHONE_375, openDemo, pasaElDobleToque, siloLabels, toast, undo } from "./helpers";
 
 test.use(IPHONE_375);
 
@@ -27,7 +27,7 @@ test.describe("Bandeja: «Hecho» pregunta las partes", () => {
     const antes = await faltan(page);
     await conPartes(page).first().click();
     await expect(anotar(page)).toBeVisible();
-    await page.waitForTimeout(700);
+    await pasaElDobleToque(page);
     await page.locator(".chip").first().click();
     await anotar(page).click();
     await expect(toast(page)).toContainText("Anotado como hecho.");

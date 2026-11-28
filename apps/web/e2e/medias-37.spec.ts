@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { goTab, IPHONE_375, MONDAY, openDemo, toast, undo } from "./helpers";
+import { goTab, IPHONE_375, MONDAY, openDemo, pasaElDobleToque, toast, undo } from "./helpers";
 
 test.use(IPHONE_375);
 
@@ -16,7 +16,7 @@ test("Bandeja: doble toque en ✓ no marca la parte; sin elegir parte no se anot
   // El segundo toque de un doble toque cae en la parte que apareció debajo.
   await page.locator(".chip").first().click({ force: true });
   await expect(page.locator(".chip.on")).toHaveCount(0);
-  await page.waitForTimeout(700);
+  await pasaElDobleToque(page);
   await page.locator(".chip").first().click();
   await expect(anotar).toBeEnabled();
 });

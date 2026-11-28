@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { IPHONE_375, MONDAY, openDemo, openSettings, sheet } from "./helpers";
+import { esperaQueAsiente, IPHONE_375, MONDAY, openDemo, openSettings, sheet } from "./helpers";
 import { FORMULARIOS, PANTALLAS } from "./pantallas";
 
 test.use(IPHONE_375);
@@ -54,7 +54,7 @@ for (const pantalla of PANTALLAS) {
     test.slow();
     await openDemo(page);
     await pantalla.abrir(page);
-    await page.waitForTimeout(500);
+    await esperaQueAsiente(page);
     expect(await chicos(page)).toEqual([]);
   });
 }
@@ -64,7 +64,7 @@ for (const form of FORMULARIOS) {
     test.slow();
     await openDemo(page);
     await form.abrir(page);
-    await page.waitForTimeout(500);
+    await esperaQueAsiente(page);
     expect(await chicos(page)).toEqual([]);
   });
 }
@@ -85,7 +85,7 @@ test("letra grande: las horas de «Hoy» no se cortan", async ({ page }, testInf
     document.documentElement.style.fontSize = "24px";
   });
   await openSettings(page);
-  await page.waitForTimeout(600);
+  await esperaQueAsiente(page);
   const cama = sheet(page).getByLabel("Me acuesto a las");
   const caja = await cama.boundingBox();
   const hoja = await sheet(page).boundingBox();
@@ -109,7 +109,7 @@ test("letra al 200 %: las horas de Ajustes › Mi semana no cortan «a.m.»", as
   await sheet(page)
     .getByRole("button", { name: /^Mi semana/ })
     .click();
-  await page.waitForTimeout(600);
+  await esperaQueAsiente(page);
   await expect(sheet(page).locator('input[type="time"]:visible').first()).toBeVisible();
   const cortados = await sheet(page)
     .locator('input[type="time"]:visible')

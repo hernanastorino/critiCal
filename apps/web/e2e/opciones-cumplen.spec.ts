@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { goTab, IPHONE_375, sheet } from "./helpers";
+import { goTab, IPHONE_375, pasaElDobleToque, sheet } from "./helpers";
 
 test.use(IPHONE_375);
 test.describe.configure({ timeout: 120_000 });
@@ -17,15 +17,6 @@ async function demoDePruebas(page: Page) {
   await page.getByRole("button", { name: "Ajustes", exact: true }).click();
   await page.getByRole("button", { name: /^Reiniciar demo/ }).click();
   await expect(page.getByTestId("week")).toBeVisible({ timeout: 20_000 });
-}
-
-/**
- * La app descarta un toque que llega justo después de cerrar una hoja, en el mismo lugar: es el
- * resto de un doble toque (modal.ts, CLOSE_GRACE_MS). Se adelanta el reloj de la página en vez
- * de esperar de verdad.
- */
-async function pasaElDobleToque(page: Page) {
-  await page.clock.fastForward(500);
 }
 
 async function abrirEditor(page: Page, titulo: string) {

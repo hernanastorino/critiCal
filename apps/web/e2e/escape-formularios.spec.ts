@@ -7,6 +7,7 @@ import {
   openNewRoutine,
   openSettings,
   openSettingsPage,
+  pasaElDobleToque,
   sheet,
 } from "./helpers";
 
@@ -262,7 +263,7 @@ for (const caso of casos) {
       // Y descartar lo tira y sale.
       await page.keyboard.press("Escape");
       // Un toque a ras de otro que cerró una hoja se toma por el resto de un doble toque.
-      await page.waitForTimeout(450);
+      await pasaElDobleToque(page);
       await pregunta(page).getByRole("button", { name: "Descartar" }).click();
       await expect(pregunta(page)).toHaveCount(0);
       if (caso.vuelve === null) {

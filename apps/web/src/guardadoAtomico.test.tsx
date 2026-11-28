@@ -69,7 +69,13 @@ function Poke({ saves }: { saves: Record<string, AppTask> }) {
       <output data-testid="titles">{data.tasks.map((t) => t.title).join("|")}</output>
       <output data-testid="parts">{data.tasks.flatMap((t) => t.units).length}</output>
       {Object.entries(saves).map(([label, t]) => (
-        <button key={label} type="button" onClick={() => dispatch({ type: "saveTask", task: t })}>
+        <button
+          key={label}
+          type="button"
+          onClick={() => {
+            dispatch({ type: "saveTask", task: t });
+          }}
+        >
           {label}
         </button>
       ))}
@@ -183,7 +189,7 @@ describe("editar lo que otra pestaña borró no lo resucita", () => {
         deleted_at: new Date(Date.now() + 1000).toISOString(),
       },
     ]);
-    await act(async () => {
+    act(() => {
       fireEvent.click(screen.getByText("Guardar"));
     });
     await waitFor(() => expect(screen.getByText("Este lugar ya no existe.")).toBeTruthy());
