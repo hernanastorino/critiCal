@@ -4,11 +4,11 @@
   "meals": "a9934b1d3812",
   "feasible": false,
   "options": [
-    "use-free-time:143c99e77bf8",
-    "start-earlier:entrega-corta:68b75f71b9aa",
-    "lower-minimum:entrega-corta:61a907dd720e",
-    "minimum-viable:entrega-corta:c99c079f9158",
-    "drop:entrega-corta:7cf0bcf9ee8a"
+    "use-free-time:7360fc87117f",
+    "start-earlier:entrega-corta:ab8af06bb076",
+    "lower-minimum:entrega-corta:1a4341133dc2",
+    "minimum-viable:entrega-corta:3e12a9730309",
+    "drop:entrega-corta:39c79af7737a"
   ],
   "hasOptions": true,
   "impossible": [

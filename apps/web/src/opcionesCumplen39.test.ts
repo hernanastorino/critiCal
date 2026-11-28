@@ -13,6 +13,11 @@ const DATES = [
   ["jueves 09:00", "2026-11-26", 9 * 60],
   ["jueves 20:00", "2026-11-26", 20 * 60],
   ["miércoles 12:00", "2026-11-25", 12 * 60],
+  ["sábado 09:00", "2026-11-28", 9 * 60],
+  ["sábado 15:30 (reloj del CI)", "2026-11-28", 15 * 60 + 30],
+  ["sábado 21:00", "2026-11-28", 21 * 60],
+  ["domingo 10:00", "2026-11-29", 10 * 60],
+  ["domingo 18:00", "2026-11-29", 18 * 60],
 ] as const;
 const STEPS = 3;
 
@@ -27,6 +32,7 @@ const instants = (): [string, number][] => [
   ]),
   ["jueves 09:07 con segundos", zonedInstant(TIMEZONE, "2026-11-26", 9 * 60 + 7) + 23_000],
   ["jueves 15:41 con segundos", zonedInstant(TIMEZONE, "2026-11-26", 15 * 60 + 41) + 51_000],
+  ["2026-11-28T18:30:00Z fijo", Date.parse("2026-11-28T18:30:00Z")],
   ["hoy, con la fecha real", Date.now()],
 ];
 

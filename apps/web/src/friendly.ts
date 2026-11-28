@@ -79,7 +79,9 @@ export function optionLine(
   minimumsMet: boolean,
   noFitLeft: string[] | null,
 ): string {
-  return noFitLeft ? onlyNoFitLeft(noFitLeft) : optionPromise(option, minimumsMet, STILL_SHORT);
+  return noFitLeft?.length
+    ? onlyNoFitLeft(noFitLeft)
+    : optionPromise(option, minimumsMet, STILL_SHORT);
 }
 
 /** What a task that fits nowhere is: a routine, a materia's weekly hours, or one with a date. */
