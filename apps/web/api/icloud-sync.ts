@@ -3,6 +3,13 @@
 //     password encrypted in Vault, then syncs.
 //   { action: "disconnect" } → forgets the credentials and the imported events.
 //   {} → imports events from every iCloud calendar into calendar_events.
+import {
+  clip,
+  SYNC_COLOR_MAX,
+  SYNC_KEY_MAX,
+  SYNC_LOCATION_MAX,
+  SYNC_TITLE_MAX,
+} from "../src/limits.js";
 import { basicAuth, DavError, discover, fetchEvents } from "./_lib/caldav.js";
 import { parseIcs } from "./_lib/ics.js";
 import { report } from "./_lib/report.js";
@@ -114,8 +121,8 @@ export async function syncICloudFor(
       calendars.map((c) => ({
         source: "icloud",
         external_id: c.url,
-        name: c.name,
-        color: c.color ?? null,
+        name: c.name.slice(0, SYNC_TITLE_MAX),
+        color: clip(c.color, SYNC_COLOR_MAX),
       })),
     );
     if (saved.error) throw saved.error;
@@ -144,14 +151,16 @@ export async function syncICloudFor(
         }
         for (const e of parsed) {
           if (e.cancelled || e.end < Date.parse(from) || e.start > Date.parse(to)) continue;
+          const externalId = `${cal.url}|${e.uid}|${e.recurrenceId ?? ""}`;
+          if (externalId.length > SYNC_KEY_MAX) continue;
           rows.push({
             source: "icloud",
-            external_id: `${cal.url}|${e.uid}|${e.recurrenceId ?? ""}`,
+            external_id: externalId,
             calendar_id: cal.url,
-            title: e.summary || "(sin título)",
+            title: (e.summary || "(sin título)").slice(0, SYNC_TITLE_MAX),
             start_at: new Date(e.start).toISOString(),
             end_at: new Date(e.end).toISOString(),
-            location: e.location ?? null,
+            location: clip(e.location, SYNC_LOCATION_MAX),
             busy: e.busy,
             tentative: e.tentative,
             all_day: e.allDay,

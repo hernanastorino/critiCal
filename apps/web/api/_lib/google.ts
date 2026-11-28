@@ -1,5 +1,11 @@
-// Pure helpers for Google Calendar sync. No imports, so both Deno (edge
-// functions) and Vitest can load this file.
+// Pure helpers for Google Calendar sync.
+import {
+  clip,
+  SYNC_KEY_MAX,
+  SYNC_LINK_MAX,
+  SYNC_LOCATION_MAX,
+  SYNC_TITLE_MAX,
+} from "../../src/limits.js";
 
 export const PLAN_CALENDAR = "📚 Plan";
 
@@ -43,19 +49,21 @@ export function toRow(
   const start = e.start?.dateTime ?? (e.start?.date ? midnight(e.start.date, timeZone) : undefined);
   const end = e.end?.dateTime ?? (e.end?.date ? midnight(e.end.date, timeZone) : undefined);
   if (!start || !end) return null;
+  const externalId = `${calendarId}|${e.id}`;
+  if (externalId.length > SYNC_KEY_MAX || calendarId.length > SYNC_KEY_MAX) return null;
   return {
     user_id: userId,
     source: "google",
-    external_id: `${calendarId}|${e.id}`,
+    external_id: externalId,
     calendar_id: calendarId,
-    title: e.summary ?? "(sin título)",
+    title: (e.summary ?? "(sin título)").slice(0, SYNC_TITLE_MAX),
     start_at: new Date(start).toISOString(),
     end_at: new Date(end).toISOString(),
-    location: e.location ?? null,
+    location: clip(e.location, SYNC_LOCATION_MAX),
     busy: e.transparency !== "transparent",
     tentative: e.status === "tentative",
     all_day: allDay,
-    link: e.htmlLink ?? null,
+    link: clip(e.htmlLink, SYNC_LINK_MAX),
   };
 }
 

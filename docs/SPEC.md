@@ -146,6 +146,7 @@ Solo al cargar datos: proponer unidades y estimaciones a partir de un PDF de pro
 - Nunca se commitea `.env`; solo `.env.example`.
 - gitleaks en pre-commit y CI + push protection de GitHub.
 - RLS en todas las tablas, con test en CI que falla si alguna no tiene.
+- Topes de largo y de rango en la base (`CHECK`), iguales a los de la app: un POST directo no guarda un título de megabytes (§18.21).
 - Service role key, client secret de Google y tokens: solo en secrets de Edge Functions / GitHub Environments.
 - Tokens OAuth y contraseña de app de iCloud cifrados en Supabase Vault.
 - Datos de prueba siempre inventados.
@@ -503,3 +504,4 @@ Pedidos del usuario del 2026-11-06. Lo que dice «a decidir» se resuelve pregun
 - **Ómnibus en tiempo real: no se hace.** No es el objetivo de la app y ya hay otras que lo hacen; los horarios siguen siendo los teóricos (§15).
 - **Borradores por dispositivo, no por cuenta.** Lo escrito y no guardado en un formulario vive en el dispositivo (§14, «Borradores y descartar»). Al seguir cualquier acción desde un borrador (guardar, elegir, aceptar), se valida contra la base (unicidad, reglas, esquema) como si el dato fuera nuevo; si ya no vale, se avisa y no se pisa nada. Pendiente de código (TODO §5 punto 2).
 - **Textos de los avisos con Deshacer** (#139): el usuario los va a revisar (TODO §1.1).
+- **Topes de largo y de rango en la base** (50.ª vuelta, Baja de seguridad: con la sesión de una cuenta invitada y la clave anon, un POST directo con un título de 3 MB devolvía 201; la app corta los nombres, la base no tenía tope). Migración `20261128120000_size_limits.sql`: un `CHECK` por tabla de usuario con los mismos topes de `limits.ts`: nombres y títulos 300 (`BACKUP_TEXT_MAX`: la app corta a 60–80, la base deja margen a lo que ya existe y a los eventos importados), direcciones 200, alias hasta 50 y 500 caracteres juntos, notas de registros 1000, `unit_ids` hasta 1000, minutos hasta 100 000, veces por semana hasta 168, latitud y longitud en rango, JSON (`start_after`, `payload`, `keys`, `state`) con tope de bytes. Antes de cada `CHECK` la migración recorta o acomoda lo que ya esté afuera (los registros de `check_ins` no se borran; solo se borran filas sincronizadas de calendario con claves de más de 2000 caracteres, que se vuelven a bajar; nada escrito por la persona se borra, solo se recorta). Los eventos de Google/iCloud (título 300, lugar 500, enlace 2000) y los calendarios se recortan en la sincronización (`SYNC_*` en `limits.ts`) antes de escribir. Prueba: `supabase/tests/size_limits.test.sql`.
