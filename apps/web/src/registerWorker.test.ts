@@ -24,7 +24,7 @@ describe("registerWorker", () => {
   afterEach(() => vi.useRealTimers());
 
   it("registers /sw.js when the page has loaded", () => {
-    const register = vi.fn(async () => undefined);
+    const register = vi.fn(() => Promise.resolve(undefined));
     const w = fakeWindow(register, "loading");
     registerWorker(w.win);
     expect(register).not.toHaveBeenCalled();
@@ -48,9 +48,9 @@ describe("registerWorker", () => {
   });
 
   it("reports the reason after the last try", async () => {
-    const register = vi.fn(async () => {
-      throw new Error("A bad HTTP response code (404) was received");
-    });
+    const register = vi.fn(() =>
+      Promise.reject(new Error("A bad HTTP response code (404) was received")),
+    );
     registerWorker(fakeWindow(register, "complete").win);
     await vi.advanceTimersByTimeAsync(100_000);
     expect(register).toHaveBeenCalledTimes(REGISTER_RETRIES_MS.length + 1);
@@ -63,6 +63,8 @@ describe("registerWorker", () => {
 
   it("does nothing without service workers", () => {
     const win = { navigator: {}, document: { readyState: "complete" } } as unknown as Window;
-    expect(() => registerWorker(win)).not.toThrow();
+    expect(() => {
+      registerWorker(win);
+    }).not.toThrow();
   });
 });

@@ -83,8 +83,8 @@ describe.each(MOMENTS)("Silos: orden estable, %s", { timeout: 30_000 }, (_n, dat
     const rows = weekLeft(d, now);
     const items = progress(d, now);
     const key = (id: string) => items.find((p) => p.task.id === id);
-    for (const [a, b] of rows.slice(1).map((r, i) => [rows[i], r] as const)) {
-      const pa = key(a?.taskId ?? "");
+    for (const [a, b] of rows.slice(1).map((r, i) => [rows.at(i), r] as const)) {
+      const pa = a && key(a.taskId);
       const pb = key(b.taskId);
       if (!pa || !pb) throw new Error("sin tarea");
       expect(pa.deadline <= pb.deadline).toBe(true);

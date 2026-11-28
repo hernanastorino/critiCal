@@ -10,19 +10,23 @@ export const REGISTER_RETRIES_MS = [2000, 10_000, 30_000];
  * user sees, but we want to know.
  */
 export function registerWorker(win: Window = window) {
+  if (!("serviceWorker" in win.navigator)) return;
   const sw = win.navigator.serviceWorker;
-  if (!sw) return;
   const attempt = (n: number) => {
     sw.register("/sw.js", { scope: "/" }).catch((e: unknown) => {
       const wait = REGISTER_RETRIES_MS.at(n);
       if (wait !== undefined) {
-        win.setTimeout(() => attempt(n + 1), wait);
+        win.setTimeout(() => {
+          attempt(n + 1);
+        }, wait);
         return;
       }
       reportError(e, { where: "service-worker-register", tries: String(n + 1) });
     });
   };
-  const start = () => attempt(0);
+  const start = () => {
+    attempt(0);
+  };
   if (win.document.readyState === "complete") start();
   else win.addEventListener("load", start);
 }
