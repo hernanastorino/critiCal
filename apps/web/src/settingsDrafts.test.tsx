@@ -14,7 +14,7 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-/** Reloading the page: everything is gone but the tab's sessionStorage; Ajustes comes back open. */
+/** Reloading the page: everything is gone but the device's localStorage; Ajustes comes back open. */
 const reload = () => {
   cleanup();
   render(<App fixedNow={NOW} initial={demoData} />);
