@@ -4,6 +4,7 @@
 // them and updates them in place instead of making copies.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { AppEvent } from "./model.js";
+import { reportError } from "./monitoring.js";
 
 /** The event as its row: its id is `source:externalId`, as `eventOf` reads it. */
 export function eventRow(e: AppEvent) {
@@ -41,7 +42,8 @@ export async function savedEvents(client: SupabaseClient): Promise<Row[] | null>
       rows.push(...((data ?? []) as Row[]));
       if ((data ?? []).length < 1000) return rows;
     }
-  } catch {
+  } catch (e) {
+    reportError(e, { where: "savedEvents" });
     return null;
   }
 }
