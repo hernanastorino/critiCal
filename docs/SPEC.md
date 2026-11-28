@@ -514,3 +514,7 @@ Pedidos del usuario del 2026-11-06. Lo que dice «a decidir» se resuelve pregun
 - **Base**: no hay índices únicos de nombre en Supabase, a propósito: un índice `(user_id, lower(name))` fallaría al migrar con duplicados viejos y rechazaría un intercambio de nombres que llega en un solo lote. La unicidad la validan el formulario y el reductor; un rechazo permanente de la base (checks, RLS, claves) revierte la pantalla y avisa (#199).
 - **Contra la base, no solo lo local**: al tocar Guardar en un formulario que volvió de un borrador (lugar, materia, rutina) y con cuenta, primero se hace la recarga incremental (`SyncApi.refresh`, `freshSave.ts`) y recién con esos datos se valida y se guarda; sin red o en la demo se valida con lo local. El error va en su campo.
 - **Prueba**: `borradoresDispositivo.test.tsx` y `borradoresFresco.test.tsx` (la base simulada: otro dispositivo toma el nombre).
+
+**23. Decisiones del 2026-11-28, tarde: e2e sin esperas fijas** (`e2e/helpers.ts`, `e2eSinEsperas.test.ts`):
+
+- **Ningún e2e espera un rato fijo**: ni `waitForTimeout`, ni `setTimeout` con número, ni `sleep`. Cada paso espera el estado que necesita el siguiente: un `expect` sobre lo que se ve, `expect.poll`, `waitForFunction` o `page.clock`. El tiempo de gracia del doble toque de la app (`modal.ts`, `OPEN_GRACE_MS` y `CLOSE_GRACE_MS`) se salta con `pasaElDobleToque` (`page.clock.fastForward`); lo que se mide después de abrir una hoja espera con `esperaQueAsiente` (animaciones de CSS terminadas). `e2eSinEsperas.test.ts` falla si vuelve una.

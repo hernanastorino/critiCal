@@ -20,6 +20,30 @@ export async function openDemo(page: Page, at: Date = SUNDAY): Promise<void> {
   await expect(page.getByTestId("week")).toBeVisible();
 }
 
+/**
+ * La app descarta un toque que llega justo después de abrir o cerrar una hoja (modal.ts,
+ * OPEN_GRACE_MS y CLOSE_GRACE_MS: 400 ms; Inbox.tsx, ANSWER_GUARD_MS: 600 ms): lo toma por el
+ * resto de un doble toque. En vez de esperar de verdad, se adelanta el reloj de la página
+ * (hace falta `page.clock.install`).
+ */
+export async function pasaElDobleToque(page: Page): Promise<void> {
+  await page.clock.fastForward(700);
+}
+
+/**
+ * Espera a que terminen las animaciones de CSS en curso (la hoja que entra): lo que se mide
+ * después ya no se mueve. Corren con el reloj del documento, no con el de `page.clock`.
+ */
+export async function esperaQueAsiente(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    for (let ronda = 0; ronda < 10; ronda++) {
+      const corriendo = document.getAnimations().filter((a) => a.playState === "running");
+      if (corriendo.length === 0) return;
+      await Promise.allSettled(corriendo.map((a) => a.finished));
+    }
+  });
+}
+
 /** Recarga sin cambiar de reloj: la demo vuelve desde lo guardado en el aparato. */
 export async function reload(page: Page): Promise<void> {
   await page.reload();
@@ -80,7 +104,7 @@ export async function siloLabels(page: Page): Promise<string[]> {
 export async function anotarHecho(page: Page): Promise<void> {
   const anotar = page.getByRole("button", { name: "Anotar hecho" });
   if (!(await anotar.isVisible())) return;
-  await page.waitForTimeout(700);
+  await pasaElDobleToque(page);
   await anotar
     .locator("xpath=ancestor::div[contains(@class,'card')][1]")
     .locator(".chip")
