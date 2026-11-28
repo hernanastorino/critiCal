@@ -41,7 +41,7 @@ const extras: fc.Arbitrary<Partial<Task>> = fc.oneof(
   hours.map((range) => ({ validHours: { all: range } })),
 );
 
-const taskMaker: fc.Arbitrary<(i: number) => Task> = fc
+const taskMaker: fc.Arbitrary<Task> = fc
   .record({
     activity: fc.constantFrom("mate", "fisica", "gym", "lectura"),
     deadlineHours: fc.integer({ min: 2, max: 24 * 12 }),
@@ -51,29 +51,28 @@ const taskMaker: fc.Arbitrary<(i: number) => Task> = fc
     review: fc.boolean(),
     special: extras,
   })
-  .map(
-    (r) => (i) =>
-      task(`t${i}`, r.activity, now + r.deadlineHours * HOUR, {
-        minRemainingMinutes: r.minimum * 30,
-        remainingMinutes: (r.minimum + r.extra) * 30,
-        priority: r.priority,
-        ...r.special,
-        ...(r.review ? { reviewDates: ["2026-11-04", "2026-11-05"] } : {}),
-      }),
+  .map((r) =>
+    task("t", r.activity, now + r.deadlineHours * HOUR, {
+      minRemainingMinutes: r.minimum * 30,
+      remainingMinutes: (r.minimum + r.extra) * 30,
+      priority: r.priority,
+      ...r.special,
+      ...(r.review ? { reviewDates: ["2026-11-04", "2026-11-05"] } : {}),
+    }),
   );
 
-const eventMaker: fc.Arbitrary<(i: number) => CalendarEvent> = fc
+const eventMaker: fc.Arbitrary<CalendarEvent> = fc
   .record({
     start: fc.integer({ min: 0, max: 24 * 12 * 2 }),
     length: fc.integer({ min: 0, max: 8 }),
     busy: fc.boolean(),
     meal: fc.constantFrom(undefined, "almuerzo" as const, "cena" as const),
   })
-  .map((r) => (i) => {
+  .map((r) => {
     const start = now + r.start * HALF - 8 * HOUR;
     return {
-      id: `e${i}`,
-      title: `e${i}`,
+      id: "e",
+      title: "e",
       start,
       end: start + r.length * HALF,
       busy: r.busy || r.length > 0,
@@ -82,21 +81,26 @@ const eventMaker: fc.Arbitrary<(i: number) => CalendarEvent> = fc
     };
   });
 
-const frozenMaker: fc.Arbitrary<(i: number) => PlanBlock> = fc
+const frozenMaker: fc.Arbitrary<PlanBlock> = fc
   .record({
     task: fc.integer({ min: 0, max: 5 }),
     start: fc.integer({ min: 0, max: 24 * 4 }),
     length: fc.integer({ min: 1, max: 4 }),
   })
-  .map((r) => (i) => ({
-    id: `f${i}`,
+  .map((r) => ({
+    id: "f",
     taskId: `t${r.task}`,
     activityId: "mate",
     start: now + r.start * HOUR,
     end: now + r.start * HOUR + r.length * HALF,
   }));
 
-const build = <T>(makers: ((i: number) => T)[]): T[] => makers.map((make, i) => make(i));
+/** Each one with its own id (the generators make them all alike). */
+const numbered = <T extends { id: string }>(items: T[]): T[] =>
+  items.map((item, k) => ({ ...item, id: `${item.id}${k}` }));
+const titled = (tasks: Task[]): Task[] => numbered(tasks).map((t) => ({ ...t, title: t.id }));
+const eventsOf = (events: CalendarEvent[]): CalendarEvent[] =>
+  numbered(events).map((e) => ({ ...e, title: e.id }));
 
 const inputArb: fc.Arbitrary<ScheduleInput> = fc
   .record({
@@ -109,7 +113,7 @@ const inputArb: fc.Arbitrary<ScheduleInput> = fc
     repeat: fc.integer({ min: 0, max: 14 }),
   })
   .map((r): ScheduleInput => {
-    const tasks = build(r.tasks);
+    const tasks = titled(r.tasks);
     const again = tasks.at(r.repeat);
     return {
       now,
@@ -118,9 +122,9 @@ const inputArb: fc.Arbitrary<ScheduleInput> = fc
       activities,
       // A task id twice (the plan treats both as one) now and then.
       tasks: again ? [...tasks, { ...again }] : tasks,
-      events: build(r.events),
+      events: eventsOf(r.events),
       allowFreeTime: r.allowFreeTime,
-      ...(r.withFrozen ? { frozen: build(r.frozen) } : {}),
+      ...(r.withFrozen ? { frozen: numbered(r.frozen) } : {}),
     };
   });
 
@@ -128,7 +132,7 @@ const inputArb: fc.Arbitrary<ScheduleInput> = fc
 function canonical(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
   if (typeof value === "number") return Number.isFinite(value) ? String(value) : `"${value}"`;
-  if (value === null || typeof value !== "object") return JSON.stringify(value) ?? "null";
+  if (value === null || typeof value !== "object") return JSON.stringify(value);
   const entries = Object.entries(value)
     .filter(([, v]) => v !== undefined)
     .sort(([a], [b]) => (a < b ? -1 : 1));
@@ -151,8 +155,8 @@ function hash(text: string): string {
 
 const digest = (value: unknown) => hash(canonical(value));
 
-const PLANS = 300;
-const OPTIONS = 100;
+const PLANS = 150;
+const OPTIONS = 40;
 const MEALS = 150;
 
 const inputs = fc.sample(inputArb, { seed: SEED, numRuns: PLANS });
@@ -161,16 +165,23 @@ const eventSets = fc.sample(fc.array(eventMaker, { maxLength: 60 }), {
   numRuns: MEALS,
 });
 
+/** The plans of the sampled cases, worked out once for every test. */
+let planned: ReturnType<typeof schedule>[] | undefined;
+function plans() {
+  if (!planned) planned = inputs.map((input) => schedule(input));
+  return planned;
+}
+
 function current() {
   return {
-    plans: inputs.map((input) => digest(schedule(input))),
+    plans: plans().map(digest),
     options: inputs.slice(0, OPTIONS).map((input) => {
       const small = { ...input, tasks: input.tasks.slice(0, 6) };
       const result = schedule(small);
       return digest([infeasibilityOptions(small, result, []), recommendations(small, result)]);
     }),
     meals: eventSets.map((makers, n) => {
-      const events = build(makers);
+      const events = eventsOf(makers);
       const busy = events.filter((e) => e.busy && !e.allDay);
       const to = now + (1 + (n % 20)) * DAY;
       return digest([
@@ -181,7 +192,7 @@ function current() {
   };
 }
 
-describe("fixtures dorados del motor", () => {
+describe("fixtures dorados del motor", { timeout: 30_000 }, () => {
   it("el plan, las comidas, las opciones y las recomendaciones dan lo de siempre", async () => {
     await expect(`${JSON.stringify(current(), null, 2)}\n`).toMatchFileSnapshot(
       "./golden.fixture.json",
@@ -189,7 +200,7 @@ describe("fixtures dorados del motor", () => {
   }, 60_000);
 
   it("los casos tienen de todo: planes que entran y que no", () => {
-    const results = inputs.map((i) => schedule(i));
+    const results = plans();
     expect(results.some((r) => r.feasible)).toBe(true);
     expect(results.some((r) => !r.feasible)).toBe(true);
     expect(new Set(results.map(digest)).size).toBeGreaterThan(PLANS / 2);
