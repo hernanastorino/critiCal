@@ -388,7 +388,7 @@ describe("proveedores: URL de heigit y errores cortos", () => {
     });
     await handle(req({ spots: ["Anglo"] }), env, async () => {});
     expect(urls).toContain("https://api.heigit.org/openrouteservice/v2/matrix/driving-car");
-    expect(urls.some((u) => u.includes("api.openrouteservice.org"))).toBe(false);
+    expect(urls.some((u) => new URL(u).hostname === "api.openrouteservice.org")).toBe(false);
   });
 
   it("un 502 con HTML se reporta como ors_502, sin el cuerpo", async () => {

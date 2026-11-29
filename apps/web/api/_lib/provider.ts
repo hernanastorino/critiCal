@@ -10,7 +10,7 @@ export function providerError(name: string, res: Response): Error {
 export async function providerJson<T>(name: string, res: Response): Promise<T> {
   try {
     return (await res.json()) as T;
-  } catch {
-    throw new Error(`${name}_bad_body`);
+  } catch (e) {
+    throw new Error(`${name}_bad_body`, { cause: e });
   }
 }
