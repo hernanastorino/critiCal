@@ -15,10 +15,12 @@ describe("nombre del respaldo", () => {
     expect(new Date(now).toISOString().slice(0, 10)).toBe("2026-11-29");
     let name = "";
     vi.stubGlobal("URL", { createObjectURL: () => "blob:x", revokeObjectURL: vi.fn() });
-    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
-      this: HTMLAnchorElement,
-    ) {
-      name = this.download;
+    Reflect.defineProperty(Object.getPrototypeOf(document.createElement("a")), "download", {
+      configurable: true,
+      get: () => name,
+      set: (v: string) => {
+        name = v;
+      },
     });
     const data = emptyData();
     downloadJson({ ...data, settings: { ...data.settings, timezone: TIMEZONE } }, now);

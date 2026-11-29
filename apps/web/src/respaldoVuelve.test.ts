@@ -23,7 +23,11 @@ function seeded(seed: number) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
   const int = (lo: number, hi: number) => lo + Math.floor(next() * (hi - lo + 1));
-  const pick = <T>(xs: readonly T[]): T => xs[int(0, xs.length - 1)] as T;
+  const pick = <T>(xs: readonly T[]): T => {
+    const v = xs.at(int(0, xs.length - 1));
+    if (v === undefined) throw new Error("lista vacía");
+    return v;
+  };
   return { int, pick, chance: (p: number) => next() < p };
 }
 
@@ -31,6 +35,74 @@ const COLORS = ["red", "#fff", "#12AB3f", "rgb(1,2,3)", "javascript:x", "", "#GG
 // Los bordes que la base acepta después de §18.27.
 const EDGE_ACTIVITY = [1, 60, 1440];
 const iso = (ms: number) => new Date(ms).toISOString();
+
+type Rand = ReturnType<typeof seeded>;
+
+function activityRow(r: Rand, i: number): Row {
+  const max = r.pick(EDGE_ACTIVITY);
+  const start = r.int(0, 1000);
+  const hasPreferred = r.chance(0.5);
+  return {
+    id: uuid(100 + i),
+    name: `Materia ${i}`,
+    color: r.chance(0.5) ? r.pick(COLORS) : "#0A72FF",
+    academic: r.chance(0.5),
+    max_session_minutes: max,
+    min_block_minutes: r.int(1, max),
+    preferred_start: hasPreferred ? start : null,
+    preferred_end: hasPreferred ? r.int(start + 1, 1440) : null,
+    kind: "materia",
+    study_minutes: r.pick([null, 1, 1440]),
+    break_minutes: r.pick([null, 0, 1440]),
+    aliases: [],
+  };
+}
+
+function taskRow(r: Rand, i: number, j: number, now: number): Row {
+  return {
+    id: uuid(1000 + i * 10 + j),
+    activity_id: uuid(100 + i),
+    title: `Tarea ${i}.${j}`,
+    kind: r.pick(["deliverable", "habit"]),
+    deadline: r.chance(0.7)
+      ? iso(r.pick([Date.UTC(2000, 0, 1), now + 86_400_000, Date.UTC(2099, 11, 30)]))
+      : null,
+    estimate_minutes: r.pick([0, 30, 100_000]),
+    min_minutes: r.pick([0, 15]),
+    session_minutes: r.pick([null, 1, 1440]),
+    sessions_per_week: r.pick([null, 1, 168]),
+    max_per_day_minutes: r.pick([null, 1, 1440]),
+    priority: r.int(1, 3),
+    status: r.pick(["active", "done", "dropped"]),
+    source_role: r.pick([null, "parcial", "entrega", "presentacion"]),
+    skip_until: r.chance(0.3) ? iso(Date.UTC(1900, 0, 1)) : null,
+    ended_at: r.chance(0.3) ? iso(Date.UTC(9999, 11, 31)) : null,
+  };
+}
+
+function unitRow(r: Rand, taskId: string, n: number, k: number, now: number): Row {
+  return {
+    id: uuid(n),
+    task_id: taskId,
+    title: `Parte ${k}`,
+    estimate_minutes: r.pick([1, 60_000, r.int(1, 600)]),
+    position: k,
+    done_at: r.chance(0.3) ? iso(now) : null,
+  };
+}
+
+function eventRow(r: Rand, i: number, now: number): Row {
+  const start = now + r.int(0, 30) * 86_400_000;
+  return {
+    source: r.pick(["google", "icloud"]),
+    external_id: `ev${i}`,
+    title: `Evento ${i}`,
+    start_at: iso(start),
+    end_at: iso(start + r.pick([60_000, 3_600_000, 366 * 86_400_000])),
+    busy: true,
+    all_day: false,
+  };
+}
 
 function rows(seed: number, now: number) {
   const r = seeded(seed);
@@ -40,68 +112,16 @@ function rows(seed: number, now: number) {
   const events: Row[] = [];
   const count = r.int(1, 6);
   for (let i = 0; i < count; i++) {
-    const max = r.pick(EDGE_ACTIVITY);
-    const start = r.int(0, 1000);
-    const hasPreferred = r.chance(0.5);
-    activities.push({
-      id: uuid(100 + i),
-      name: `Materia ${i}`,
-      color: r.chance(0.5) ? r.pick(COLORS) : "#0A72FF",
-      academic: r.chance(0.5),
-      max_session_minutes: max,
-      min_block_minutes: r.int(1, max),
-      preferred_start: hasPreferred ? start : null,
-      preferred_end: hasPreferred ? r.int(start + 1, 1440) : null,
-      kind: "materia",
-      study_minutes: r.pick([null, 1, 1440]),
-      break_minutes: r.pick([null, 0, 1440]),
-      aliases: [],
-    });
+    activities.push(activityRow(r, i));
     for (let j = 0; j < r.int(0, 3); j++) {
-      const id = uuid(1000 + i * 10 + j);
-      tasks.push({
-        id,
-        activity_id: uuid(100 + i),
-        title: `Tarea ${i}.${j}`,
-        kind: r.pick(["deliverable", "habit"]),
-        deadline: r.chance(0.7)
-          ? iso(r.pick([Date.UTC(2000, 0, 1), now + 86_400_000, Date.UTC(2099, 11, 30)]))
-          : null,
-        estimate_minutes: r.pick([0, 30, 100_000]),
-        min_minutes: r.pick([0, 15]),
-        session_minutes: r.pick([null, 1, 1440]),
-        sessions_per_week: r.pick([null, 1, 168]),
-        max_per_day_minutes: r.pick([null, 1, 1440]),
-        priority: r.int(1, 3),
-        status: r.pick(["active", "done", "dropped"]),
-        source_role: r.pick([null, "parcial", "entrega", "presentacion"]),
-        skip_until: r.chance(0.3) ? iso(Date.UTC(1900, 0, 1)) : null,
-        ended_at: r.chance(0.3) ? iso(Date.UTC(9999, 11, 31)) : null,
-      });
+      const task = taskRow(r, i, j, now);
+      tasks.push(task);
       for (let k = 0; k < r.int(0, 2); k++) {
-        units.push({
-          id: uuid(5000 + i * 100 + j * 10 + k),
-          task_id: id,
-          title: `Parte ${k}`,
-          estimate_minutes: r.pick([1, 60_000, r.int(1, 600)]),
-          position: k,
-          done_at: r.chance(0.3) ? iso(now) : null,
-        });
+        units.push(unitRow(r, String(task.id), 5000 + i * 100 + j * 10 + k, k, now));
       }
     }
   }
-  for (let i = 0; i < r.int(0, 4); i++) {
-    const start = now + r.int(0, 30) * 86_400_000;
-    events.push({
-      source: r.pick(["google", "icloud"]),
-      external_id: `ev${i}`,
-      title: `Evento ${i}`,
-      start_at: iso(start),
-      end_at: iso(start + r.pick([60_000, 3_600_000, 366 * 86_400_000])),
-      busy: true,
-      all_day: false,
-    });
-  }
+  for (let i = 0; i < r.int(0, 4); i++) events.push(eventRow(r, i, now));
   return { activities, tasks, units, events };
 }
 
