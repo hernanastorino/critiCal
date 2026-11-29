@@ -8,10 +8,10 @@ Mantené este archivo al día: al empezar, al abrir o mergear un PR, y antes de 
 
 ## Estado actual (2026-11-28)
 
-- `main` = #366 + el PR de este archivo. Sin PRs abiertos (salvo ese), sin hijas vivas.
-- Ciclo del atacante: la 50.ª vuelta, con cuenta local y sin Altas, salió limpia. Van tres vueltas limpias seguidas (48.ª, 49.ª y 50.ª).
-- Todo lo mergeado hasta #366 está probado en producción por Claude (§6). El usuario lo validó con su iPhone y su cuenta real: Primeros pasos con cuenta nueva, Respaldo de una cuenta a otra y teclado de horas (2026-11-28); zoom bloqueado, importar respaldo sin duplicar y script del widget (2026-11-25).
-- Better Stack: no se pudo mirar en esta prueba (la extensión de Chrome no estaba conectada). Queda pendiente mirar errores nuevos desde el 27/11, sobre todo `where: service-worker-register`.
+- `main` = #368. Sin PRs abiertos (salvo el de este archivo), sin hijas vivas.
+- Ciclo del atacante: la 51.ª vuelta, con cuenta local limpia (sin Altas ni Medias), dejó Bajas que se arreglaron en #368. Van tres vueltas limpias antes (48.ª, 49.ª y 50.ª).
+- Todo lo mergeado hasta #368 está probado en producción por Claude (§6). El usuario lo validó con su iPhone y su cuenta real: Primeros pasos con cuenta nueva, Respaldo de una cuenta a otra y teclado de horas (2026-11-28); zoom bloqueado, importar respaldo sin duplicar y script del widget (2026-11-25).
+- Better Stack: sin revisar desde el 27/11. Hace falta que el usuario conecte la extensión de Chrome o pase un token de lectura. Mirar errores nuevos, sobre todo `where: service-worker-register`.
 - Próximo: lo de §5. Después, otra vuelta del atacante cuando se junten 2–3 PRs.
 
 ## Retomar desde otra cuenta o sin memoria
@@ -74,9 +74,9 @@ Vigilar: un error nuevo se clasifica (seguridad primero: sesión o tokens filtra
 
 ## 1. En curso
 
-| Qué                                    | Estado                                 | Qué falta                                  |
-| -------------------------------------- | -------------------------------------- | ------------------------------------------ |
-| Ciclo del agente atacante sobre `main` | 48.ª, 49.ª y 50.ª limpias (2026-11-28) | Otra vuelta cuando se junten 2–3 PRs (§5). |
+| Qué                                    | Estado                                      | Qué falta                                  |
+| -------------------------------------- | ------------------------------------------- | ------------------------------------------ |
+| Ciclo del agente atacante sobre `main` | 51.ª (2026-11-28): Bajas arregladas en #368 | Otra vuelta cuando se junten 2–3 PRs (§5). |
 
 Si en esta tabla hay un PR con checks corriendo, esperá y seguilo; no empieces otro tema.
 
@@ -86,7 +86,8 @@ Nada abierto. (El usuario aprobó los textos de los avisos como están, 2026-11-
 
 ## 5. Pendientes (en este orden)
 
-1. **Probar con la cuenta de prueba local** (Supabase en Docker) y **en la preview de un PR**, no solo en modo demo (SPEC §17). Sirve para lo que la demo no cubre: carga paginada con más de 1000 registros, pantalla de «sin conexión» con «Reintentar», Deshacer tras guardar contra la base.
+1. **Probar en la preview de un PR**, no solo en modo demo (SPEC §17). Sirve para lo que la demo no cubre: carga paginada con más de 1000 registros, pantalla de «sin conexión» con «Reintentar», Deshacer tras guardar contra la base.
+2. **Better Stack sin revisar desde el 27/11.** Necesita que el usuario conecte la extensión de Chrome o pase un token de lectura.
 
 ## 6. En validación
 
@@ -97,4 +98,5 @@ Probado en producción por Claude (2026-11-28, Playwright WebKit 375×812 con to
 - #364: la demo carga en ~1,5 s, sin trabarse.
 - #366: al abrir una hoja el foco queda en la hoja; «Anotaste 3h. Marcá las partes que terminaste…» al guardar avance sin partes; con 3 rutinas nuevas sale «Una rutina nueva le saca tiempo»; el service worker queda activo.
 - #362 y #363 son de tests y de base: no hay nada que ver en la demo.
-- Sin probar: Better Stack (extensión de Chrome desconectada).
+- #368: Descargar el respaldo y volverlo a cargar, en la Demo de pruebas y en la demo normal, carga sin error («Importé 8 tareas y 14 eventos» / «Importé 4 tareas y 9 eventos»). Con `"color":"red"` en una materia carga y avisa «Quedó afuera: colores de materias que no eran válidos (1)». El archivo se llama `critical-respaldo-2026-11-28.json` (fecha de Montevideo, a las 23:42 locales, ya 29/11 en UTC). Consola sin errores. No probado: reversión rechazada y topes (cubiertos por tests en CI).
+- Sin probar: Better Stack (ver «Estado actual»).
