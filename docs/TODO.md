@@ -6,40 +6,19 @@ Mantené este archivo al día: al empezar, al abrir o mergear un PR, y antes de 
 
 **Que quede corto**: acá va solo lo pendiente, lo que está en curso y lo que está en validación. Un tema se **borra** de este archivo (no se pasa a «hecho») cuando cumple todo esto: PR con todos los checks en verde, mergeado a `main`, vuelta limpia del agente atacante y prueba en producción sin problemas. Lo que se hizo queda en la SPEC (✅) y en el historial de git.
 
-## Estado actual (2026-11-28)
+## Estado actual (2026-11-29)
 
-- `main` = #368. Sin PRs abiertos (salvo el de este archivo), sin hijas vivas.
-- Ciclo del atacante: la 51.ª vuelta, con cuenta local limpia (sin Altas ni Medias), dejó Bajas que se arreglaron en #368. Van tres vueltas limpias antes (48.ª, 49.ª y 50.ª).
+- `main` = #370, con el Deploy en verde. Sin PRs abiertos (salvo el de este archivo), sin hijas vivas.
+- Ciclo del atacante: vueltas 48.ª, 49.ª y 51.ª limpias; la 51.ª fue con la cuenta local y Supabase local.
 - Todo lo mergeado hasta #368 está probado en producción por Claude (§6). El usuario lo validó con su iPhone y su cuenta real: Primeros pasos con cuenta nueva, Respaldo de una cuenta a otra y teclado de horas (2026-11-28); zoom bloqueado, importar respaldo sin duplicar y script del widget (2026-11-25).
-- Better Stack: sin revisar desde el 27/11. Hace falta que el usuario conecte la extensión de Chrome o pase un token de lectura. Mirar errores nuevos, sobre todo `where: service-worker-register`.
+- **Better Stack ya se lee por API** (ver «Errores»). Revisión del 2026-11-29 (desde el 20/11):
+  - `ors_410`: OpenRouteService retiró `api.openrouteservice.org` el 24/11. Arreglado en #370, que pasa a `api.heigit.org/openrouteservice`.
+  - Un 502 de Cloudflare llegó con el HTML crudo: ahora los errores de proveedor son cortos, como `ors_502`, y un endpoint retirado sale como `provider_gone:<nombre>` (#370).
+  - `sw.js load failed`: se agregó reintento y reporte en #366.
+  - `otp_expired`: ruido, son links viejos.
+  - Desde el deploy de #370, 0 errores.
 - Próximo: lo de §5. Después, otra vuelta del atacante cuando se junten 2–3 PRs.
 
-## Retomar desde otra cuenta o sin memoria
-
-Una cuenta nueva de Claude no ve la memoria local ni las sesiones de la anterior. Todo lo necesario está en el repo.
-
-1. **Leé en este orden**: este archivo → `SPEC.md` §14–§18 → `OPERATIONS.md`.
-2. **Mirá el estado real**: `gh pr list --state open`, `gh run list --branch main --limit 5` y Better Stack («Errores», abajo). Un error nuevo, sobre todo de seguridad, se arregla con un PR sin esperar a que lo pidan.
-3. **Terminá lo que está en curso** (§1) antes de empezar algo nuevo. Un PR de otra sesión se continúa con `gh pr checkout <n>` en un worktree propio, mirando lo que marcó Codacy.
-4. Las dudas de producto que la SPEC no resuelve van al usuario, todas juntas y con capturas (ver «Cómo trabajar»).
-
-## Cómo trabajar (decidido por el usuario)
-
-- **Idioma y tono**: español rioplatense («vos»). Respuestas cortas, estilo «decí menos»: primero la respuesta, frases de hasta unas 20 palabras, voz activa. Nunca omitir «no», «nunca» ni «solo». En alertas de seguridad o si el usuario está confundido, frases completas.
-- **Preguntar antes de tocar código**: todas las dudas juntas al principio. Decisiones de producto que la SPEC no resuelve son preguntas, no supuestos. Toda pregunta lleva capturas de la Demo de pruebas a 375×812 y, si hay opciones, las dos lado a lado. Sin el usuario (de noche): anotarlas en §1.1 y seguir con lo que no dependa de ellas.
-- **Todo pedido nuevo se anota primero en la SPEC.** Las decisiones del usuario van en la SPEC §18, con fecha.
-- **Un PR por tema**, rama `claude/<tema>`, worktree propio (`git worktree add .claude/worktrees/<tema> -b claude/<tema> origin/main`). Auto-fix prendido en cada PR.
-- **Tareas separadas → sesiones hijas** (Sonnet 5.5, esfuerzo medio, permisos Auto, en su worktree), con un brief autosuficiente: qué, sección de la SPEC, plan, criterios de aceptación y estas reglas. Las hijas no tocan este archivo ni `package-lock.json`. La sesión principal revisa, mergea de a uno y mantiene este archivo. El límite de uso es compartido: 2–3 hijas a la vez como mucho.
-- **Validar antes de mergear** (cada merge a `main` despliega a staging y, si el E2E pasa, a producción):
-  1. `npx biome check .`, `npx tsc -b`, `npx vitest run` (con coverage en CI: 80 %).
-  2. Probar en el simulador de iPhone o, si no está, en WebKit 375×812: modo demo y, cuando aplique, la cuenta de prueba local (§5).
-  3. **Agente atacante**: no bloquea el merge. Corre en segundo plano (subagente sin contexto técnico, solo la URL) contra `main` **en local**, una vez cada 2–3 PRs mergeados; **nunca** contra producción ni la preview. Altas y Medias se arreglan primero, en su propio PR; las Bajas van a §5. **Freno** (SPEC §17): Altas nuevas 3 vueltas seguidas, o la misma Alta que vuelve: parar y avisar con el detalle.
-- **Merge** (squash, lo hace Claude): CI en verde, el check «Codacy Static Code Analysis» del **último** commit en verde (lo exige `main`; el detalle por la API: `https://app.codacy.com/api/v3/analysis/organizations/gh/hernanastorino/repositories/critiCal/pull-requests/N/issues?status=new`), **cero hilos abiertos** y vuelta limpia del atacante. Cada hilo se responde en una línea con la firma «_🤖 Addressed by [Claude Code](https://claude.com/claude-code)_» y se resuelve. CodeRabbit ya no se usa.
-- **Después del merge**: esperar el Deploy de `main` (`staging` → `staging-e2e` → `production`), probar en <https://critical-cal.vercel.app/?demo=pruebas> a 375×812 (la PWA cachea: actualizar el service worker y recargar), mirar Better Stack y anotar en §6 con un PR **solo de docs**.
-- **El testing lo hace Claude**: E2E (Playwright WebKit) y prueba en producción tras cada merge. Al usuario, solo lo que exige su iPhone o su cuenta real, en 2–3 pasos. Nada de iPhones en la nube pagos.
-- **UI limpia, poco texto**: nada de notas que expliquen cómo funciona algo; que lo digan los botones. Ante una confusión, cambiar el control o el flujo antes que sumar texto.
-- **Datos y cuentas**: nunca contraseñas ni cuentas reales de Google o iCloud; solo la cuenta de prueba local y datos inventados. El atacante nunca ataca producción.
-- **Lo que no se toca sin pedido**: la barra de pestañas de abajo queda pegada al borde inferior (la app corre como PWA instalada).
 - **Límites de uso**: al 90 % del límite de 5 h, dejar este archivo al día y cortar; al 90 % del semanal, frenar y avisar (se renueva a las 10:00 de Uruguay, UTC−3). En una sesión principal larga, antes de llenar el contexto (~60 %), dejar este archivo al día y abrir una sesión nueva.
 
 ## Trampas conocidas
@@ -56,12 +35,13 @@ Una cuenta nueva de Claude no ve la memoria local ni las sesiones de la anterior
 - **La Mac no tiene `bun`**: los chequeos con `npx` y el e2e con `npx vite build` + `vite preview` en un puerto propio (no 4173 ni 5190). El dev server: `node node_modules/vite/bin/vite.js apps/web --port <puerto> --strictPort`.
 - **Merges en tanda**: git puede mergear sin conflicto dos PRs que declaran lo mismo y romper `main`. Tras varios merges seguidos, mirar el CI de `main` antes del siguiente.
 - **Tests con fecha fija no alcanzan**: la demo en producción corre con la fecha real (`fechaReal.test.ts` prueba 5 fechas). No aceptar cambios que suban el tiempo del plan sin medir los tests de la demo con coverage.
+- **Revisar Better Stack seguido**: un proveedor externo puede retirar su API (ORS, 24/11) y la app cae a estimaciones sin avisar.
 - **Test flaky**: `dataSafety` doble toque → `gh run rerun --failed`, no pushear.
 - Una hija no puede activar Auto-fix (lo bloquea el clasificador). Solo se abren hijas en un turno iniciado por un mensaje del usuario.
 
 ## Errores: Better Stack, no Sentry (desde el 2026-11-18)
 
-Los errores van a **Better Stack Errors** (equipo `t637956`, aplicación «critiCal», id `2842817`), que acepta el SDK de Sentry: la variable sigue llamándose `VITE_SENTRY_DSN` y el código no cambió. Donde otros textos dicen «Sentry», leé Better Stack. Los issues se miran en `https://errors.betterstack.com/team/t637956/applications/2842817` (o con su API o su servidor MCP). El usuario ya permitió `errors.betterstack.com` en su DNS (2026-11-28); antes lo tapaba su bloqueador.
+Los errores van a **Better Stack Errors** (equipo `t637956`, aplicación «critiCal», id `2842817`), que acepta el SDK de Sentry: la variable sigue llamándose `VITE_SENTRY_DSN` y el código no cambió. Donde otros textos dicen «Sentry», leé Better Stack. El usuario guardó un token de lectura (Telemetry) en `~/.config/critical/betterstack-token`, solo en su Mac y nunca en el repo. Encabezado: `Authorization: Bearer $(cat ~/.config/critical/betterstack-token)`; no se imprime nunca. Aplicaciones: `GET https://errors.betterstack.com/api/v3/applications` (critiCal = 2842817). Errores: `GET https://errors.betterstack.com/api/v2/applications/2842817/errors?state=all&from=<ISO>&per_page=100`.
 
 Vigilar: un error nuevo se clasifica (seguridad primero: sesión o tokens filtrados, RLS o permisos, XSS o CSP, datos de otro usuario; bug nuestro: se arregla con un PR y test; ruido ajeno: se resuelve con el motivo). Nunca aprobar entornos de producción, cambiar secretos de Vercel o Supabase, cargar credenciales ni tocar la barra de pestañas.
 
@@ -86,8 +66,8 @@ Nada abierto. (El usuario aprobó los textos de los avisos como están, 2026-11-
 
 ## 5. Pendientes (en este orden)
 
-1. **Probar en la preview de un PR**, no solo en modo demo (SPEC §17). Sirve para lo que la demo no cubre: carga paginada con más de 1000 registros, pantalla de «sin conexión» con «Reintentar», Deshacer tras guardar contra la base.
-2. **Better Stack sin revisar desde el 27/11.** Necesita que el usuario conecte la extensión de Chrome o pase un token de lectura.
+1. **Verificar con tu cuenta real que «Minutos en auto» se calcule después de #370** (Ajustes › Lugares y traslados). Si en Better Stack sale `ors_401` o `ors_403`, HeiGIT pide otro formato de autenticación.
+2. **Rotar el token de Better Stack**, que quedó en una conversación.
 
 ## 6. En validación
 
@@ -99,4 +79,4 @@ Probado en producción por Claude (2026-11-28, Playwright WebKit 375×812 con to
 - #366: al abrir una hoja el foco queda en la hoja; «Anotaste 3h. Marcá las partes que terminaste…» al guardar avance sin partes; con 3 rutinas nuevas sale «Una rutina nueva le saca tiempo»; el service worker queda activo.
 - #362 y #363 son de tests y de base: no hay nada que ver en la demo.
 - #368: Descargar el respaldo y volverlo a cargar, en la Demo de pruebas y en la demo normal, carga sin error («Importé 8 tareas y 14 eventos» / «Importé 4 tareas y 9 eventos»). Con `"color":"red"` en una materia carga y avisa «Quedó afuera: colores de materias que no eran válidos (1)». El archivo se llama `critical-respaldo-2026-11-28.json` (fecha de Montevideo, a las 23:42 locales, ya 29/11 en UTC). Consola sin errores. No probado: reversión rechazada y topes (cubiertos por tests en CI).
-- Sin probar: Better Stack (ver «Estado actual»).
+- Better Stack: revisado el 2026-11-29 (ver «Estado actual»); 0 errores desde #370.
