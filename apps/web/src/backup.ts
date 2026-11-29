@@ -17,7 +17,7 @@ import {
   UNIT_MINUTES_MAX,
   UNIT_MINUTES_MIN,
 } from "./limits.js";
-import type { AppData } from "./model.js";
+import { type AppData, PALETTE } from "./model.js";
 import { withHandMarks } from "./planning.js";
 import { markLegacyStudy } from "./subjects.js";
 
@@ -60,6 +60,29 @@ export function exportJson(data: AppData, now: number, routes: readonly BusRoute
     null,
     2,
   );
+}
+
+/**
+ * What the file carries is what the import reads (SPEC §18.27): an event with times the import
+ * refuses (the calendar sync brings it back) is left out, and a deadline past the last year
+ * the app takes is cut to it, so a backup the app made always loads again.
+ */
+export function withReadable(data: AppData): AppData {
+  const now = Date.now();
+  const last = Date.UTC(deadlineMaxYear(now), 11, 31, 12);
+  const events = data.events.filter(
+    (e) =>
+      eventTimeInRange(e.start) &&
+      eventTimeInRange(e.end) &&
+      e.end >= e.start &&
+      eventLengthOk(e.end - e.start, e.allDay === true),
+  );
+  const tasks = data.tasks.map((t) =>
+    t.deadline !== undefined && t.deadline > last && !deadlineInRange(t.deadline, now)
+      ? { ...t, deadline: last }
+      : t,
+  );
+  return { ...data, events, tasks };
 }
 
 type Task = Record<string, unknown>;
@@ -184,6 +207,36 @@ function withEmptyDeliveriesDone(tasks: AppData["tasks"]): AppData["tasks"] {
   );
 }
 
+const HEX_COLOR = /^#[0-9a-f]{6}$/i;
+
+/**
+ * A materia whose colour is not #rrggbb (the database takes any short text, SPEC §18.27) is read
+ * with a palette colour no other materia of the file uses; how many were changed goes to the notice.
+ */
+function withValidColors(raw: Task): { data: Task; fixed: number } {
+  const activities = Array.isArray(raw.activities) ? raw.activities : [];
+  const bad = (a: unknown) =>
+    isRecord(a) && !(typeof a.color === "string" && HEX_COLOR.test(a.color));
+  if (!activities.some(bad)) return { data: raw, fixed: 0 };
+  const used = new Set(
+    activities.flatMap((a) =>
+      isRecord(a) && typeof a.color === "string" ? [a.color.toLowerCase()] : [],
+    ),
+  );
+  let fixed = 0;
+  const colors = activities.map((a) => {
+    if (!bad(a)) return a;
+    const free =
+      PALETTE.find((c) => !used.has(c.toLowerCase())) ??
+      PALETTE.at(fixed % PALETTE.length) ??
+      "#FF8A00";
+    used.add(free.toLowerCase());
+    fixed += 1;
+    return { ...(a as Task), color: free };
+  });
+  return { data: { ...raw, activities: colors }, fixed };
+}
+
 /** One route per slot (the table holds one): the first of a repeated one stays. */
 function withoutRepeatedRoutes(routes: NonNullable<AppData["busRoutes"]>) {
   const seen = new Set<string>();
@@ -301,7 +354,9 @@ export function parseBackup(
 ): { data: AppData; dropped?: string[] } | { error: string } {
   const read = readFile(text);
   if ("error" in read) return read;
-  const { data: clean, dropped } = dropBadExtras(cleanBackupTexts(withMinimumsCut(read.raw)));
+  const colored = withValidColors(cleanBackupTexts(withMinimumsCut(read.raw)));
+  const { data: clean, dropped } = dropBadExtras(colored.data);
+  if (colored.fixed > 0) dropped.push(`colores de materias que no eran válidos (${colored.fixed})`);
   const problem = dataProblem(clean, Date.now());
   const d = clean as unknown as AppData;
   const error = problem ?? linksProblem(d);

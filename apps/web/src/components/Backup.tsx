@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { backupMadeAt, exportJson, parseBackup } from "../backup.js";
+import { backupMadeAt, exportJson, parseBackup, withReadable } from "../backup.js";
 import { restoreEvents, savedEvents, saveEvents } from "../backupSave.js";
 import {
   type BackupRoute,
@@ -26,7 +26,9 @@ import { useToast } from "./Toast.js";
 
 /** Saves everything as a JSON file named after today (SPEC §18.20). */
 export function downloadJson(data: AppData, now: number, routes: readonly BusRoute[] = []) {
-  const blob = new Blob([exportJson(data, now, routes)], { type: "application/json" });
+  const blob = new Blob([exportJson(withReadable(data), now, routes)], {
+    type: "application/json",
+  });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;

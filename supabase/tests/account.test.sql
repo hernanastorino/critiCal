@@ -48,7 +48,7 @@ declare
   p2 uuid := gen_random_uuid();
 begin
   insert into public.settings (user_id, data, google_plan_calendar) values (p_user, '{}', 'plan');
-  insert into public.activities (id, user_id, name, color) values (a, p_user, 'Matemática', '#f80');
+  insert into public.activities (id, user_id, name, color) values (a, p_user, 'Matemática', '#FF8800');
   insert into public.tasks (id, user_id, activity_id, title) values (t, p_user, a, 'Práctico');
   insert into public.task_units (user_id, task_id, title, estimate_minutes)
     values (p_user, t, 'Ej. 1', 30);

@@ -18,7 +18,7 @@ insert into public.invites (email) values ('b@test.local');
 set local role authenticated;
 set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-00000000000a"}';
 insert into public.activities (id, name, color)
-  values ('00000000-0000-0000-0000-0000000000a1', 'Matemática', '#f80');
+  values ('00000000-0000-0000-0000-0000000000a1', 'Matemática', '#FF8800');
 insert into public.tasks (activity_id, title, min_minutes)
   select id, 'Práctico 5', 60 from public.activities;
 insert into public.check_ins (block_id, task_id, status)
@@ -36,7 +36,7 @@ select is((select count(*)::int from public.activities), 0, 'B cannot see A acti
 select is((select count(*)::int from public.check_ins), 0, 'B cannot see A check-ins');
 select throws_ok(
   $$ insert into public.activities (user_id, name, color)
-     values ('00000000-0000-0000-0000-00000000000a', 'x', '#000') $$,
+     values ('00000000-0000-0000-0000-00000000000a', 'x', '#000000') $$,
   '42501', null, 'B cannot insert rows for A'
 );
 select throws_ok(

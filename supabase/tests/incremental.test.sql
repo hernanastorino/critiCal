@@ -12,7 +12,7 @@ set local role authenticated;
 set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-0000000000e1"}';
 
 insert into public.activities (id, name, color, academic)
-values ('00000000-0000-0000-0000-00000000a001', 'Física', '#fff', true);
+values ('00000000-0000-0000-0000-00000000a001', 'Física', '#FFFFFF', true);
 insert into public.tasks (id, activity_id, title, kind, priority, status)
 values ('00000000-0000-0000-0000-00000000b001', '00000000-0000-0000-0000-00000000a001',
         'Parcial', 'deliverable', 1, 'active');
@@ -90,7 +90,7 @@ select has_index('public', 'deleted_rows', 'deleted_rows_user_deleted_idx', 'tom
 reset role;
 insert into auth.users (id, email) values ('00000000-0000-0000-0000-0000000000e3', 'e3@test.local');
 insert into public.activities (user_id, id, name, color, academic)
-values ('00000000-0000-0000-0000-0000000000e3', '00000000-0000-0000-0000-00000000a003', 'Q', '#fff', true);
+values ('00000000-0000-0000-0000-0000000000e3', '00000000-0000-0000-0000-00000000a003', 'Q', '#FFFFFF', true);
 insert into public.tasks (user_id, id, activity_id, title, kind, priority, status)
 values ('00000000-0000-0000-0000-0000000000e3', '00000000-0000-0000-0000-00000000b003',
         '00000000-0000-0000-0000-00000000a003', 'T', 'deliverable', 1, 'active');
