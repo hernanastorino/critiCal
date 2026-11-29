@@ -23,21 +23,21 @@ Pipeline: PR → preview protegida contra staging (`preview.yml`: URL comentada 
 
 Nunca en el repo. Dónde vive cada uno:
 
-| Secreto                                    | Dónde                                       | Para qué                                                |
-| ------------------------------------------ | ------------------------------------------- | ------------------------------------------------------- |
-| `SUPABASE_ACCESS_TOKEN`                    | GitHub (repo)                               | migraciones y funciones desde CI                        |
-| `VERCEL_TOKEN`                             | GitHub (repo)                               | deploys                                                 |
-| `SUPABASE_DB_PASSWORD`                     | GitHub (staging / production) + Llavero     | `supabase link`                                         |
-| `VERCEL_AUTOMATION_BYPASS_SECRET`          | GitHub (staging)                            | E2E contra la preview protegida                         |
-| `BACKUP_PASSPHRASE`                        | GitHub (production) + Llavero               | cifrar backups                                          |
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Vercel (Production y Preview)               | refrescar tokens de Google                              |
-| `SUPABASE_SECRET_KEY`                      | Vercel (Production: prod, Preview: staging) | funciones de sincronización (`apps/web/api`)            |
-| `VITE_VAPID_PUBLIC_KEY`                    | Vercel (Production y Preview)               | suscribir el dispositivo a Web Push (pública)           |
-| `VAPID_PRIVATE_KEY`                        | Vercel (Production y Preview, Sensitive)    | firmar las notificaciones push                          |
-| `ORS_API_KEY`                              | Vercel (Production y Preview, Sensitive)    | tiempos en auto entre lugares (OpenRouteService)        |
-| `GEMINI_API_KEY`                           | Vercel (Production y Preview, Sensitive)    | leer programas en PDF (Google AI Studio, plan gratis)   |
-| `GEMINI_MODEL` (opcional)                  | Vercel                                      | forzar otro modelo de Gemini                            |
-| `VITE_SENTRY_DSN`                          | Vercel (Production y Preview)               | errores a Better Stack (app y funciones; no es secreto) |
+| Secreto                                    | Dónde                                       | Para qué                                                         |
+| ------------------------------------------ | ------------------------------------------- | ---------------------------------------------------------------- |
+| `SUPABASE_ACCESS_TOKEN`                    | GitHub (repo)                               | migraciones y funciones desde CI                                 |
+| `VERCEL_TOKEN`                             | GitHub (repo)                               | deploys                                                          |
+| `SUPABASE_DB_PASSWORD`                     | GitHub (staging / production) + Llavero     | `supabase link`                                                  |
+| `VERCEL_AUTOMATION_BYPASS_SECRET`          | GitHub (staging)                            | E2E contra la preview protegida                                  |
+| `BACKUP_PASSPHRASE`                        | GitHub (production) + Llavero               | cifrar backups                                                   |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Vercel (Production y Preview)               | refrescar tokens de Google                                       |
+| `SUPABASE_SECRET_KEY`                      | Vercel (Production: prod, Preview: staging) | funciones de sincronización (`apps/web/api`)                     |
+| `VITE_VAPID_PUBLIC_KEY`                    | Vercel (Production y Preview)               | suscribir el dispositivo a Web Push (pública)                    |
+| `VAPID_PRIVATE_KEY`                        | Vercel (Production y Preview, Sensitive)    | firmar las notificaciones push                                   |
+| `ORS_API_KEY`                              | Vercel (Production y Preview, Sensitive)    | tiempos en auto entre lugares (OpenRouteService, api.heigit.org) |
+| `GEMINI_API_KEY`                           | Vercel (Production y Preview, Sensitive)    | leer programas en PDF (Google AI Studio, plan gratis)            |
+| `GEMINI_MODEL` (opcional)                  | Vercel                                      | forzar otro modelo de Gemini                                     |
+| `VITE_SENTRY_DSN`                          | Vercel (Production y Preview)               | errores a Better Stack (app y funciones; no es secreto)          |
 
 La clave publicable de Supabase (`sb_publishable_…`) es pública por diseño; la seguridad la dan las políticas RLS (testeadas en `supabase/tests`).
 
@@ -59,7 +59,7 @@ La clave publicable de Supabase (`sb_publishable_…`) es pública por diseño; 
 ## Traslados
 
 - Ajustes → Lugares y traslados: guardá tu casa y los lugares frecuentes (nombre, alias, dirección). Con casa guardada, el plan reserva el viaje + el margen antes y después de cada evento con ubicación (o cuyo título nombra un lugar). Si el evento anterior terminó hace menos de 2 h, se sale desde ahí.
-- «Calcular con las direcciones»: geocodifica con OpenStreetMap (una vez por lugar) y pide los tiempos en auto a OpenRouteService. Los tiempos cargados a mano nunca se pisan.
+- «Calcular con las direcciones»: geocodifica con OpenStreetMap (una vez por lugar) y pide los tiempos en auto a OpenRouteService (`https://api.heigit.org/openrouteservice`; desde el 2026-11-24 la URL `api.openrouteservice.org` está retirada). Si Better Stack muestra `provider_gone:ors`, el endpoint cambió otra vez. Los tiempos cargados a mano nunca se pisan.
 - La Bandeja pregunta «¿Dónde es?» por los eventos de los próximos 7 días sin lugar conocido; la respuesta queda como alias (o «no hace falta traslado»), así que no vuelve a preguntar.
 
 ## Ómnibus (horarios y rutas)

@@ -13,7 +13,14 @@ import { loadDemo, reducer, StoreProvider } from "./store.js";
 
 // SPEC §18 punto 19: un silo cuya semana no aguanta lo asignado lo dice, y el título de
 // las opciones distingue «llegás a los mínimos» de «no llegás a todo».
-const real = new Intl.DateTimeFormat("en-CA", { timeZone: TIMEZONE }).format(new Date());
+// The real date, moved back to Friday on a weekend: a Sunday at 22:00 has no room left
+// in its week, so «con lugar de sobra» only holds from Monday to Friday.
+const today = new Intl.DateTimeFormat("en-CA", { timeZone: TIMEZONE }).format(new Date());
+const weekday = new Date(`${today}T12:00:00Z`).getUTCDay();
+const back = weekday === 6 ? 1 : weekday === 0 ? 2 : 0;
+const real = new Date(Date.parse(`${today}T12:00:00Z`) - back * 86_400_000)
+  .toISOString()
+  .slice(0, 10);
 const MOMENTS = [
   ["fecha fija", "2026-11-27", 22 * 60],
   ["fecha real", real, 22 * 60],
