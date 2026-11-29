@@ -530,7 +530,7 @@ const mealRunOk = (r: unknown): boolean =>
   (r.to === undefined || (isRealDate(r.to) && r.to >= r.from)) &&
   int(0, 2880)(r.start) &&
   int(0, 2880)(r.end) &&
-  (r.end as number) > (r.start as number) &&
+  (r.end as number) >= (r.start as number) &&
   opt(str)(r.placeId);
 
 const mealRunsProblem: Check = (d) => {

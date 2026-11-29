@@ -241,12 +241,13 @@ describe("backup and Hoy", () => {
         Date.now(),
       );
     expect(parseBackup(exportJson(d, Date.now()))).toHaveProperty("data");
-    expect(parseBackup(withActivity({ color: "javascript:alert(1)" }))).toEqual({
-      error: "Al respaldo le faltan datos.",
-    });
-    expect(parseBackup(withActivity({ color: "red;background-image:url(x)" }))).toHaveProperty(
-      "error",
-    );
+    // Un color que no es #rrggbb no rechaza el respaldo: se cambia por uno válido (SPEC §18.27).
+    for (const color of ["javascript:alert(1)", "red;background-image:url(x)"]) {
+      const read = parseBackup(withActivity({ color }));
+      if ("error" in read) throw new Error(read.error);
+      expect(read.data.activities[0]?.color).toMatch(/^#[0-9a-f]{6}$/i);
+      expect(read.dropped).toEqual(["colores de materias que no eran válidos (1)"]);
+    }
     expect(parseBackup(withActivity({ name: "  " }))).toHaveProperty("error");
   });
 

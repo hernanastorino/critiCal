@@ -109,7 +109,8 @@ describe("Un cambio que la base rechaza vuelve a como estaba", () => {
     // Rechazada para siempre: sale de la pantalla y dice que volvió a como estaba.
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toMatch(/volvió a como estaba/);
-    expect(alert.textContent).toMatch(/Lo demás sí se guardó/);
+    // Era lo único del lote: no hay «lo demás» que decir (SPEC §18.27).
+    expect(alert.textContent).not.toMatch(/Lo demás/);
     await waitFor(() => expect(screen.getByTestId("names").textContent).toBe("Buena"));
   });
 });

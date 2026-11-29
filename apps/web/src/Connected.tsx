@@ -65,6 +65,10 @@ export interface SyncStatus {
   offline?: boolean;
   /** Changes the database refused for good (invalid data): not saved, and said so. */
   rejected?: number;
+  /** Other changes of the same save did get written (the notice may say so). */
+  rejectedOthers?: boolean;
+  /** The database refused a change and also its undo: the screen shows what it last confirmed. */
+  stuck?: boolean;
   /** The database no longer accepts this account (the invitation was taken away). */
   lostAccess?: boolean;
   /** Weeks of history still on their way (or given up on) after the app opened. */
@@ -99,10 +103,34 @@ export const useSync = () => useContext(SyncContext);
 /** Fired when the database stops accepting the account: the invitation gate asks again. */
 export const ACCESS_LOST = "critical:access-lost";
 
+type Row = Record<string, unknown>;
+
+/** Rows of a save that are not what the database refused (nor the tasks undone with it). */
+function otherRows(
+  writes: Writes,
+  refused: { table: string; row: Row }[],
+  tasks: string[],
+): number {
+  const mine = (table: string, row: Row) =>
+    refused.some((r) => r.row === row) ||
+    (table === "tasks" && tasks.includes(String(row.id))) ||
+    (table === "task_units" && tasks.includes(String(row.task_id)));
+  // The settings row (the ↶ history rides in it) and the plan's blocks (re-planned from the
+  // rest) go along with every change: they are not «lo demás».
+  const along = (table: string) => table === "settings" || table === "plan_blocks";
+  const written = [...writes.upserts, ...writes.inserts].reduce(
+    (n, w) => n + (along(w.table) ? 0 : w.rows.filter((row) => !mine(w.table, row)).length),
+    0,
+  );
+  return written + writes.deletes.reduce((n, d) => n + (along(d.table) ? 0 : d.ids.length), 0);
+}
+
 /**
  * The database will never take a part of the save (a check, a type): the rest is written row
  * by row and what it refused is said and reported, or every later save would fail too. A task
- * with a refused part is undone whole (all or nothing, SPEC §18.25). Returns how many it refused.
+ * with a refused part is undone whole (all or nothing, SPEC §18.25); if that undo is refused
+ * too it is given up (`stuck`) and the screen goes back to what the database holds. Returns how
+ * many it refused and whether anything else of the save was written.
  */
 async function saveRefused(
   client: SupabaseClient,
@@ -110,12 +138,21 @@ async function saveRefused(
   after: AppData,
   writes: Writes,
   e: unknown,
-): Promise<number> {
+): Promise<{ refused: number; others: boolean; stuck: boolean }> {
   const refused = await applyWritesEach(client, writes);
   const tasks = refusedTaskIds(refused);
-  if (before && tasks.length) await revertTasks(client, before, after, tasks);
+  let stuck = false;
+  if (before && tasks.length) {
+    try {
+      await revertTasks(client, before, after, tasks);
+    } catch (err) {
+      if (isOffline(err)) throw err;
+      stuck = true;
+      reportError(err, { where: "save-revert" });
+    }
+  }
   reportError(refused[0]?.error ?? e, { where: "save", table: refused[0]?.table ?? "" });
-  return refused.length;
+  return { refused: refused.length, others: otherRows(writes, refused, tasks) > 0, stuck };
 }
 
 const nothing = (w: Writes) => !w.upserts.length && !w.inserts.length && !w.deletes.length;
@@ -330,6 +367,8 @@ export function Connected({
         let wrote = false;
         let rebased = false;
         let rejected = 0;
+        let others = false;
+        let stuck = false;
         try {
           for (;;) {
             const target = latest.current;
@@ -363,7 +402,10 @@ export function Connected({
                 return false;
               }
               if (!isPermanent(e)) throw e;
-              rejected += await saveRefused(client, stored.current, target, writes, e);
+              const r = await saveRefused(client, stored.current, target, writes, e);
+              rejected += r.refused;
+              others ||= r.others;
+              stuck ||= r.stuck;
             }
             stored.current = target;
             wrote = true;
@@ -378,7 +420,13 @@ export function Connected({
             });
           setStatus((s) => (s.pending || s.offline ? { ...s, pending: false, offline: false } : s));
           hold("unsaved", false);
-          if (rejected > 0) setStatus((s) => ({ ...s, rejected: (s.rejected ?? 0) + rejected }));
+          if (rejected > 0)
+            setStatus((s) => ({
+              ...s,
+              rejected: (s.rejected ?? 0) + rejected,
+              rejectedOthers: others || undefined,
+              stuck: stuck || undefined,
+            }));
           if (wrote) {
             // Mirror the new plan into Google once the burst of edits settles.
             clearTimeout(pushTimer.current);
@@ -499,8 +547,12 @@ export function Connected({
       >
         <SaveRefused
           refused={status.rejected}
+          others={status.rejectedOthers}
+          stuck={status.stuck}
           lostAccess={status.lostAccess}
-          onDismiss={() => setStatus((s) => ({ ...s, rejected: 0 }))}
+          onDismiss={() =>
+            setStatus((s) => ({ ...s, rejected: 0, rejectedOthers: undefined, stuck: undefined }))
+          }
         />
         <AutoLocate client={client} flush={flush} />
         <AutoTravel />
@@ -513,10 +565,14 @@ export function Connected({
 /** Says that a change was not saved because the database refused it (and lets it go). */
 function SaveRefused({
   refused,
+  others,
+  stuck,
   lostAccess,
   onDismiss,
 }: {
   refused?: number;
+  others?: boolean;
+  stuck?: boolean;
   lostAccess?: boolean;
   onDismiss: () => void;
 }) {
@@ -531,14 +587,15 @@ function SaveRefused({
     );
   }
   if (!refused) return null;
+  const what =
+    refused === 1 ? "un cambio: tiene datos que" : `${refused} cambios: tienen datos que`;
   return createPortal(
     <div className="notices over">
       <div className="notice error" role="alert">
         <RoyLine anim="desarmado">
-          No se pudo guardar{" "}
-          {refused === 1 ? "un cambio: tiene datos que" : `${refused} cambios: tienen datos que`} la
-          base no acepta, así que volvió a como estaba. Lo demás sí se guardó. Ya avisamos del
-          error.
+          {stuck
+            ? "No pude guardar ni deshacer este cambio; recargá cuando vuelva la conexión."
+            : `No se pudo guardar ${what} la base no acepta, así que volvió a como estaba.${others ? " Lo demás sí se guardó." : ""} Ya avisamos del error.`}
         </RoyLine>
         <button type="button" className="btn small" onClick={onDismiss}>
           Entendido

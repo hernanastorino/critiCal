@@ -9,7 +9,7 @@ import { applyWrites, diffData, loadData } from "./data.js";
 import { emptyData, TIMEZONE } from "./demo.js";
 import { pruebasData } from "./demoPruebas.js";
 import { demoPlan } from "./demoTransit.js";
-import { zonedInstant } from "./engine.js";
+import { localParts, zonedInstant } from "./engine.js";
 import { forgetImport } from "./importUndo.js";
 import type { AppData, AppEvent, AppTask } from "./model.js";
 import { clearLocal } from "./offline.js";
@@ -367,7 +367,7 @@ describe.each([
     const screensA = await screens();
     const file = await download();
     cleanup();
-    expect(file.name).toBe(`critical-respaldo-${new Date(now).toISOString().slice(0, 10)}.json`);
+    expect(file.name).toBe(`critical-respaldo-${localParts(TIMEZONE, now).date}.json`);
     const parsed = JSON.parse(file.text);
     expect(parsed.version).toBe(3);
     expect(parsed.data.busRoutes).toHaveLength(3);
