@@ -19,6 +19,7 @@ import {
   parseHhmm,
   type TransitError,
 } from "../src/transit.js";
+import { providerError, providerJson } from "./_lib/provider.js";
 import { limiter } from "./_lib/rate.js";
 import { report } from "./_lib/report.js";
 import { adminClient, authenticate, type Env, json, missing, readEnv } from "./_lib/server.js";
@@ -33,7 +34,7 @@ export const maxDuration = 60;
 /** How Vercel reads it for a plain Node function in `/api`. */
 export const config = { maxDuration };
 
-const ORS_FOOT = "https://api.openrouteservice.org/v2/matrix/foot-walking";
+const ORS_FOOT = "https://api.heigit.org/openrouteservice/v2/matrix/foot-walking";
 /** Walks up to this many minutes are offered as the alternative to the bus. */
 const WALK_ONLY_MAX = 25;
 /** Plans per user: the shared routing quota is small (SPEC §6). */
@@ -129,7 +130,9 @@ async function computePlan(admin: ReturnType<typeof adminClient>, env: Env, req:
     .toISOString()
     .slice(0, 10);
   const schedule = scheduleOn(loaded, req.date, today, dayTypeOf(previous), previous);
-  const routed = env.orsKey ? await walkingTimes(env.orsKey, req.from, req.to, net, ends) : null;
+  const routed = env.orsKey
+    ? await walkingTimes(env, env.orsKey, req.from, req.to, net, ends)
+    : null;
   const found = planAuto(
     net,
     {
@@ -175,6 +178,7 @@ function answer(
  * does not answer: the straight-line estimate stands.
  */
 async function walkingTimes(
+  env: Env,
   key: string,
   from: Coords,
   to: Coords,
@@ -193,8 +197,8 @@ async function walkingTimes(
       headers: { Authorization: key, "Content-Type": "application/json" },
       body: JSON.stringify({ locations, sources, destinations, metrics: ["duration"] }),
     });
-    if (!res.ok) return null;
-    const { durations } = (await res.json()) as { durations?: (number | null)[][] };
+    if (!res.ok) throw providerError("ors", res);
+    const { durations } = await providerJson<{ durations?: (number | null)[][] }>("ors", res);
     if (!durations) return null;
     const inn = new Map<number, number>();
     const out = new Map<number, number>();
@@ -207,7 +211,11 @@ async function walkingTimes(
       if (typeof s === "number") out.set(e.stop, s / 60);
     });
     return { in: inn, out };
-  } catch {
+  } catch (e) {
+    // The estimate stands, but a retired endpoint (410) must be heard.
+    if (e instanceof Error && e.message.startsWith("provider_gone:")) {
+      await report(env, e, "transit");
+    }
     return null;
   }
 }

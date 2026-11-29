@@ -227,6 +227,33 @@ describe("planning", () => {
     expect(await first(env)).toBe("estimate");
   });
 
+  it("pide las caminatas a api.heigit.org y avisa si el endpoint fue retirado (410)", async () => {
+    await seed();
+    const urls: string[] = [];
+    const sent: string[] = [];
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      if (String(url).includes("sentry")) {
+        sent.push(String(init?.body));
+        return new Response("");
+      }
+      urls.push(String(url));
+      return new Response("<html>gone</html>", { status: 410 });
+    });
+    plans.reset();
+    await handle(
+      new Request("http://x/api/transit", {
+        method: "POST",
+        headers: { Authorization: "Bearer t", "Content-Type": "application/json" },
+        body: JSON.stringify(plan()),
+      }),
+      { ...env, sentryDsn: "https://k@o.ingest.sentry.io/1" },
+      NOW,
+    );
+    expect(urls).toContain("https://api.heigit.org/openrouteservice/v2/matrix/foot-walking");
+    expect(sent.join("")).toContain('"value":"provider_gone:ors"');
+    expect(sent.join("")).not.toContain("<html>");
+  });
+
   it("reads the schedule of the day type asked for", async () => {
     await seed();
     vi.stubGlobal(

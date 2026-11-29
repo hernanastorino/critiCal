@@ -369,3 +369,82 @@ describe("la cola de geocodificación no la acapara una sola persona", () => {
     expect((await handle(req({ spots: ["Anglo"] }), env, async () => {})).status).toBe(200);
   });
 });
+
+describe("proveedores: URL de heigit y errores cortos", () => {
+  const sentryEnv = { ...env, sentryDsn: "https://k@o.ingest.sentry.io/1" };
+
+  it("pide los minutos a api.heigit.org", async () => {
+    places = [{ id: "casa", address: "Casa 1", lat: -34.8, lon: -56.2, is_home: true }];
+    const urls: string[] = [];
+    vi.stubGlobal("fetch", async (url: string) => {
+      urls.push(String(url));
+      if (String(url).includes("nominatim")) return Response.json([{ lat: "-34.7", lon: "-56.3" }]);
+      return Response.json({
+        durations: [
+          [0, 300],
+          [300, 0],
+        ],
+      });
+    });
+    await handle(req({ spots: ["Anglo"] }), env, async () => {});
+    expect(urls).toContain("https://api.heigit.org/openrouteservice/v2/matrix/driving-car");
+    expect(urls.some((u) => u.includes("api.openrouteservice.org"))).toBe(false);
+  });
+
+  it("un 502 con HTML se reporta como ors_502, sin el cuerpo", async () => {
+    places = [{ id: "casa", address: null, lat: -34.8, lon: -56.2, is_home: true }];
+    const sent: string[] = [];
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      if (String(url).includes("sentry")) {
+        sent.push(String(init?.body));
+        return new Response("");
+      }
+      if (String(url).includes("nominatim")) return Response.json([{ lat: "-34.7", lon: "-56.3" }]);
+      return new Response("<html><body>502 Bad Gateway cloudflare</body></html>", { status: 502 });
+    });
+    vi.spyOn(console, "error").mockImplementationOnce(() => {});
+    const res = await handle(req({ spots: ["Anglo"] }), sentryEnv, async () => {});
+    expect(res.status).toBe(500);
+    expect(sent.join("")).toContain('"value":"ors_502"');
+    expect(sent.join("")).toContain('"level":"error"');
+    expect(sent.join("")).not.toContain("<html>");
+  });
+
+  it("un 200 con HTML se reporta como ors_bad_body", async () => {
+    places = [{ id: "casa", address: null, lat: -34.8, lon: -56.2, is_home: true }];
+    const sent: string[] = [];
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      if (String(url).includes("sentry")) {
+        sent.push(String(init?.body));
+        return new Response("");
+      }
+      if (String(url).includes("nominatim")) return Response.json([{ lat: "-34.7", lon: "-56.3" }]);
+      return new Response("<html>hola</html>");
+    });
+    vi.spyOn(console, "error").mockImplementationOnce(() => {});
+    const res = await handle(req({ spots: ["Anglo"] }), sentryEnv, async () => {});
+    expect(res.status).toBe(500);
+    expect(sent.join("")).toContain('"value":"ors_bad_body"');
+    expect(sent.join("")).toContain('"level":"error"');
+    expect(sent.join("")).not.toContain("<html>");
+  });
+
+  it("un 410 se reporta como provider_gone:ors", async () => {
+    places = [{ id: "casa", address: null, lat: -34.8, lon: -56.2, is_home: true }];
+    const sent: string[] = [];
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      if (String(url).includes("sentry")) {
+        sent.push(String(init?.body));
+        return new Response("");
+      }
+      if (String(url).includes("nominatim")) return Response.json([{ lat: "-34.7", lon: "-56.3" }]);
+      return new Response("<html>Deprecated HeiGIT API URL</html>", { status: 410 });
+    });
+    vi.spyOn(console, "error").mockImplementationOnce(() => {});
+    const res = await handle(req({ spots: ["Anglo"] }), sentryEnv, async () => {});
+    expect(res.status).toBe(500);
+    expect(sent.join("")).toContain('"value":"provider_gone:ors"');
+    expect(sent.join("")).toContain('"level":"error"');
+    expect(sent.join("")).not.toContain("<html>");
+  });
+});

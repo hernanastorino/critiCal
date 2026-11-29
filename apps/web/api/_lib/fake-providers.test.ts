@@ -112,7 +112,7 @@ describe("invented maps and Gemini", () => {
       await fetch("https://nominatim.openstreetmap.org/search?q=inexistente")
     ).json();
     expect(miss).toEqual([]);
-    const res = await fetch("https://api.openrouteservice.org/v2/matrix/driving-car", {
+    const res = await fetch("https://api.heigit.org/openrouteservice/v2/matrix/driving-car", {
       method: "POST",
       body: JSON.stringify({
         locations: [

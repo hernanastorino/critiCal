@@ -457,7 +457,7 @@ export function fakeFetch(real: typeof fetch, now: () => number = Date.now): typ
     }
     if (/(^|\.)icloud\.com$/.test(url.hostname)) return icloud(url, init);
     if (url.hostname === "nominatim.openstreetmap.org") return fakeGeocode(url);
-    if (url.hostname === "api.openrouteservice.org") return fakeMatrix(url, init);
+    if (url.hostname === "api.heigit.org") return fakeMatrix(url, init);
     if (/(^|\.)(montevideo|catalogodatos)\.gub\.uy$/.test(url.hostname)) return fakeTransit(url);
     if (url.hostname === "generativelanguage.googleapis.com") return fakeGemini(url, init, now);
     return real(input, init);

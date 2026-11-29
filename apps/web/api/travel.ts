@@ -7,12 +7,13 @@
 // With `{ spots: [...] }` it instead times one-off event addresses from home, storing
 // nothing: the app keeps those minutes without turning the address into a place.
 import { SPOT_TEXT_MAX } from "../src/limits.js";
+import { providerError, providerJson } from "./_lib/provider.js";
 import { limiter } from "./_lib/rate.js";
 import { report } from "./_lib/report.js";
 import { authenticate, type Caller, type Env, json, readEnv } from "./_lib/server.js";
 
 const NOMINATIM = "https://nominatim.openstreetmap.org/search";
-const ORS = "https://api.openrouteservice.org/v2/matrix/driving-car";
+const ORS = "https://api.heigit.org/openrouteservice/v2/matrix/driving-car";
 /** Nominatim's usage policy: an identifying agent, at most one request per second. */
 const AGENT = "critiCal/1.0 (+https://critical-cal.vercel.app)";
 
@@ -99,8 +100,8 @@ export async function geocode(
     headers: { "User-Agent": AGENT, "Accept-Language": "es" },
     signal: AbortSignal.timeout(8000),
   });
-  if (!res.ok) throw new Error(`nominatim_${res.status}`);
-  const [hit] = (await res.json()) as { lat: string; lon: string }[];
+  if (!res.ok) throw providerError("nominatim", res);
+  const [hit] = await providerJson<{ lat: string; lon: string }[]>("nominatim", res);
   return hit ? { lat: Number(hit.lat), lon: Number(hit.lon) } : null;
 }
 
@@ -115,8 +116,8 @@ export async function drivingMatrix(
     headers: { Authorization: key, "Content-Type": "application/json" },
     body: JSON.stringify({ locations: points.map((p) => [p.lon, p.lat]), metrics: ["duration"] }),
   });
-  if (!res.ok) throw new Error(`ors_${res.status}`);
-  const { durations } = (await res.json()) as { durations: (number | null)[][] };
+  if (!res.ok) throw providerError("ors", res);
+  const { durations } = await providerJson<{ durations: (number | null)[][] }>("ors", res);
   return durations.map((row) => row.map((s) => (s == null ? null : Math.ceil(s / 60))));
 }
 
