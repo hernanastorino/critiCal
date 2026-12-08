@@ -14,3 +14,16 @@ export async function providerJson<T>(name: string, res: Response): Promise<T> {
     throw new Error(`${name}_bad_body`, { cause: e });
   }
 }
+
+const MESSAGE_MAX = 300;
+const HTML_PAGE = /<!doctype html|<html[\s>]/i;
+
+/**
+ * A short message for any error: Supabase behind Cloudflare (a 522) puts a whole HTML page
+ * in `message`; it becomes `html_response: <title>`. Anything else is capped.
+ */
+export function shortMessage(message: string): string {
+  if (!HTML_PAGE.test(message)) return message.slice(0, MESSAGE_MAX);
+  const title = /<title[^>]*>([^<]*)<\/title>/i.exec(message)?.[1]?.replace(/\s+/g, " ").trim();
+  return `html_response${title ? `: ${title}` : ""}`.slice(0, MESSAGE_MAX);
+}

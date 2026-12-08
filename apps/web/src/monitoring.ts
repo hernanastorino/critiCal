@@ -59,14 +59,40 @@ async function load(dsn: string) {
       graphQL: { document: false, variables: false },
     },
     tracesSampleRate: 0,
+    // Uncaught errors skip `reportError`: the same short message for them.
+    beforeSend(event) {
+      for (const v of event.exception?.values ?? []) {
+        if (v.value) v.value = shortMessage(v.value);
+      }
+      return event;
+    },
   });
   capture = (e, extra) => Sentry.captureException(e, extra ? { extra } : undefined);
   for (const [e, extra] of waiting ?? []) capture(e, extra);
   waiting = null;
 }
 
+const MESSAGE_MAX = 300;
+const HTML_PAGE = /<!doctype html|<html[\s>]/i;
+
+/**
+ * A short message: a proxy error (Cloudflare 522 in front of Supabase) arrives as a whole
+ * HTML page in `message`; it becomes `html_response: <title>`. Anything else is capped.
+ */
+export function shortMessage(message: string): string {
+  if (!HTML_PAGE.test(message)) return message.slice(0, MESSAGE_MAX);
+  const title = /<title[^>]*>([^<]*)<\/title>/i.exec(message)?.[1]?.replace(/\s+/g, " ").trim();
+  return `html_response${title ? `: ${title}` : ""}`.slice(0, MESSAGE_MAX);
+}
+
 /** To Sentry now, or once it has loaded; nowhere without a DSN. */
 function send(e: unknown, extra?: Record<string, string>) {
+  if (e instanceof Error && shortMessage(e.message) !== e.message) {
+    const short = new Error(shortMessage(e.message), { cause: e });
+    short.name = e.name;
+    short.stack = undefined;
+    e = short;
+  }
   if (capture) capture(e, extra);
   else if (waiting && waiting.length < WAIT_MAX) waiting.push([e, extra]);
 }
