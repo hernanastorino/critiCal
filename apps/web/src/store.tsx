@@ -56,6 +56,7 @@ import type {
   Unit,
 } from "./model.js";
 import { newId, nextColor, pruneApplied, type RemovedActivity, undoable } from "./model.js";
+import { keepPast } from "./pastGuard.js";
 import {
   aliasTaken,
   eventSpotKey,
@@ -591,7 +592,21 @@ function cleanNames(a: Action): Action {
   }
 }
 
+/** Actions that put back data whole, as it was: the past comes with them. */
+const PAST_COMES_BACK = new Set<Action["type"]>([
+  "replace",
+  "chunk",
+  "restoreActivity",
+  "restoreState",
+]);
+
 export function reducer(data: AppData, input: Action): AppData {
+  const next = reduce(data, input);
+  // Nothing before now moves, whatever the action (SPEC §5, «El pasado no se recalcula»).
+  return next === data || PAST_COMES_BACK.has(input.type) ? next : keepPast(data, next, input.now);
+}
+
+function reduce(data: AppData, input: Action): AppData {
   // Old weeks coming in are not an action of the person: no freeze, no replan, no undo.
   if (input.type === "chunk") return mergeChunk(data, input.chunk);
   if (input.type === "batch") return batched(data, input);
