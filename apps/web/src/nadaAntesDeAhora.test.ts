@@ -70,15 +70,18 @@ function localDate(d: AppData, now: number) {
 }
 
 /** An answer, a «Deshacer» or an OK to a proposal, if `roll` falls on one that can be done. */
-function onRecords(d: AppData, now: number, [roll, pick, kind]: number[]): Action | undefined {
+function onRecords(
+  d: AppData,
+  now: number,
+  [roll, pick, kind]: [number, number, number],
+): Action | undefined {
   const pending = pendingConfirmations(d, now);
-  const block = pending.at(Math.floor((roll ?? 0) * pending.length));
-  const p = pick ?? 1;
-  if (block && p < 0.55) return answer(d, block, kind ?? 0, now);
+  const block = pending.at(Math.floor(roll * pending.length));
+  if (block && pick < 0.55) return answer(d, block, kind, now);
   const last = d.checkIns.at(-1);
-  if (last && p < 0.65) return { type: "undoCheckIn", id: last.id, now };
+  if (last && pick < 0.65) return { type: "undoCheckIn", id: last.id, now };
   const proposal = d.proposals.at(0);
-  if (proposal && p < 0.75) return { type: "acceptProposal", id: proposal.id, now };
+  if (proposal && pick < 0.75) return { type: "acceptProposal", id: proposal.id, now };
   return undefined;
 }
 
@@ -95,8 +98,8 @@ function onPlan(d: AppData, now: number, pick: number): Action {
 
 /** One action a person could take at `now`, picked at random. */
 function anyAction(d: AppData, now: number, rnd: () => number): Action {
-  const draws = [rnd(), rnd(), rnd()];
-  return onRecords(d, now, draws) ?? onPlan(d, now, draws.at(1) ?? 1);
+  const [roll, pick, kind] = [rnd(), rnd(), rnd()];
+  return onRecords(d, now, [roll, pick, kind]) ?? onPlan(d, now, pick);
 }
 
 describe("keepPast", () => {
