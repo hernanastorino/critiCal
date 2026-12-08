@@ -2,6 +2,7 @@ import { importFromCalendars, isTentative, visibleEvents } from "./calendars.js"
 import { localParts, zonedInstant } from "./engine.js";
 import type { AppData } from "./model.js";
 import { newId, stableId, uniqueColors } from "./model.js";
+import { keepPast } from "./pastGuard.js";
 import { endOfDay, isPinned, refreshPlan, settledPlan, settleUnits } from "./planning.js";
 
 /** Imports calendar tasks and re-plans from `now`; shared by the app and the server. */
@@ -56,7 +57,8 @@ export function refresh(raw: AppData, now: number): AppData {
           data.plan.some((o) => o.id === b.id),
       )
     : r.plan;
-  return { ...data, plan, proposals, tentativeSeen };
+  // Nothing before now moves, here or on the server (SPEC §5, «El pasado no se recalcula»).
+  return keepPast(raw, { ...data, plan, proposals, tentativeSeen }, now);
 }
 
 const TENTATIVE = "tentative@";
