@@ -179,7 +179,12 @@ describe("la materia de 168 h no hace pasar al Gym por imposible (38.ª vuelta)"
   it("el jueves 26/11: Gym entra solo, lo imposible es la materia, y hay 2 días para las 2 que faltan", () => {
     localStorage.setItem(DEMO_KIND_KEY, "pruebas");
     const now = at("2026-11-26", 10 * 60 + 13);
-    const demo = withGymDone(loadDemo(now));
+    const loaded = loadDemo(now);
+    // Only the Wednesday session counts as done: the demo's own Gym history is left out.
+    const demo = withGymDone({
+      ...loaded,
+      checkIns: loaded.checkIns.filter((c) => c.taskId !== gymOf(loaded).id),
+    });
     // With the demo's trips the Thursday gap between classes holds an hour, not an hour and a half.
     const data = withHugeSubject({
       ...demo,
@@ -193,8 +198,9 @@ describe("la materia de 168 h no hace pasar al Gym por imposible (38.ª vuelta)"
     expect(d.noFits).not.toContain(gym.id);
     const week = routineWeek(data, now, plan.result.blocks, gym, plan.input);
     // With Thursday evening open (demo's Gym hours) the Gym fits what is left: no «reason».
+    expect(week?.done).toBe(1);
     expect(week?.reason).toBeUndefined();
-    expect(week && routineWeekText(week)).toBe("Esta semana: ya está completa");
+    expect(week && routineWeekText(week)).toBe("Esta semana entra 3 de 3");
   }, 60_000);
 });
 
