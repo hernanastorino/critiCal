@@ -344,6 +344,7 @@ export function Week({
   };
   /** A move or a drop that cannot be: the only notices drawn in red. */
   const refuse = (message: string) => flash(message, undefined, undefined, "alert");
+  const PAST_SAID = "Eso ya pasó.";
 
   /**
    * A pin just made, to tell right away if it puts a minimum out of reach, which pins it
@@ -710,6 +711,12 @@ export function Week({
     return { busy, earliest, latest, bounds };
   };
 
+  /** The first minute of `date` that is not over yet, on the slot grid (today only matters). */
+  const passedUntil = (date: string) => {
+    const slot = data.settings.slotMinutes;
+    return Math.floor((now - zonedInstant(tz, date, 0)) / MINUTE / slot) * slot + slot;
+  };
+
   /** Pins `b` where an arrow key takes it, keeping what a drop respects; says why when it cannot. */
   const keyMove = (b: PlanBlock, step: number) => {
     const start = b.start + step;
@@ -720,6 +727,10 @@ export function Week({
     const minutes = (b.end - b.start) / MINUTE;
     const { busy, earliest, latest, bounds } = landingLimits(day, b.id);
     const target = (start - zonedInstant(tz, day, 0)) / MINUTE;
+    if (day === today && target < passedUntil(day)) {
+      refuse(PAST_SAID);
+      return;
+    }
     const sameDay = day === localParts(tz, b.start).date;
     // Within its day the exact slot is the only candidate, so its refusal says why.
     const why = sameDay ? moveRefusal(bounds, target, minutes) : null;
@@ -908,9 +919,34 @@ export function Week({
     setDrag({ ...d, x: e.clientX, y: e.clientY, target });
   };
 
+  /** Dropped on an hour of today that is over, and it would stay where it was (or find no room). */
+  const droppedOnPast = (
+    block: PlanBlock,
+    d: Drag,
+    x: number,
+    y: number,
+    target: { date: string; minute: number } | null,
+  ) => {
+    const spot = dropTarget(
+      columns(),
+      x,
+      y - d.grab,
+      startMin,
+      endMin,
+      d.minutes,
+      data.settings.slotMinutes,
+    );
+    if (!spot || spot.date !== today || spot.minute >= passedUntil(today)) return false;
+    return !target || zonedInstant(tz, target.date, target.minute) === block.start;
+  };
+
   /** Pins the block where it lands; returns the pinned block's new id. */
   const drop = (block: PlanBlock, d: Drag, x: number, y: number) => {
     const target = landing(x, y - d.grab, d.minutes, block.id);
+    if (droppedOnPast(block, d, x, y, target)) {
+      refuse(PAST_SAID);
+      return null;
+    }
     if (!target) {
       const why = whyNotHere(x, y - d.grab, d.minutes, block.id);
       if (why) refuse(why);
@@ -1371,21 +1407,28 @@ export function Week({
                           : undefined
                       }
                       onKeyDown={
-                        movable
+                        editing && !future
                           ? (e) => {
-                              // Arrows move by one slot (up/down) or one day (left/right).
-                              const slot = data.settings.slotMinutes * MINUTE;
-                              const step = {
-                                ArrowUp: -slot,
-                                ArrowDown: slot,
-                                ArrowLeft: -24 * 60 * MINUTE,
-                                ArrowRight: 24 * 60 * MINUTE,
-                              }[e.key];
-                              if (step === undefined) return;
+                              // A block that is over does not move: the arrows say why.
+                              if (!e.key.startsWith("Arrow")) return;
                               e.preventDefault();
-                              keyMove(b, step);
+                              refuse(PAST_SAID);
                             }
-                          : undefined
+                          : movable
+                            ? (e) => {
+                                // Arrows move by one slot (up/down) or one day (left/right).
+                                const slot = data.settings.slotMinutes * MINUTE;
+                                const step = {
+                                  ArrowUp: -slot,
+                                  ArrowDown: slot,
+                                  ArrowLeft: -24 * 60 * MINUTE,
+                                  ArrowRight: 24 * 60 * MINUTE,
+                                }[e.key];
+                                if (step === undefined) return;
+                                e.preventDefault();
+                                keyMove(b, step);
+                              }
+                            : undefined
                       }
                       onPointerCancel={
                         dragged
