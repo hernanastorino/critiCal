@@ -14,7 +14,7 @@
   "dependencies": {
     "@critical/engine": "^0.0.0",
     "@sentry/browser": "^11.23.0",
-    "@supabase/supabase-js": "^2.119.0",
+    "@supabase/supabase-js": "^2.120.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "web-push": "^4.0.0",
