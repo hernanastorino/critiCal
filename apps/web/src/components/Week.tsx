@@ -608,24 +608,30 @@ export function Week({
   const dayGaps = (date: string, lane: Map<string, { col: number; cols: number }>) => {
     const top = zonedInstant(tz, date, startMin);
     const bottom = zonedInstant(tz, date, endMin);
-    const all = [
-      ...meals.map((m) => ({ key: `m:${mealKey(m)}`, at: m.at })),
-      ...items.map((i) => ({ key: `i:${i.id}`, at: i })),
-    ].map(({ key, at }) => ({
-      key,
-      start: Math.max(at.start, top),
-      end: Math.min(at.end, bottom),
-      col: lane.get(key)?.col ?? 0,
-      cols: lane.get(key)?.cols ?? 1,
-    }));
+    // One pass per lane: sorted by start, each block only looks at the one before and after.
+    const byLane = new Map<string, { key: string; start: number; end: number }[]>();
+    const add = (key: string, at: { start: number; end: number }) => {
+      const start = Math.max(at.start, top);
+      const end = Math.min(at.end, bottom);
+      if (end <= start) return;
+      const l = lane.get(key);
+      const id = `${l?.col ?? 0}/${l?.cols ?? 1}`;
+      const group = byLane.get(id);
+      if (group) group.push({ key, start, end });
+      else byLane.set(id, [{ key, start, end }]);
+    };
+    for (const m of meals) add(`m:${mealKey(m)}`, m.at);
+    for (const i of items) add(`i:${i.id}`, i);
     const out = new Map<string, { up: number; down: number }>();
-    for (const a of all) {
-      const same = all.filter((b) => b !== a && b.col === a.col && b.cols === a.cols);
-      const above = same.filter((b) => b.end <= a.start).map((b) => a.start - b.end);
-      const below = same.filter((b) => b.start >= a.end).map((b) => b.start - a.end);
-      out.set(a.key, {
-        up: above.length ? Math.min(...above) : Number.POSITIVE_INFINITY,
-        down: below.length ? Math.min(...below) : Number.POSITIVE_INFINITY,
+    for (const group of byLane.values()) {
+      group.sort((x, y) => x.start - y.start);
+      group.forEach((cur, n) => {
+        const prev = n > 0 ? group.at(n - 1) : undefined;
+        const next = group.at(n + 1);
+        out.set(cur.key, {
+          up: prev ? Math.max(0, cur.start - prev.end) : Number.POSITIVE_INFINITY,
+          down: next ? Math.max(0, next.start - cur.end) : Number.POSITIVE_INFINITY,
+        });
       });
     }
     return out;
