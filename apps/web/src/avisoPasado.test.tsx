@@ -2,8 +2,9 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App.js";
 import { demoData, TIMEZONE } from "./demo.js";
+import type { PlanBlock } from "./engine.js";
 import { zonedInstant } from "./engine.js";
-import type { AppData, PlanBlock } from "./model.js";
+import type { AppData } from "./model.js";
 import { refresh } from "./refresh.js";
 import { reducer } from "./store.js";
 
@@ -21,10 +22,10 @@ describe("Semana: lo que ya pasó avisa el motivo", () => {
     localStorage.clear();
     localStorage.setItem("critical.mode", "demo");
     // Columnas de 50px (lunes = 2 de noviembre).
-    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
-      this: HTMLElement,
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: Element,
     ) {
-      const date = this.dataset?.date;
+      const date = this instanceof HTMLElement ? this.dataset.date : undefined;
       const i = date ? Number(date.slice(8)) - 2 : -1;
       const own =
         i >= 0
@@ -48,7 +49,7 @@ describe("Semana: lo que ya pasó avisa el motivo", () => {
 
   const todayPills = (selector: string) =>
     [...document.querySelectorAll<HTMLElement>(selector)].filter((p) =>
-      /mié/.test(p.getAttribute("aria-label") ?? ""),
+      (p.getAttribute("aria-label") ?? "").includes("mié"),
     );
 
   it("arrastrar un bloque de hoy a una hora que ya pasó lo deja y avisa", () => {
@@ -72,7 +73,7 @@ describe("Semana: lo que ya pasó avisa el motivo", () => {
   it("con las flechas, a una hora que ya pasó, avisa que ya pasó", () => {
     const now = NOW + 20 * 60_000;
     const base = refresh(demoData(EARLIER), now);
-    const gym = base.plan.find((b) => b.start > now && /Gym/.test(titleOf(base, b)));
+    const gym = base.plan.find((b) => b.start > now && titleOf(base, b).includes("Gym"));
     if (!gym) throw new Error("sin Gym");
     // Fuera de la grilla: un paso hacia arriba cae después de ahora pero antes del próximo hueco.
     const d = reducer(base, {

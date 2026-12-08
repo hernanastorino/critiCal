@@ -693,7 +693,10 @@ export function Week({
     const minutes = (b.end - b.start) / MINUTE;
     const { busy, earliest, latest, bounds } = landingLimits(day, b.id);
     const target = (start - zonedInstant(tz, day, 0)) / MINUTE;
-    if (day === today && target < passedUntil(day)) return refuse(PAST_SAID);
+    if (day === today && target < passedUntil(day)) {
+      refuse(PAST_SAID);
+      return;
+    }
     const sameDay = day === localParts(tz, b.start).date;
     // Within its day the exact slot is the only candidate, so its refusal says why.
     const why = sameDay ? moveRefusal(bounds, target, minutes) : null;
