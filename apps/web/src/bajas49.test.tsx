@@ -28,6 +28,27 @@ function demo(kind: "pruebas" | "demo", now: number): AppData {
   return loadDemo(now);
 }
 
+/**
+ * El lunes antes de las 07:00 la demo todavía no tiene registros: le agrego uno de una tarea
+ * que comparte con la Demo de pruebas, así la prueba de que nada se mezcla no queda vacía.
+ */
+function withSharedRecord(normal: AppData, pruebas: AppData, now: number): AppData {
+  const isShared = (taskId: string) => pruebas.tasks.some((t) => t.id === taskId);
+  if (normal.checkIns.some((c) => isShared(c.taskId))) return normal;
+  const task = normal.tasks.filter((t) => isShared(t.id)).at(0);
+  if (!task) throw new Error("las demos no comparten tareas");
+  const record = {
+    id: "seed-lunes",
+    blockId: `${task.id}@${now - DAY}`,
+    taskId: task.id,
+    status: "done" as const,
+    minutesDone: 60,
+    unitIds: [],
+    createdAt: now - DAY,
+  };
+  return { ...normal, checkIns: [...normal.checkIns, record] };
+}
+
 /** What the Silos, the Bandeja and the Semana are made of. */
 const screensOf = (d: AppData) => ({
   silos: d.tasks,
@@ -38,11 +59,12 @@ const screensOf = (d: AppData) => ({
 
 describe.each([
   ["fecha fija", FIXED],
+  ["lunes 06:30, sin registros todavía", zonedInstant(TIMEZONE, "2026-12-07", 6 * 60 + 30)],
   ["fecha real", Date.now()],
 ])("1. Cargar el respaldo de una demo en la otra (%s)", (_name, now) => {
   it("la Demo de pruebas cargada en la demo normal queda igual a la Demo de pruebas", () => {
     const pruebas = demo("pruebas", now);
-    const normal = demo("demo", now);
+    const normal = withSharedRecord(demo("demo", now), pruebas, now);
     // Las dos demos comparten ids de tareas, y la normal tiene registros de ellas.
     const shared = normal.checkIns.filter((c) => pruebas.tasks.some((t) => t.id === c.taskId));
     expect(shared.length).toBeGreaterThan(0);
@@ -59,7 +81,7 @@ describe.each([
     // Y las pantallas dicen lo mismo que la Demo de pruebas.
     const names = (d: AppData) => d.tasks.map((t) => `${t.title}:${t.status}:${t.units.length}`);
     expect(names(loaded)).toEqual(names(pruebas));
-    expect(loaded.plan).toHaveLength(pruebas.plan.length);
+    expect(loaded.plan).toHaveLength(refresh(pruebas, now).plan.length);
   });
 
   it("cargar el respaldo propio sigue conservando los registros posteriores", () => {
