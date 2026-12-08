@@ -6,18 +6,14 @@ Mantené este archivo al día: al empezar, al abrir o mergear un PR, y antes de 
 
 **Que quede corto**: acá va solo lo pendiente, lo que está en curso y lo que está en validación. Un tema se **borra** de este archivo (no se pasa a «hecho») cuando cumple todo esto: PR con todos los checks en verde, mergeado a `main`, vuelta limpia del agente atacante y prueba en producción sin problemas. Lo que se hizo queda en la SPEC (✅) y en el historial de git.
 
-## Estado actual (2026-11-29)
+## Estado actual (2026-12-08)
 
-- `main` = #370, con el Deploy en verde. Sin PRs abiertos (salvo el de este archivo), sin hijas vivas.
-- Ciclo del atacante: vueltas 48.ª, 49.ª y 51.ª limpias; la 51.ª fue con la cuenta local y Supabase local.
-- Todo lo mergeado hasta #368 está probado en producción por Claude (§6). El usuario lo validó con su iPhone y su cuenta real: Primeros pasos con cuenta nueva, Respaldo de una cuenta a otra y teclado de horas (2026-11-28); zoom bloqueado, importar respaldo sin duplicar y script del widget (2026-11-25).
-- **Better Stack ya se lee por API** (ver «Errores»). Revisión del 2026-11-29 (desde el 20/11):
-  - `ors_410`: OpenRouteService retiró `api.openrouteservice.org` el 24/11. Arreglado en #370, que pasa a `api.heigit.org/openrouteservice`.
-  - Un 502 de Cloudflare llegó con el HTML crudo: ahora los errores de proveedor son cortos, como `ors_502`, y un endpoint retirado sale como `provider_gone:<nombre>` (#370).
-  - `sw.js load failed`: se agregó reintento y reporte en #366.
-  - `otp_expired`: ruido, son links viejos.
-  - Desde el deploy de #370, 0 errores.
-- Próximo: lo de §5. Después, otra vuelta del atacante cuando se junten 2–3 PRs.
+- `main` = #378, con el Deploy en verde. Abiertos: los PRs de Dependabot (#374, #375, #379) y el de este archivo; sin hijas vivas.
+- #377: `bajas49` fallaba los lunes antes de las 07:00 (la demo todavía no tiene registros ni plan); rompía los PRs de Dependabot.
+- #378: **nada antes de ahora se mueve en el plan** (`keepPast`, SPEC §5 «El pasado no se recalcula»). Lo pidió el usuario: un «No lo hice» de una rutina de ayer a la mañana cambió un bloque de ayer a la tarde. Causa encontrada: aceptar un «reacomodo» horas después ponía el plan de cuando se propuso. Excepción: los eventos de los calendarios externos.
+- El usuario verificó con su cuenta real «Minutos en auto» después de #370 y rotó el token de Better Stack (2026-12-08).
+- Better Stack desde el 29/11: `otp_expired` (ruido) y un HTML crudo de Cloudflare el 2/12 (1 vez, 0 usuarios; ver §5).
+- Próximo: lo de §5.
 
 - **Límites de uso**: al 90 % del límite de 5 h, dejar este archivo al día y cortar; al 90 % del semanal, frenar y avisar (se renueva a las 10:00 de Uruguay, UTC−3). En una sesión principal larga, antes de llenar el contexto (~60 %), dejar este archivo al día y abrir una sesión nueva.
 
@@ -66,8 +62,8 @@ Nada abierto. (El usuario aprobó los textos de los avisos como están, 2026-11-
 
 ## 5. Pendientes (en este orden)
 
-1. **Verificar con tu cuenta real que «Minutos en auto» se calcule después de #370** (Ajustes › Lugares y traslados). Si en Better Stack sale `ors_401` o `ors_403`, HeiGIT pide otro formato de autenticación.
-2. **Rotar el token de Better Stack**, que quedó en una conversación.
+1. **Vuelta 52.ª del atacante** sobre `main`, con foco en #378: contestar bloques de días anteriores, aceptar propuestas tarde, Deshacer. Mirar también que «Gym: esta semana entra 0 de 3» en la Bandeja coincida con lo que muestra la Semana (en la Demo de pruebas del martes 8/12 a las 16:00 se vio así).
+2. **Error de proveedor con HTML crudo** (Better Stack `d4daeba3745281b18a9e2817`, 2/12): una página de Cloudflare llegó como mensaje entero. Buscar qué llamada no pasa por `providerError` (¿Supabase o el cron del servidor?) y acortarlo como en #370.
 
 ## 6. En validación
 
@@ -79,4 +75,5 @@ Probado en producción por Claude (2026-11-28, Playwright WebKit 375×812 con to
 - #366: al abrir una hoja el foco queda en la hoja; «Anotaste 3h. Marcá las partes que terminaste…» al guardar avance sin partes; con 3 rutinas nuevas sale «Una rutina nueva le saca tiempo»; el service worker queda activo.
 - #362 y #363 son de tests y de base: no hay nada que ver en la demo.
 - #368: Descargar el respaldo y volverlo a cargar, en la Demo de pruebas y en la demo normal, carga sin error («Importé 8 tareas y 14 eventos» / «Importé 4 tareas y 9 eventos»). Con `"color":"red"` en una materia carga y avisa «Quedó afuera: colores de materias que no eran válidos (1)». El archivo se llama `critical-respaldo-2026-11-28.json` (fecha de Montevideo, a las 23:42 locales, ya 29/11 en UTC). Consola sin errores. No probado: reversión rechazada y topes (cubiertos por tests en CI).
-- Better Stack: revisado el 2026-11-29 (ver «Estado actual»); 0 errores desde #370.
+- Better Stack: revisado el 2026-12-08 (ver «Estado actual»).
+- #378 (2026-12-08, en producción, 375×812, Demo de pruebas, martes 16:19): «No hecho» en Informe Lab Física de las 14:00 desde la Bandeja; los bloques del lunes y del martes hasta ahora quedan idénticos y nada nuevo aparece antes de ahora. Consola sin errores.
