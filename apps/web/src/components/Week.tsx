@@ -576,6 +576,7 @@ export function Week({
     date: string,
     item: { start: number; end: number },
     lane?: { col: number; cols: number },
+    gap?: { up: number; down: number },
   ): CSSProperties | null => {
     const top = zonedInstant(tz, date, startMin);
     const bottom = zonedInstant(tz, date, endMin);
@@ -585,6 +586,13 @@ export function Week({
     return {
       top: `${((s - top) / (bottom - top)) * 100}%`,
       height: `${((e - s) / (bottom - top)) * 100}%`,
+      // The invisible tap area (styles.css) stops halfway to the neighbour above and below.
+      ...(gap
+        ? {
+            ["--gap-up" as string]: Math.min(gap.up / (e - s), 100),
+            ["--gap-down" as string]: Math.min(gap.down / (e - s), 100),
+          }
+        : {}),
       // Overlapping blocks share the column side by side, narrower, never on top.
       ...(lane && lane.cols > 1
         ? {
@@ -594,6 +602,32 @@ export function Week({
           }
         : {}),
     };
+  };
+  /** Free time above and below each block before the nearest one of its own column. */
+  const dayGaps = (date: string, lane: Map<string, { col: number; cols: number }>) => {
+    const top = zonedInstant(tz, date, startMin);
+    const bottom = zonedInstant(tz, date, endMin);
+    const all = [
+      ...meals.map((m) => ({ key: `m:${mealKey(m)}`, at: m.at })),
+      ...items.map((i) => ({ key: `i:${i.id}`, at: i })),
+    ].map(({ key, at }) => ({
+      key,
+      start: Math.max(at.start, top),
+      end: Math.min(at.end, bottom),
+      col: lane.get(key)?.col ?? 0,
+      cols: lane.get(key)?.cols ?? 1,
+    }));
+    const out = new Map<string, { up: number; down: number }>();
+    for (const a of all) {
+      const same = all.filter((b) => b !== a && b.col === a.col && b.cols === a.cols);
+      const above = same.filter((b) => b.end <= a.start).map((b) => a.start - b.end);
+      const below = same.filter((b) => b.start >= a.end).map((b) => b.start - a.end);
+      out.set(a.key, {
+        up: above.length ? Math.min(...above) : Number.POSITIVE_INFINITY,
+        down: below.length ? Math.min(...below) : Number.POSITIVE_INFINITY,
+      });
+    }
+    return out;
   };
   const dayLanes = (date: string) => {
     const top = zonedInstant(tz, date, startMin);
@@ -1143,6 +1177,7 @@ export function Week({
         </div>
         {dates.map((d) => {
           const lane = dayLanes(d);
+          const gaps = dayGaps(d, lane);
           return (
             <div key={d} className="day" data-date={d}>
               {inReadingOrder([
@@ -1178,7 +1213,7 @@ export function Week({
                 }),
                 meals.map((m) => {
                   const key = mealKey(m);
-                  const style = position(d, m.at, lane.get(`m:${key}`));
+                  const style = position(d, m.at, lane.get(`m:${key}`), gaps.get(`m:${key}`));
                   if (!style) return null;
                   const moved = m.at.start !== m.preferred.start;
                   // One that is over cannot be moved or skipped, nor dragged.
@@ -1277,7 +1312,12 @@ export function Week({
                   );
                 }),
                 items.map((item) => {
-                  const style = position(d, item, lane.get(`i:${item.id}`));
+                  const style = position(
+                    d,
+                    item,
+                    lane.get(`i:${item.id}`),
+                    gaps.get(`i:${item.id}`),
+                  );
                   if (!style) return null;
                   const past = item.end <= now;
                   if (item.kind === "event") {

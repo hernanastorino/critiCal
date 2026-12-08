@@ -2523,9 +2523,11 @@ textarea:focus-visible {
   position: absolute;
   left: -3px;
   right: -3px;
-  top: 50%;
-  height: max(calc(100% + 6px), 44px);
-  transform: translateY(-50%);
+  /* Up to 44 px tall, but each side stops halfway to the neighbour (--gap-up/--gap-down,
+     in block heights, set by Week's position): two 30-min blocks one after the other
+     each keep their own half of the gap and the tap lands on the one under the finger. */
+  top: calc(-1 * min(max(3px, (44px - 100%) / 2), var(--gap-up, 100) * 50%));
+  bottom: calc(-1 * min(max(3px, (44px - 100%) / 2), var(--gap-down, 100) * 50%));
 }
 
 /* Side by side lanes are placed with an inline `transform: none` (see Week's position). */
@@ -2533,7 +2535,7 @@ textarea:focus-visible {
   left: 50%;
   right: auto;
   width: max(calc(100% + 6px), 44px);
-  transform: translate(-50%, -50%);
+  transform: translateX(-50%);
 }
 
 /* Touch targets (SPEC §14): controls drawn smaller than 44pt get an invisible ::before
