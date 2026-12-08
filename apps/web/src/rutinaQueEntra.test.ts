@@ -192,8 +192,9 @@ describe("la materia de 168 h no hace pasar al Gym por imposible (38.ª vuelta)"
     expect(d.impossible).not.toContain(gym.id);
     expect(d.noFits).not.toContain(gym.id);
     const week = routineWeek(data, now, plan.result.blocks, gym, plan.input);
-    expect(week?.reason).toBe("others");
-    expect(week && routineWeekText(week)).toMatch(/^Esta semana entra \d de 3$/);
+    // With Thursday evening open (demo's Gym hours) the Gym fits what is left: no «reason».
+    expect(week?.reason).toBeUndefined();
+    expect(week && routineWeekText(week)).toBe("Esta semana: ya está completa");
   }, 60_000);
 });
 
