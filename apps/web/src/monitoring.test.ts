@@ -129,4 +129,25 @@ describe("monitoring", () => {
     });
     vi.unstubAllEnvs();
   });
+  it("reports a Cloudflare page as a short message, handled or uncaught", async () => {
+    const page = `<!DOCTYPE html><html><head><title>supabase.co | 522: Connection timed out</title></head><body>${"x".repeat(7000)}</body></html>`;
+    vi.stubEnv("VITE_SENTRY_DSN", "https://k@o1.ingest.sentry.io/1");
+    vi.resetModules();
+    sentry.captureException.mockClear();
+    sentry.init.mockClear();
+    const m = await import("./monitoring.js");
+    await m.startMonitoring();
+    m.reportError({ message: page });
+    m.reportError(new Error(page));
+    for (const call of sentry.captureException.mock.calls) {
+      expect(call[0].message).toBe("html_response: supabase.co | 522: Connection timed out");
+    }
+    expect(sentry.captureException).toHaveBeenCalledTimes(2);
+    const event = { exception: { values: [{ value: page }] } };
+    const out = sentry.init.mock.calls[0]?.[0].beforeSend(event);
+    expect(out.exception.values[0].value).toBe(
+      "html_response: supabase.co | 522: Connection timed out",
+    );
+    vi.unstubAllEnvs();
+  });
 });

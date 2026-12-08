@@ -1,5 +1,6 @@
 // Sends server errors to Sentry through its envelope endpoint, without the SDK (which
 // would add OpenTelemetry and seconds of cold start to every function).
+import { shortMessage } from "./provider.js";
 import type { Env } from "./server.js";
 
 export function parseDsn(dsn: string): { url: string; key: string } | null {
@@ -27,6 +28,7 @@ export async function report(env: Env, error: unknown, where: string): Promise<v
   const dsn = env.sentryDsn ? parseDsn(env.sentryDsn) : null;
   if (!dsn) return;
   const { err, type } = describe(error);
+  const message = shortMessage(err.message);
   const eventId = crypto.randomUUID().replace(/-/g, "");
   const event = {
     event_id: eventId,
@@ -36,9 +38,9 @@ export async function report(env: Env, error: unknown, where: string): Promise<v
     environment: process.env.VERCEL_ENV ?? "development",
     tags: { function: where },
     exception: {
-      values: [{ type, value: err.message, stacktrace: undefined }],
+      values: [{ type, value: message, stacktrace: undefined }],
     },
-    extra: { stack: err.stack },
+    extra: { stack: message === err.message ? err.stack : undefined },
   };
   const body = [
     JSON.stringify({ event_id: eventId, dsn: env.sentryDsn }),
