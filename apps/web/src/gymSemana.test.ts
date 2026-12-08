@@ -11,7 +11,7 @@ afterEach(() => {
   localStorage.removeItem(DEMO_KIND_KEY);
 });
 
-/** Gym en la Demo de pruebas (3 de 90 min; 9–17, miércoles 17–20, sin fin de semana) en un momento. */
+/** Gym en la Demo de pruebas (3 de 90 min; 9–17, miércoles y jueves 17–20, sin fin de semana) en un momento. */
 function gymAt(date: string, minute: number) {
   localStorage.setItem(DEMO_KIND_KEY, "pruebas");
   const now = zonedInstant(TIMEZONE, date, minute);
@@ -46,33 +46,27 @@ describe("Gym de la Demo de pruebas: el texto de la Bandeja dice lo que hay en e
     expect(still).toHaveLength(1);
   });
 
-  it("martes 16:00: no entra ninguno, y no miente — la Semana no tiene Gym", () => {
-    const { week, inWeek, input, gym, now, data } = gymAt("2026-12-08", 16 * 60);
-    expect(routineWeekText(week)).toBe("Esta semana entra 0 de 3");
-    expect(inWeek).toHaveLength(0);
-    // Hoy ya no cabe (9–17, y una sesión son 90 min); miércoles, jueves y viernes sí por días...
+  it("martes 16:00: entra 1 de 3 (el jueves a la noche), aunque hoy ya no cabe", () => {
+    const { week, inWeek, input, gym, now } = gymAt("2026-12-08", 16 * 60);
+    expect(routineWeekText(week)).toBe("Esta semana entra 1 de 3");
     expect(week.done).toBe(0);
-    // ...pero el jueves lo llenan las clases y el taller, y solo caben 2 aun sin nada más:
+    // Hoy ya no cabe (9–17, y una sesión son 90 min): el único lugar es el jueves 17–20.
+    expect(inWeek).toHaveLength(1);
+    expect(week.placed).toBe(1);
+    // Solo, el Gym cabría las 3 veces (miércoles y jueves a la noche, viernes): los estudios
+    // de la semana toman el miércoles y el viernes, y queda solo el jueves a la noche.
     const alone = scheduleAlone(input, gym.id).blocks.filter(
       (b) => b.taskId === gym.id && b.end > now,
     );
-    expect(alone).toHaveLength(2);
-    expect(week.reason).toBe("own");
-    // y el miércoles a la noche y el viernes los toman los estudios de la semana.
-    const others = new Set(
-      data.plan
-        .filter((b) => b.end > now && b.start < endOfWeek(TIMEZONE, now) && b.taskId !== gym.id)
-        .map((b) => b.taskId),
-    );
-    expect(others.has("informe-fis")).toBe(true);
-    expect(others.has("entrega-corta")).toBe(true);
+    expect(alone).toHaveLength(3);
+    expect(week.reason).toBe("others");
   });
 
-  it("jueves: el del miércoles cuenta como hecho a confirmar y el resto no entra", () => {
+  it("jueves: el del miércoles cuenta como hecho a confirmar y el de la noche entra", () => {
     const { week, still } = gymAt("2026-12-10", 12 * 60);
     expect(week.done).toBe(1);
-    expect(still).toHaveLength(0);
-    expect(routineWeekText(week)).toBe("Esta semana entra 1 de 3");
+    expect(still).toHaveLength(1);
+    expect(routineWeekText(week)).toBe("Esta semana entra 2 de 3");
   });
 
   it("sábado: lo hecho (lunes y miércoles) sigue contando y el texto dice 2 de 3", () => {
