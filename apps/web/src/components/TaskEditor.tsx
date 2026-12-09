@@ -639,7 +639,7 @@ export function TaskEditor({
       const short = overloadFor(next.units);
       if (short) {
         toast.show(
-          `«${clipName(next.title)}» pide ${span(short.asked)} y hasta esa fecha quedan unas ${span(short.available)} del día: no entra.`,
+          `«${clipName(next.title)}» pide ${span(short.asked)} y hasta esa hora te quedan unos ${span(short.available)} despierto: no entra.`,
         );
       } else {
         // The hours are there, but another delivery has them: said, with its name.
@@ -851,8 +851,8 @@ export function TaskEditor({
                 )}
                 {overload && !deadlineError && (
                   <p className="meta" role="status">
-                    No entran {span(overload.asked)} antes de esa fecha: quedan unas{" "}
-                    {span(overload.available)} del día. Se guarda igual.
+                    No entran {span(overload.asked)} antes de esa fecha: te quedan unos{" "}
+                    {span(overload.available)} despierto. Se guarda igual.
                   </p>
                 )}
                 <StartAfterField

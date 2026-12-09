@@ -49,10 +49,12 @@ describe("Silos: el aviso de un silo que vence pronto", () => {
     expect(awakeUntil(data, NOW, next)).toBeLessThan((next - NOW) / 60_000 - 5 * 60);
   });
 
-  it("sin horas suficientes lo dice en castellano, sin «despierto» ni la «m» suelta", () => {
+  it("sin horas suficientes lo dice en castellano, sin la «m» suelta", () => {
     save("2026-11-04T16:05", "2");
-    const said = screen.getByText(/«Silo X» pide 2 h y hasta esa fecha quedan unas 45 min del día/);
-    expect(said.textContent).not.toMatch(/despierto|\dm\b/);
+    const said = screen.getByText(
+      /«Silo X» pide 2 h y hasta esa hora te quedan unos 45 min despierto/,
+    );
+    expect(said.textContent).not.toMatch(/\dm\b/);
   });
 
   it("con horas de sobra pero otra entrega ocupándolas, nombra a esa entrega", () => {
