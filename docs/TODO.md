@@ -57,7 +57,7 @@ Vigilar: un error nuevo se clasifica (seguridad primero: sesión o tokens filtra
 
 | Qué                                    | Estado                                             | Qué falta                                  |
 | -------------------------------------- | -------------------------------------------------- | ------------------------------------------ |
-| Ciclo del agente atacante sobre `main` | 53.ª (2026-12-09): Bajas arregladas en #391 y #392 | Otra vuelta cuando se junten 2–3 PRs (§5). |
+| Ciclo del agente atacante sobre `main` | 54.ª (2026-12-09): Media y Bajas arregladas en #395 y #396 | Otra vuelta cuando se junten 2–3 PRs (§5). |
 
 Si en esta tabla hay un PR con checks corriendo, esperá y seguilo; no empieces otro tema.
 
@@ -67,6 +67,7 @@ Nada abierto. (El usuario aprobó los textos de los avisos como están, 2026-11-
 
 ## 5. Pendientes (en este orden)
 
+0. **Visto en producción después de #396 (2026-12-09 18:25, Demo de pruebas)**: archivar Gym mientras «Gym, mié 17:00 a 18:30» está en curso y después recuperarlo deja todo el plan igual menos ese bloque, que no vuelve. Lo pasado no vuelve por `keepPast`, pero el archivado se lo llevó entero, incluida la parte ya pasada. Además, el botón de deshacer del encabezado dice «Deshacer: guardar Gym» para un archivado. Ver en la próxima vuelta.
 1. **Baja 5 de la 53.ª (solo anotada)**: deshacer un «Reacomodar» aceptado horas después deja el bloque en curso con otro nivel («justo de tiempo» → «crítico»); no cambia horas y probablemente sea el nivel correcto con el evento puesto.
 
 No probado en la 52.ª (para la próxima vuelta): un «reacomodo» real (no apareció en la demo; lo cubre `nadaAntesDeAhora.test.ts`), un cambio de un evento externo en el pasado, `keepPast` en el servidor, toque real con el dedo, cruce de medianoche con la app abierta.
@@ -86,4 +87,5 @@ Probado en producción por Claude (2026-11-28, Playwright WebKit 375×812 con to
 - #385 y #387 (2026-12-08 21:25, producción, 375×812, Demo de pruebas recién cargada): tocar «Parcial Cálculo II, mar 16:30» (30 min, 11 px de alto) abre ese bloque; en Modo edición, flecha abajo sobre ese bloque ya pasado muestra «Eso ya pasó.». Consola sin errores.
 - #388 (2026-12-08 22:44, producción, 375×812, Demo de pruebas recién cargada): «Gym: esta semana entra 1 de 3» y «Gym, dom 17:00 a 18:30» en la Semana. Consola sin errores.
 - #390, #391 y #392 (2026-12-09 13:48, producción, 375×812, Demo de pruebas recién cargada): Ajustes → «Archivadas, 0» abre «No archivaste ninguna actividad…»; el centro de «Escuchar podcast, mié 18:00» abre ese evento; en Modo edición, flecha abajo en el Desayuno de hoy dice «Eso ya pasó.». Consola sin errores.
+- #395 y #396 (2026-12-09 18:25, producción, 375×812, Demo de pruebas recién cargada): Ajustes → Rutinas → Gym → Editar → Archivar y después Ajustes → Archivadas → «Recuperar Gym» dejan los 70 bloques iguales, menos el Gym que estaba en curso (ver §5.0). Consola sin errores.
 - #378 (2026-12-08, en producción, 375×812, Demo de pruebas, martes 16:19): «No hecho» en Informe Lab Física de las 14:00 desde la Bandeja; los bloques del lunes y del martes hasta ahora quedan idénticos y nada nuevo aparece antes de ahora. Consola sin errores.
