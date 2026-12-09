@@ -6,9 +6,9 @@ Mantené este archivo al día: al empezar, al abrir o mergear un PR, y antes de 
 
 **Que quede corto**: acá va solo lo pendiente, lo que está en curso y lo que está en validación. Un tema se **borra** de este archivo (no se pasa a «hecho») cuando cumple todo esto: PR con todos los checks en verde, mergeado a `main`, vuelta limpia del agente atacante y prueba en producción sin problemas. Lo que se hizo queda en la SPEC (✅) y en el historial de git.
 
-## Estado actual (2026-12-08, noche)
+## Estado actual (2026-12-09)
 
-- `main` = #388, con el Deploy en verde. Sin PRs abiertos (salvo el de este archivo) y sin hijas vivas.
+- `main` = #391, con el Deploy en verde. Sin PRs abiertos (salvo el de este archivo) y sin hijas vivas.
 - #377: `bajas49` fallaba los lunes antes de las 07:00 (la demo todavía no tiene registros ni plan).
 - #378: **nada antes de ahora se mueve en el plan** (`keepPast`, SPEC §5 «El pasado no se recalcula»). Causa encontrada: aceptar un «reacomodo» horas después ponía el plan de cuando se propuso. Excepción: los eventos de los calendarios externos. La vuelta 52.ª lo atacó y salió limpia (0 Altas, 0 Medias).
 - #381: «Gym: esta semana entra 0 de 3» era correcto (en la Demo de pruebas del martes no queda lugar para Gym); solo se agregaron tests.
@@ -16,6 +16,8 @@ Mantené este archivo al día: al empezar, al abrir o mergear un PR, y antes de 
 - #383: un 522 de Cloudflare delante de Supabase llegaba a Better Stack como HTML entero; ahora sale `html_response: <título>` y todo mensaje se corta a 300 caracteres.
 - Dependabot #374 y #375 mergeados. El usuario verificó «Minutos en auto» y rotó el token de Better Stack.
 - Bajas de la 52.ª arregladas: #385 («Eso ya pasó.» al arrastrar o mover con flechas a una hora pasada), #386 (la Demo de pruebas deja Gym también el jueves 17–20; en vitest alcanzaba, en la app real no) y #388 (Gym también el domingo 17–20: al abrir, los traslados de ómnibus le comían el hueco del jueves; test por el camino real y e2e con `page.clock`) y #387 (los bloques chicos de la Semana se pueden tocar a 375 px; el área táctil no invade al vecino, cálculo lineal).
+- Vuelta 53 (2026-12-09, sobre #385–#388): 0 Altas, 0 Medias, 6 Bajas. Arregladas: #392 (Modo edición: comidas y bloques pasados o en curso, con flechas o arrastre, dicen «Eso ya pasó.»; soltar a hora pasada no salta; el choque contra lo en curso lo dice) y #391 (eventos libres en carril partido se pueden tocar; Silos avisa al guardar si vence antes de entrar). La Baja 5 queda anotada en §5.
+- #390: las actividades archivadas pasan de Silos a Ajustes → Mi tiempo → «Archivadas (N)» (decisión del usuario, 2026-12-09). La casa se marca a mano, nunca por el nombre del lugar.
 - Próximo: otra vuelta del atacante cuando se junten 2–3 PRs de producto.
 
 - **Límites de uso**: al 90 % del límite de 5 h, dejar este archivo al día y cortar; al 90 % del semanal, frenar y avisar (se renueva a las 10:00 de Uruguay, UTC−3). En una sesión principal larga, antes de llenar el contexto (~60 %), dejar este archivo al día y abrir una sesión nueva.
@@ -53,9 +55,9 @@ Vigilar: un error nuevo se clasifica (seguridad primero: sesión o tokens filtra
 
 ## 1. En curso
 
-| Qué                                    | Estado                                      | Qué falta                                  |
-| -------------------------------------- | ------------------------------------------- | ------------------------------------------ |
-| Ciclo del agente atacante sobre `main` | 51.ª (2026-11-28): Bajas arregladas en #368 | Otra vuelta cuando se junten 2–3 PRs (§5). |
+| Qué                                    | Estado                                             | Qué falta                                  |
+| -------------------------------------- | -------------------------------------------------- | ------------------------------------------ |
+| Ciclo del agente atacante sobre `main` | 53.ª (2026-12-09): Bajas arregladas en #391 y #392 | Otra vuelta cuando se junten 2–3 PRs (§5). |
 
 Si en esta tabla hay un PR con checks corriendo, esperá y seguilo; no empieces otro tema.
 
@@ -65,7 +67,9 @@ Nada abierto. (El usuario aprobó los textos de los avisos como están, 2026-11-
 
 ## 5. Pendientes (en este orden)
 
-Nada abierto. No probado en la 52.ª (para la próxima vuelta): un «reacomodo» real (no apareció en la demo; lo cubre `nadaAntesDeAhora.test.ts`), un cambio de un evento externo en el pasado, `keepPast` en el servidor, toque real con el dedo, cruce de medianoche con la app abierta.
+1. **Baja 5 de la 53.ª (solo anotada)**: deshacer un «Reacomodar» aceptado horas después deja el bloque en curso con otro nivel («justo de tiempo» → «crítico»); no cambia horas y probablemente sea el nivel correcto con el evento puesto.
+
+No probado en la 52.ª (para la próxima vuelta): un «reacomodo» real (no apareció en la demo; lo cubre `nadaAntesDeAhora.test.ts`), un cambio de un evento externo en el pasado, `keepPast` en el servidor, toque real con el dedo, cruce de medianoche con la app abierta.
 
 ## 6. En validación
 
@@ -81,4 +85,5 @@ Probado en producción por Claude (2026-11-28, Playwright WebKit 375×812 con to
 - #382 y #383 (2026-12-08, producción): la app carga sin errores en la consola. #381 es solo de tests.
 - #385 y #387 (2026-12-08 21:25, producción, 375×812, Demo de pruebas recién cargada): tocar «Parcial Cálculo II, mar 16:30» (30 min, 11 px de alto) abre ese bloque; en Modo edición, flecha abajo sobre ese bloque ya pasado muestra «Eso ya pasó.». Consola sin errores.
 - #388 (2026-12-08 22:44, producción, 375×812, Demo de pruebas recién cargada): «Gym: esta semana entra 1 de 3» y «Gym, dom 17:00 a 18:30» en la Semana. Consola sin errores.
+- #390, #391 y #392 (2026-12-09 13:48, producción, 375×812, Demo de pruebas recién cargada): Ajustes → «Archivadas, 0» abre «No archivaste ninguna actividad…»; el centro de «Escuchar podcast, mié 18:00» abre ese evento; en Modo edición, flecha abajo en el Desayuno de hoy dice «Eso ya pasó.». Consola sin errores.
 - #378 (2026-12-08, en producción, 375×812, Demo de pruebas, martes 16:19): «No hecho» en Informe Lab Física de las 14:00 desde la Bandeja; los bloques del lunes y del martes hasta ahora quedan idénticos y nada nuevo aparece antes de ahora. Consola sin errores.
