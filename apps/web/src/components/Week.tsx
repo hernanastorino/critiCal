@@ -127,6 +127,9 @@ const mealKey = (m: MealTime) => `meal:${m.date}:${m.kind ?? m.preferred.start}`
 
 const DAY_MS = 86_400_000;
 /** Said when a meal is moved before the previous one or after the next: it goes back. */
+/** The one text for anything that is already over: an hour, a day, a block, a meal. */
+const PAST_SAID = "Eso ya pasó.";
+const UNDERWAY_SAID = "Ahí está lo que estás haciendo ahora.";
 export const MEAL_ORDER_SAID = "Va antes o después de otra comida: la comida vuelve a su lugar";
 
 /** Hold this long on a block to start dragging it outside edit mode. */
@@ -302,7 +305,7 @@ export function Week({
     }
     // Still not there a moment later: the reducer refused it.
     const refused = setTimeout(() => {
-      setSpoken("No se pudo mover: ese horario ya pasó");
+      setSpoken(`No se pudo mover. ${PAST_SAID}`);
       setMoveSaid(null);
     }, 1000);
     return () => clearTimeout(refused);
@@ -344,7 +347,6 @@ export function Week({
   };
   /** A move or a drop that cannot be: the only notices drawn in red. */
   const refuse = (message: string) => flash(message, undefined, undefined, "alert");
-  const PAST_SAID = "Eso ya pasó.";
 
   /**
    * A pin just made, to tell right away if it puts a minimum out of reach, which pins it
@@ -765,9 +767,9 @@ export function Week({
   const keyMove = (b: PlanBlock, step: number) => {
     const start = b.start + step;
     const day = localParts(tz, start).date;
-    if (day < today) return refuse("Ese día ya pasó");
+    if (day < today) return refuse(PAST_SAID);
     if (!dates.includes(day)) return refuse("Fuera de la semana que se ve");
-    if (start <= now) return refuse("Ese horario ya pasó");
+    if (start <= now) return refuse(PAST_SAID);
     const minutes = (b.end - b.start) / MINUTE;
     const { busy, earliest, latest, bounds, byHour } = landingLimits(day, b.id);
     const target = (start - zonedInstant(tz, day, 0)) / MINUTE;
@@ -793,20 +795,21 @@ export function Week({
     if (minute === null) {
       const why = moveRefusal(bounds, target, minutes);
       if (why) return refuse(why);
-      // Free but for the block under way and the hour gone: the reason is the hour.
-      const free = keyboardLanding(
-        target,
-        minutes,
-        byHour.busy,
-        data.settings.slotMinutes,
-        byHour.grid,
-        latest,
-        sameDay,
-        (m) => !mealOverPin(data, now, b, zonedInstant(tz, day, m)),
-      );
-      return refuse(
-        free === null ? "Ahí hay algo fijo o una comida y no queda un hueco libre" : PAST_SAID,
-      );
+      // The same search without the hour gone, and without the block under way: which one is it?
+      const fits = (taken: typeof busy) =>
+        keyboardLanding(
+          target,
+          minutes,
+          taken,
+          data.settings.slotMinutes,
+          byHour.grid,
+          latest,
+          sameDay,
+          (m) => !mealOverPin(data, now, b, zonedInstant(tz, day, m)),
+        ) !== null;
+      if (!fits(byHour.busy))
+        return refuse("Ahí hay algo fijo o una comida y no queda un hueco libre");
+      return refuse(fits(busy) ? PAST_SAID : UNDERWAY_SAID);
     }
     const at = zonedInstant(tz, day, minute);
     const no = pinRefusal(data, now, b, at);
@@ -919,6 +922,9 @@ export function Week({
   };
   const startPastPress = (e: React.PointerEvent<HTMLElement>) => {
     pastPress.current = { x: e.clientX, y: e.clientY, said: false };
+    // Kept on the block while editing: a quick drag leaves it before the first move is seen,
+    // and the press would end unsaid (a block under way, grabbed below «ahora»).
+    if (editing) e.currentTarget.setPointerCapture?.(e.pointerId);
     clearTimeout(pastTimer.current);
     if (!editing) pastTimer.current = setTimeout(sayPast, LONG_PRESS_MS);
   };
@@ -1038,7 +1044,7 @@ export function Week({
   const whyNotHere = (x: number, y: number, minutes: number, blockId: string) => {
     const date = dayUnder(x);
     if (!date) return null;
-    if (date < today) return "No se puede mover a un día que ya pasó";
+    if (date < today) return PAST_SAID;
     const spot = dropTarget(columns(), x, y, startMin, endMin, minutes, data.settings.slotMinutes);
     const bounds = spot ? boundsOf(spot.date, blockId) : null;
     return (

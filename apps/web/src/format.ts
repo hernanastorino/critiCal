@@ -57,6 +57,15 @@ export function hours(minutes: number): string {
   return m === 0 ? `${h}h` : `${h}h${String(m).padStart(2, "0")}`;
 }
 
+/** A span said in words, not in a figure: «7 min», «2 h», «1 h 30 min». */
+export function span(minutes: number): string {
+  const total = Math.max(0, Math.round(minutes));
+  const h = Math.floor(total / 60);
+  const m = total % 60;
+  if (h === 0) return `${m} min`;
+  return m === 0 ? `${h} h` : `${h} h ${m} min`;
+}
+
 const HOURS_FIGURE = /^\s*(\d+(?:[.,]\d+)?)\s*$/;
 const HOURS_CLOCK =
   /^\s*(\d+)\s*(?:(?:h|hs|hora|horas)\s*(?:(\d{1,2})\s*(?:m|min|mins|minutos)?)?|:\s*(\d{1,2}))\s*$/i;

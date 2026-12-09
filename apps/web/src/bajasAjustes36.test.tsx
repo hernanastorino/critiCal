@@ -157,7 +157,7 @@ describe("Nueva actividad", () => {
   it("avisa que 130 h no entran en 3 días (se puede guardar igual)", () => {
     open();
     fireEvent.change(screen.getByLabelText("Horas estimadas"), { target: { value: "130" } });
-    expect(screen.getByText(/No entran 130h antes de esa fecha/)).toBeTruthy();
+    expect(screen.getByText(/No entran 130 h antes de esa fecha/)).toBeTruthy();
   });
 
   it("un silo que vence en 10 minutos y no entra se guarda y se avisa al guardar", () => {
@@ -174,7 +174,7 @@ describe("Nueva actividad", () => {
     });
     fireEvent.change(screen.getByLabelText("Horas estimadas"), { target: { value: "2" } });
     fireEvent.click(screen.getByRole("button", { name: /^Guardar/ }));
-    expect(screen.getByText(/«Informe» vence antes de que entre: hay unas/)).toBeTruthy();
+    expect(screen.getByText(/«Informe» pide 2 h y hasta esa fecha quedan unas/)).toBeTruthy();
   });
 
   it("un nombre de más de 80 caracteres se dice, no se corta en silencio", () => {

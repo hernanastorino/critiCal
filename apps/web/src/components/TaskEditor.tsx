@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { readSheetDraft, SHEET_PREFIX, writeSheetDraft } from "../drafts.js";
 import { type Activity, addDays, localParts, zonedInstant } from "../engine.js";
-import { clipName, dayDate, hours, isHhmm, minutesToHhmm } from "../format.js";
+import { clipName, dayDate, hours, isHhmm, minutesToHhmm, span } from "../format.js";
 import { useFreshSave } from "../freshSave.js";
 import { learnedHours, learnedNote } from "../learnedDefaults.js";
 import {
@@ -16,10 +16,10 @@ import {
 } from "../limits.js";
 import { type AppTask, newId, nextColor, type Unit } from "../model.js";
 import { editedMinimum, shortfall } from "../need.js";
-import { earliestStartOf, refreshPlan } from "../planning.js";
+import { awakeUntil, earliestStartOf, refreshPlan, siloCrowdedBy } from "../planning.js";
 import { openSheet } from "../repartir.js";
 import { formOfHours, type HoursForm, readHours } from "../routineHours.js";
-import { useStore } from "../store.js";
+import { reducer, useStore } from "../store.js";
 import { sameName } from "../subjects.js";
 import {
   awakeWeekMinutes,
@@ -473,10 +473,7 @@ export function TaskEditor({
             .filter((u) => !u.skipped && u.doneAt === undefined)
             .reduce((n, u) => n + u.estimateMinutes, 0)
         : fromHours(estimate);
-    const week = data.settings.week;
-    const awake =
-      week.reduce((n, d) => n + ((d.bed - d.wake + 1440) % 1440 || 1440), 0) / week.length;
-    const available = Math.round(((due - now) / 86_400_000) * awake);
+    const available = awakeUntil(data, now, due);
     return asked > available ? { asked, available } : null;
   };
   const overload = overloadFor(units);
@@ -620,6 +617,14 @@ export function TaskEditor({
       ...own,
     };
   };
+  /** What the plan would give `next` once saved: short because another delivery has the hours. */
+  const crowdedNote = (next: AppTask, activity: Activity | undefined) => {
+    if (next.kind !== "deliverable") return null;
+    const after = reducer(data, { type: "saveTask", task: next, activity, now });
+    const c = siloCrowdedBy(after, now, next.id);
+    if (!c) return null;
+    return `«${clipName(next.title)}»: entran ${span(c.placed)} de ${span(c.of)}, porque «${clipName(c.by)}» ocupa esas horas.`;
+  };
   /** Writes the task, says what is worth saying, and closes the sheet. */
   const commit = (next: AppTask, activity: Activity | undefined) => {
     dispatch({ type: "saveTask", task: next, activity });
@@ -634,8 +639,12 @@ export function TaskEditor({
       const short = overloadFor(next.units);
       if (short) {
         toast.show(
-          `«${clipName(next.title)}» vence antes de que entre: hay unas ${hours(short.available)} despierto de las ${hours(short.asked)} que pide.`,
+          `«${clipName(next.title)}» pide ${span(short.asked)} y hasta esa fecha quedan unas ${span(short.available)} del día: no entra.`,
         );
+      } else {
+        // The hours are there, but another delivery has them: said, with its name.
+        const crowded = crowdedNote(next, activity);
+        if (crowded) toast.show(crowded);
       }
     }
     onSaved?.(next);
@@ -842,8 +851,8 @@ export function TaskEditor({
                 )}
                 {overload && !deadlineError && (
                   <p className="meta" role="status">
-                    No entran {hours(overload.asked)} antes de esa fecha: hay unas{" "}
-                    {hours(overload.available)} despierto. Se guarda igual.
+                    No entran {span(overload.asked)} antes de esa fecha: quedan unas{" "}
+                    {span(overload.available)} del día. Se guarda igual.
                   </p>
                 )}
                 <StartAfterField

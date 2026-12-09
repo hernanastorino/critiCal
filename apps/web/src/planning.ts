@@ -285,6 +285,31 @@ export function siloWeekFit(
 }
 
 /**
+ * A delivery that will not fit in its plan, and the other delivery taking its hours: the one
+ * with the most blocks before this one's deadline. Undefined when it fits, or when nobody
+ * else is to blame (fixed events, the waking hours).
+ */
+export function siloCrowdedBy(
+  data: AppData,
+  now: number,
+  taskId: string,
+): { placed: number; of: number; by: string } | undefined {
+  const { result } = refreshPlan(data, now);
+  const p = progress(data, now, focusWeekAt(data, now)).find((x) => x.task.id === taskId);
+  if (!p) return undefined;
+  const fit = siloWeekFit(data, now, p, result);
+  if (!fit) return undefined;
+  const minutes = new Map<string, number>();
+  for (const b of result.blocks) {
+    if (b.taskId === taskId || b.end <= now || b.start >= p.deadline) continue;
+    minutes.set(b.taskId, (minutes.get(b.taskId) ?? 0) + (b.end - b.start) / 60_000);
+  }
+  const top = [...minutes].sort((a, b) => b[1] - a[1]).at(0);
+  const other = top && data.tasks.find((t) => t.id === top[0] && t.kind !== "habit");
+  return other ? { ...fit, by: other.title } : undefined;
+}
+
+/**
  * Deliverables whose deadline passed before this week are "anteriores": they leave the
  * silos view once the week they were due in is over. Newest first.
  */
@@ -809,6 +834,32 @@ export function wakingDay(data: AppData, now: number, date: string) {
   const wake = o?.wake ?? routine?.wake ?? 0;
   const rawBed = o?.bed ?? routine?.bed ?? 1440;
   return { wake, bed: rawBed <= wake ? rawBed + 1440 : rawBed };
+}
+
+/**
+ * Minutes awake between `now` and `due`, day by day as the planner sees them (what a
+ * silo's date really leaves). Past two weeks out, the plain average of the week's days.
+ */
+export function awakeUntil(data: AppData, now: number, due: number): number {
+  const tz = data.settings.timezone;
+  const days = (due - now) / 86_400_000;
+  if (days > 14) {
+    const week = data.settings.week;
+    const awake =
+      week.reduce((n, d) => n + ((d.bed - d.wake + 1440) % 1440 || 1440), 0) / week.length;
+    return Math.round(days * awake);
+  }
+  let total = 0;
+  // From the day before: its late night may run past midnight into today.
+  for (let date = addDays(localParts(tz, now).date, -1); date <= localParts(tz, due).date; ) {
+    const { wake, bed } = wakingDay(data, now, date);
+    const midnight = zonedInstant(tz, date, 0);
+    const from = Math.max(now, midnight + wake * 60_000);
+    const to = Math.min(due, midnight + bed * 60_000);
+    if (to > from) total += (to - from) / 60_000;
+    date = addDays(date, 1);
+  }
+  return Math.round(total);
 }
 
 /** An upcoming event whose trip starts before the person gets up that day. */
