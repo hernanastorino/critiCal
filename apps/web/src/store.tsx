@@ -776,13 +776,18 @@ function apply(data: AppData, action: Action): AppData {
     }
     case "unarchive": {
       if (!data.tasks.some((t) => t.id === action.taskId && t.status === "dropped")) return data;
-      return refresh(
-        {
-          ...data,
-          tasks: data.tasks.map((t) =>
-            t.id === action.taskId ? { ...t, status: action.status } : t,
-          ),
-        },
+      return aheadBack(
+        data,
+        refresh(
+          {
+            ...data,
+            tasks: data.tasks.map((t) =>
+              t.id === action.taskId ? { ...t, status: action.status } : t,
+            ),
+          },
+          now,
+        ),
+        action.taskId,
         now,
       );
     }
@@ -2223,7 +2228,7 @@ function versioned(data: AppData, action: Action, next: AppData): AppData {
   if (action.type === "applyOption") return chosen(data, action, next);
   const own = action.type === "override" || action.type === "mealChoice" ? action.label : undefined;
   const label = own ?? VERSIONED[action.type];
-  if (!label) return edited(data, action, next);
+  if (!label) return archiving(data, action, edited(data, action, next));
   // A replan (or a meal left where it was) that changed nothing has nothing to undo.
   const stays = action.type === "replanWeek" || (action.type === "mealChoice" && own);
   if (stays && !replanChanged(data, next)) return next;
@@ -2393,6 +2398,65 @@ function touched(
     keys: parts(data, next, true),
     after: { keys: parts(next, data, false) },
     partial: true,
+  };
+}
+
+/** The blocks of `plan` that start after `now`, as «id|start|end» (what tells one plan from another). */
+const aheadKey = (plan: readonly PlanBlock[], now: number) =>
+  plan
+    .filter((b) => b.start > now)
+    .map((b) => `${b.id}|${b.start}|${b.end}`)
+    .sort()
+    .join();
+
+/** Archiving a silo keeps the plan ahead as it was, so recovering it can put it back as it was. */
+function archiving(data: AppData, action: Action, next: AppData): AppData {
+  if (action.type !== "saveTask") return next;
+  const id = action.task.id;
+  const was = data.tasks.find((t) => t.id === id);
+  const is = next.tasks.find((t) => t.id === id);
+  const last = next.planHistory?.at(-1);
+  if (!was || was.status === "dropped" || is?.status !== "dropped") return next;
+  if (!last || !next.planHistory || next.planHistory === data.planHistory) return next;
+  const now = action.now;
+  const archived = {
+    taskId: id,
+    before: data.plan.filter((b) => b.start > now),
+    after: next.plan
+      .filter((b) => b.start > now)
+      .map((b): [string, number, number] => [b.id, b.start, b.end]),
+    pins: (data.pins ?? []).filter((p) => p.taskId === id && p.start > now),
+  };
+  return { ...next, planHistory: [...next.planHistory.slice(0, -1), { ...last, archived }] };
+}
+
+/**
+ * `back` (the silo `taskId` recovered and the plan made again) with the plan ahead as it was
+ * when it was archived, while nothing else moved since. When the plan ahead is not the one
+ * that archiving left (time went by, something else changed) it stays as it was made again
+ * with the silo inside: «Reacomodar semana» places it.
+ */
+function aheadBack(data: AppData, back: AppData, taskId: string, now: number): AppData {
+  const mine = (v: PlanVersion) => v.archived?.taskId === taskId;
+  const v = data.planHistory?.filter(mine).at(-1);
+  if (!v?.archived) return back;
+  const left = data.planHistory?.filter((x) => x !== v);
+  const clean = { ...back, planHistory: left?.length ? left : undefined };
+  const { before, after, pins } = v.archived;
+  const task = back.tasks.find((t) => t.id === taskId);
+  const key = after
+    .filter(([, start]) => start > now)
+    .map(([id, start, end]) => `${id}|${start}|${end}`)
+    .sort()
+    .join();
+  if (!task || !isPlannable(task, now) || key !== aheadKey(data.plan, now)) return clean;
+  const have = new Set((back.pins ?? []).map((p) => p.id));
+  return {
+    ...clean,
+    plan: [...back.plan.filter((b) => b.start <= now), ...before.filter((b) => b.start > now)].sort(
+      (a, b) => a.start - b.start,
+    ),
+    pins: [...(back.pins ?? []), ...pins.filter((p) => p.start > now && !have.has(p.id))],
   };
 }
 

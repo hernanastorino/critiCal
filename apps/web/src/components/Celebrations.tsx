@@ -24,14 +24,22 @@ export function Celebrations() {
   const { data, dispatch } = useStore();
   const toast = useToast();
   const left = useRef<Map<string, number> | null>(null);
+  const totals = useRef<Map<string, number>>(new Map());
   const seenCheckIns = useRef<Set<string> | null>(null);
   useEffect(() => {
     const now = new Map<string, { title: string; left: number }>();
+    const sizes = new Map<string, number>();
     for (const p of progress(data, Date.now())) {
       if (p.task.kind === "habit" || p.totalMinutes <= 0) continue;
       now.set(p.task.id, { title: p.task.title, left: p.remainingMinutes });
+      sizes.set(p.task.id, p.totalMinutes);
     }
-    const before = left.current;
+    // A smaller estimate can leave nothing to do, but nobody finished it: no cheering.
+    const resized = totals.current;
+    totals.current = sizes;
+    const before = left.current && new Map(left.current);
+    for (const [id, total] of sizes)
+      if (resized.has(id) && resized.get(id) !== total) before?.delete(id);
     const seen = seenCheckIns.current;
     seenCheckIns.current = new Set(data.checkIns.map((c) => c.id));
     left.current = new Map([...now].map(([id, v]) => [id, v.left]));
