@@ -8,14 +8,15 @@ Mantené este archivo al día: al empezar, al abrir o mergear un PR, y antes de 
 
 ## Estado actual (2026-12-08, noche)
 
-- `main` = #383, con el Deploy en verde. Sin PRs abiertos (salvo el de este archivo) y sin hijas vivas.
+- `main` = #387, con el Deploy en verde. Sin PRs abiertos (salvo el de este archivo) y sin hijas vivas.
 - #377: `bajas49` fallaba los lunes antes de las 07:00 (la demo todavía no tiene registros ni plan).
 - #378: **nada antes de ahora se mueve en el plan** (`keepPast`, SPEC §5 «El pasado no se recalcula»). Causa encontrada: aceptar un «reacomodo» horas después ponía el plan de cuando se propuso. Excepción: los eventos de los calendarios externos. La vuelta 52.ª lo atacó y salió limpia (0 Altas, 0 Medias).
 - #381: «Gym: esta semana entra 0 de 3» era correcto (en la Demo de pruebas del martes no queda lugar para Gym); solo se agregaron tests.
 - #382: dev-deps con Vite 8.4; el segundo `vite preview` del e2e pasa `--bypass-lock`. Reemplazó a #379 (Dependabot no lo rehízo).
 - #383: un 522 de Cloudflare delante de Supabase llegaba a Better Stack como HTML entero; ahora sale `html_response: <título>` y todo mensaje se corta a 300 caracteres.
 - Dependabot #374 y #375 mergeados. El usuario verificó «Minutos en auto» y rotó el token de Better Stack.
-- Próximo: lo de §5.
+- Bajas de la 52.ª arregladas: #385 («Eso ya pasó.» al arrastrar o mover con flechas a una hora pasada), #386 (la Demo de pruebas deja Gym también el jueves 17–20, así entra al menos una vez por semana) y #387 (los bloques chicos de la Semana se pueden tocar a 375 px; el área táctil no invade al vecino, cálculo lineal).
+- Próximo: otra vuelta del atacante cuando se junten 2–3 PRs de producto.
 
 - **Límites de uso**: al 90 % del límite de 5 h, dejar este archivo al día y cortar; al 90 % del semanal, frenar y avisar (se renueva a las 10:00 de Uruguay, UTC−3). En una sesión principal larga, antes de llenar el contexto (~60 %), dejar este archivo al día y abrir una sesión nueva.
 
@@ -64,13 +65,7 @@ Nada abierto. (El usuario aprobó los textos de los avisos como están, 2026-11-
 
 ## 5. Pendientes (en este orden)
 
-Bajas de la vuelta 52.ª (2026-12-08, `main` = cb547d0, reloj adelantado con `page.clock`):
-
-1. **Arrastrar a una hora pasada no dice nada.** Modo edición: arrastrar un bloque de hoy a antes de ahora lo devuelve a su lugar sin aviso; las flechas avisan «Ahí hay algo fijo o una comida…», que no dice que el motivo es la hora; en un bloque ya pasado no hacen nada. Falta un aviso corto («Eso ya pasó»).
-2. **Bloques de 30 min tapados en la Semana a 375 px** (Demo de pruebas, martes: Parcial Cálculo II 15:30 y 16:30): el toque cae en el bloque vecino; solo se abren desde la Bandeja.
-3. **Una semana sin ningún Gym** en la Demo de pruebas cargada el martes a la tarde (los 3 van a la semana siguiente) aunque quedan jue–dom. #381 mostró que la cuenta es correcta según el plan; decidir si la demo debería dejar lugar (es dato de la demo, no del motor).
-
-No probado en la 52.ª: un «reacomodo» real (no apareció en la demo; lo cubre `nadaAntesDeAhora.test.ts`), un cambio de un evento externo en el pasado, `keepPast` en el servidor, toque real con el dedo, cruce de medianoche con la app abierta.
+Nada abierto. No probado en la 52.ª (para la próxima vuelta): un «reacomodo» real (no apareció en la demo; lo cubre `nadaAntesDeAhora.test.ts`), un cambio de un evento externo en el pasado, `keepPast` en el servidor, toque real con el dedo, cruce de medianoche con la app abierta.
 
 ## 6. En validación
 
