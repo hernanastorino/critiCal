@@ -55,8 +55,8 @@ Vigilar: un error nuevo se clasifica (seguridad primero: sesión o tokens filtra
 
 ## 1. En curso
 
-| Qué                                    | Estado                                             | Qué falta                                  |
-| -------------------------------------- | -------------------------------------------------- | ------------------------------------------ |
+| Qué                                    | Estado                                                     | Qué falta                                  |
+| -------------------------------------- | ---------------------------------------------------------- | ------------------------------------------ |
 | Ciclo del agente atacante sobre `main` | 54.ª (2026-12-09): Media y Bajas arregladas en #395 y #396 | Otra vuelta cuando se junten 2–3 PRs (§5). |
 
 Si en esta tabla hay un PR con checks corriendo, esperá y seguilo; no empieces otro tema.
