@@ -1,14 +1,14 @@
 {
-  "blocks": "8983516145cd",
-  "status": "1b9aff7f72c4",
+  "blocks": "d852a2afbae5",
+  "status": "21c8347c244b",
   "meals": "06f557ca032a",
   "feasible": false,
   "options": [
-    "drop:entrega-corta:d4197c07ccf5"
+    "drop:entrega-corta:cabedcb300dc"
   ],
   "hasOptions": true,
   "impossible": [
     "entrega-corta"
   ],
-  "recommendations": "5c9151f4da1a"
+  "recommendations": "1c1db7e9e93f"
 }

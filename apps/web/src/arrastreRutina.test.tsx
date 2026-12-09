@@ -38,9 +38,8 @@ describe("pinRefusal", () => {
       const d = start(now);
       const gym = gymBlocks(d, now).at(0);
       if (!gym) throw new Error("sin Gym");
-      expect(pinRefusal(d, now, gym, at(weekdayDate(now, 0), 18))).toBe(
-        "Gym no va los domingos: vuelve a su lugar",
-      );
+      // El domingo a la noche sí va (17 a 20): así el Gym entra al menos una vez cualquier día.
+      expect(pinRefusal(d, now, gym, at(weekdayDate(now, 0), 18))).toBeNull();
       expect(pinRefusal(d, now, gym, at(weekdayDate(now, 6), 18))).toBe(
         "Gym no va los sábados: vuelve a su lugar",
       );
@@ -122,7 +121,7 @@ describe("Semana: la rutina suelta en un día que no va vuelve a su lugar", () =
   };
 
   it.each(NOWS)(
-    "%s: arrastrarlo al domingo lo deja donde estaba y avisa",
+    "%s: arrastrarlo al sábado lo deja donde estaba y avisa",
     {
       timeout: 120_000,
     },
@@ -132,11 +131,11 @@ describe("Semana: la rutina suelta en un día que no va vuelve a su lugar", () =
       fireEvent.click(screen.getByLabelText("Modo edición"));
       const pill = gymPill(d, now);
       const before = gymBlocks(d, now).length;
-      const { x, y } = spotOn(d, 0);
+      const { x, y } = spotOn(d, 6);
       fireEvent.pointerDown(pill, { clientX: 10, clientY: 110, pointerId: 1 });
       fireEvent.pointerMove(pill, { clientX: x, clientY: y, pointerId: 1 });
       fireEvent.pointerUp(pill, { clientX: x, clientY: y, pointerId: 1 });
-      expect(screen.getByText("Gym no va los domingos: vuelve a su lugar")).toBeTruthy();
+      expect(screen.getByText("Gym no va los sábados: vuelve a su lugar")).toBeTruthy();
       expect(pinsOf()).toEqual([]);
       expect(document.querySelectorAll(".pill.pinned")).toHaveLength(0);
       expect(document.contains(pill)).toBe(true);
@@ -147,7 +146,7 @@ describe("Semana: la rutina suelta en un día que no va vuelve a su lugar", () =
   );
 
   it.each(NOWS)(
-    "%s: el sábado también vuelve; el día válido, aunque fuera de franja, queda fijado",
+    "%s: un día válido, aunque fuera de franja, queda fijado",
     {
       timeout: 120_000,
     },
@@ -156,12 +155,6 @@ describe("Semana: la rutina suelta en un día que no va vuelve a su lugar", () =
       render(<App fixedNow={now} initial={() => d} />);
       fireEvent.click(screen.getByLabelText("Modo edición"));
       const pill = gymPill(d, now);
-      const sat = spotOn(d, 6);
-      fireEvent.pointerDown(pill, { clientX: 10, clientY: 110, pointerId: 1 });
-      fireEvent.pointerMove(pill, { clientX: sat.x, clientY: sat.y, pointerId: 1 });
-      fireEvent.pointerUp(pill, { clientX: sat.x, clientY: sat.y, pointerId: 1 });
-      expect(screen.getByText("Gym no va los sábados: vuelve a su lugar")).toBeTruthy();
-      expect(pinsOf()).toEqual([]);
       // Un día válido: el jueves a las 18:00 queda fijado, como siempre.
       const thu = spotOn(d, 4);
       fireEvent.pointerDown(pill, { clientX: 10, clientY: 110, pointerId: 2 });
