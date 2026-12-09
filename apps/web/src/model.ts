@@ -493,6 +493,17 @@ export interface PlanVersion {
   tentativeHoldUntil?: number;
   /** A deleted materia or rutina, with its silos: undoing this version brings it back. */
   removed?: RemovedActivity;
+  /**
+   * A silo archived: the plan ahead as it was before (blocks and the silo's pins) and the
+   * plan ahead right after (`after`: id, start, end of each block). Recovering it puts the
+   * first back, as long as the second still stands.
+   */
+  archived?: {
+    taskId: string;
+    before: PlanBlock[];
+    after: [string, number, number][];
+    pins: PlanBlock[];
+  };
   /** A silo (a routine) deleted or ended from today: undoing this version puts it back as it was. */
   gone?: { taskId: string; snap: Snapshot };
   /** Progress logged on a silo: undoing this version takes back what it wrote (records, parts). */
