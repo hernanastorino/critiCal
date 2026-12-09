@@ -933,7 +933,8 @@ export function Week({
     pastPress.current = { x: e.clientX, y: e.clientY, said: false };
     // Kept on the block while editing: a quick drag leaves it before the first move is seen,
     // and the press would end unsaid (a block under way, grabbed below «ahora»).
-    if (editing) e.currentTarget.setPointerCapture?.(e.pointerId);
+    if (editing && typeof e.currentTarget.setPointerCapture === "function")
+      e.currentTarget.setPointerCapture(e.pointerId);
     clearTimeout(pastTimer.current);
     if (!editing) pastTimer.current = setTimeout(sayPast, LONG_PRESS_MS);
   };
@@ -972,7 +973,7 @@ export function Week({
       minutes,
       active: editing,
     };
-    if (editing) e.currentTarget.setPointerCapture?.(e.pointerId);
+    if (editing) e.currentTarget.setPointerCapture(e.pointerId);
     else {
       const el = e.currentTarget;
       const pointer = e.pointerId;
