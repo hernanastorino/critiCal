@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { App } from "./App.js";
 import { Places } from "./components/Places.js";
-import { Silos } from "./components/Silos.js";
+import { Settings } from "./components/Settings.js";
 import { ToastProvider } from "./components/Toast.js";
 import { demoData } from "./demo.js";
 import type { AppData } from "./model.js";
@@ -13,6 +13,7 @@ import { pickMateria } from "./testing.js";
 const demoPlan = () => reducer(demoData(NOW), { type: "refresh", now: NOW }).plan;
 
 const NOW = Date.UTC(2026, 10, 2, 20);
+const noop = () => undefined;
 
 beforeEach(() => {
   localStorage.clear();
@@ -128,12 +129,13 @@ describe("vuelta 22: Bajas baratas", () => {
     render(
       <StoreProvider initial={() => d} persist={false} fixedNow={NOW}>
         <ToastProvider>
-          <Silos />
+          <Settings initialPage="archived" onClose={noop} />
         </ToastProvider>
       </StoreProvider>,
     );
-    fireEvent.click(screen.getByRole("button", { name: /Ver archivadas/ }));
-    expect(screen.getByLabelText("Archivadas").textContent).toMatch(/(Entrega|Venció el) /);
+    expect(screen.getByRole("region", { name: "Archivadas" }).textContent).toMatch(
+      /(Entrega|Venció el) /,
+    );
   });
 });
 

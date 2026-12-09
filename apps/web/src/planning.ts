@@ -288,6 +288,13 @@ export function siloWeekFit(
  * Deliverables whose deadline passed before this week are "anteriores": they leave the
  * silos view once the week they were due in is over. Newest first.
  */
+/** Tasks archived from a silo whose materia still exists (recovering one of a deleted materia would lead nowhere). */
+export function archivedTasks(data: AppData): AppTask[] {
+  return data.tasks.filter(
+    (t) => t.status === "dropped" && data.activities.some((a) => a.id === t.activityId),
+  );
+}
+
 export function splitPastSilos(items: TaskProgress[], tz: string, now: number) {
   const since = zonedInstant(tz, weekStart(tz, now), 0);
   const isPast = (p: TaskProgress) => p.task.kind !== "habit" && p.deadline < since;

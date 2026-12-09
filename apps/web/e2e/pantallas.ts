@@ -38,6 +38,7 @@ export const PANTALLAS: { nombre: string; abrir: (page: Page) => Promise<void> }
     "Mi semana",
     "Materias",
     "Rutinas",
+    "Archivadas",
     "Reglas",
     "Lugares y traslados",
     "Notificaciones",
