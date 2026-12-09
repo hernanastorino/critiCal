@@ -87,12 +87,13 @@ describe("la regla: mín(faltan, días posibles que quedan), una por día", () =
     expect(routineDaysLeft(late.data, late.task, late.now)).toBe(2);
   });
 
-  it("ejemplo 3: Gym de la demo con 1 hecha el miércoles, el jueves 10:13 → 3 en la semana", () => {
+  it("ejemplo 3: Gym de la demo con 1 hecha el miércoles, el jueves 10:13 → 3 en la semana (jue, vie y dom)", () => {
     localStorage.setItem(DEMO_KIND_KEY, "pruebas");
     const now = at("2026-11-26", 10 * 60 + 13);
     const data = withGymDone(loadDemo(now));
     const gym = gymOf(data);
-    expect(routineDaysLeft(data, gym, now)).toBe(2);
+    // Jueves, viernes y el domingo a la noche (el sábado no va).
+    expect(routineDaysLeft(data, gym, now)).toBe(3);
     expect(routineCapacity(data, gym, now)).toBe(3);
   });
 });
@@ -161,8 +162,11 @@ describe.each(["pruebas", "demo"] as const)("un solo cálculo: demo %s", (kind) 
           );
           expect(week.placed).toBeLessThanOrEqual(week.wanted);
           expect(week.placed).toBe(Math.min(week.wanted, week.done + week.planned));
-          // «No entra aunque no hubiera nada más» solo con el motivo propio.
+          // «No entra aunque no hubiera nada más» solo con el motivo propio. Con la semana
+          // completa (el domingo a la noche, con las 3 hechas) lo que no entra es la de la
+          // semana que viene, y esa no tiene motivo en esta.
           if (
+            week.placed < week.wanted &&
             d.noFits.includes(task.id) &&
             data.activities.find((a) => a.id === task.activityId)?.kind === "rutina"
           )
@@ -176,7 +180,7 @@ describe.each(["pruebas", "demo"] as const)("un solo cálculo: demo %s", (kind) 
 });
 
 describe("la materia de 168 h no hace pasar al Gym por imposible (38.ª vuelta)", () => {
-  it("el jueves 26/11: Gym entra solo, lo imposible es la materia, y hay 2 días para las 2 que faltan", () => {
+  it("el jueves 26/11: Gym entra solo, lo imposible es la materia, y quedan 3 días para las 2 que faltan", () => {
     localStorage.setItem(DEMO_KIND_KEY, "pruebas");
     const now = at("2026-11-26", 10 * 60 + 13);
     const loaded = loadDemo(now);
@@ -200,12 +204,12 @@ describe("la materia de 168 h no hace pasar al Gym por imposible (38.ª vuelta)"
     expect(d.noFits).not.toContain(gym.id);
     const week = routineWeek(data, now, plan.result.blocks, gym, plan.input);
     // Alone the Gym fits (it is not impossible); in the plan the week's other studies leave
-    // room for one more session (Thursday evening), so it is 1 done + 1 planned of 3.
+    // room for two more sessions (Thursday and Sunday evenings), so it is 1 done + 2 planned of 3.
     expect(week?.done).toBe(1);
-    expect(week?.planned).toBe(1);
-    expect(week?.placed).toBe(2);
-    expect(week?.reason).toBe("others");
-    expect(week && routineWeekText(week)).toBe("Esta semana entra 2 de 3");
+    expect(week?.planned).toBe(2);
+    expect(week?.placed).toBe(3);
+    expect(week?.reason).toBeUndefined();
+    expect(week && routineWeekText(week)).toBe("Esta semana entra 3 de 3");
   }, 60_000);
 });
 

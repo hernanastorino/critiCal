@@ -25,20 +25,20 @@ afterEach(cleanup);
 describe("a routine that does not fit the week", () => {
   it("is found in the Demo de pruebas, from the sessions the plan really placed", () => {
     const found = short(pruebasData(NOW)).filter((r) => r.activityId === "gym");
-    expect(found.map((r) => `${r.name}: ${r.placed} de ${r.wanted}`)).toEqual(["Gym: 0 de 3"]);
+    expect(found.map((r) => `${r.name}: ${r.placed} de ${r.wanted}`)).toEqual(["Gym: 1 de 3"]);
   }, 30_000);
 
-  it("keeps the session that fits in normal hours: on Monday one of the three goes in, not red", () => {
+  it("keeps the session that fits in normal hours: on Monday two of the three go in, not red", () => {
     const monday = zonedInstant(TIMEZONE, "2026-11-23", 8 * 60);
     const data = pruebasData(monday);
     const { result } = refreshPlan(data, monday);
     const gym = result.blocks.filter(
       (b) => b.taskId === "gym" && b.start < monday + 7 * 86_400_000,
     );
-    expect(gym.map((b) => b.level)).toEqual(["ok"]);
+    expect(gym.map((b) => b.level)).toEqual(["ok", "ok"]);
     expect(
       routineShortfalls(data, monday, result.blocks).map((r) => `${r.placed} de ${r.wanted}`),
-    ).toEqual(["1 de 3"]);
+    ).toEqual(["2 de 3"]);
   }, 30_000);
 
   it("counts in the rows of the Bandeja", () => {
@@ -72,7 +72,7 @@ describe("a routine that does not fit the week", () => {
         </StoreProvider>
       </ToastProvider>,
     );
-    expect(screen.getByText("Gym: esta semana entra 0 de 3")).toBeTruthy();
+    expect(screen.getByText("Gym: esta semana entra 1 de 3")).toBeTruthy();
     const edit = screen.getAllByRole("button", { name: "Editar rutina" });
     expect(edit).toHaveLength(1);
     for (const button of edit) {

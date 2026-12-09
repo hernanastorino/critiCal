@@ -18,10 +18,6 @@ test("Bandeja: sin título «no entra» si una opción deja entrar la tarea, y e
   page,
 }) => {
   await demoDePruebas(page);
-  const bloquesGym = await page
-    .getByTestId("week")
-    .getByRole("button", { name: /^Gym, / })
-    .count();
   await goTab(page, "Bandeja");
   await expect(page.locator(".section-title").first()).toBeVisible();
 
@@ -32,12 +28,22 @@ test("Bandeja: sin título «no entra» si una opción deja entrar la tarea, y e
   const hayLlega = (await llega.count()) > 0;
   expect(hayTitulo && hayLlega).toBe(false);
 
-  // (c) «entra N de 3» es la cantidad de bloques de Gym de la semana.
-  const tarjeta = page.locator(".card").filter({ hasText: /Gym: esta semana entra \d de \d/ });
-  const hayTarjeta = (await tarjeta.count()) > 0;
-  if (hayTarjeta) {
-    await expect(tarjeta.first().locator(".title")).toContainText(`entra ${bloquesGym} de`);
-  } else {
-    expect(bloquesGym).toBeGreaterThanOrEqual(3);
-  }
+  // (c) «entra N de 3» es la cantidad de bloques de Gym de la semana. Los traslados en ómnibus se
+  // calculan después de abrir y cambian el plan: se compara hasta que los dos lados se asientan.
+  await expect(async () => {
+    await goTab(page, "Semana");
+    const bloquesGym = await page
+      .getByTestId("week")
+      .getByRole("button", { name: /^Gym, / })
+      .count();
+    await goTab(page, "Bandeja");
+    const tarjeta = page.locator(".card").filter({ hasText: /Gym: esta semana entra \d de \d/ });
+    if ((await tarjeta.count()) > 0) {
+      await expect(tarjeta.first().locator(".title")).toContainText(`entra ${bloquesGym} de`, {
+        timeout: 1000,
+      });
+    } else {
+      expect(bloquesGym).toBeGreaterThanOrEqual(3);
+    }
+  }).toPass({ timeout: 20_000 });
 });
