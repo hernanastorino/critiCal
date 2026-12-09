@@ -63,10 +63,16 @@ export function pruebasData(now: number): AppData {
     if (a.id === "gym") {
       return {
         ...a,
-        // «Distinto según el día»: 9–17 on weekdays, Wednesday evening, never the weekend.
+        // «Distinto según el día»: 9–17 on weekdays, Wednesday and Thursday evenings, never the weekend.
+        // Thursday evening is open so that, loaded any day of the week, the Gym fits at least once.
         validHours: {
           all: { start: 9 * 60, end: 17 * 60 },
-          days: { 3: { start: 17 * 60, end: 20 * 60 }, 6: null, 0: null },
+          days: {
+            3: { start: 17 * 60, end: 20 * 60 },
+            4: { start: 17 * 60, end: 20 * 60 },
+            6: null,
+            0: null,
+          },
         },
       };
     }

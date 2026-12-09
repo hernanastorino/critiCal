@@ -1,14 +1,14 @@
 {
-  "blocks": "ea9b98571e0b",
-  "status": "63c01edbcaad",
+  "blocks": "9e6224b58051",
+  "status": "b30c2ec4a03c",
   "meals": "a9934b1d3812",
   "feasible": false,
   "options": [
-    "use-free-time:7360fc87117f",
-    "start-earlier:entrega-corta:ab8af06bb076",
-    "lower-minimum:entrega-corta:1a4341133dc2",
-    "minimum-viable:entrega-corta:3e12a9730309",
-    "drop:entrega-corta:39c79af7737a"
+    "use-free-time:5836e70a60a0",
+    "start-earlier:entrega-corta:e50bae1f362b",
+    "lower-minimum:entrega-corta:3b8590dfc507",
+    "minimum-viable:entrega-corta:f0a0ccf757b8",
+    "drop:entrega-corta:721371540490"
   ],
   "hasOptions": true,
   "impossible": [

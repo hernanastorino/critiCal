@@ -179,12 +179,19 @@ describe("la materia de 168 h no hace pasar al Gym por imposible (38.ª vuelta)"
   it("el jueves 26/11: Gym entra solo, lo imposible es la materia, y hay 2 días para las 2 que faltan", () => {
     localStorage.setItem(DEMO_KIND_KEY, "pruebas");
     const now = at("2026-11-26", 10 * 60 + 13);
-    const demo = withGymDone(loadDemo(now));
-    // With the demo's trips the Thursday gap between classes holds an hour, not an hour and a half.
-    const data = withHugeSubject({
-      ...demo,
-      tasks: demo.tasks.map((t) => (t.id === gymOf(demo).id ? { ...t, sessionMinutes: 60 } : t)),
-    });
+    const loaded = loadDemo(now);
+    const gymId = gymOf(loaded).id;
+    // With the demo's trips the Thursday gap between classes holds an hour, not an hour and a half:
+    // the duration is set first, so the session logged below has the same one.
+    const hourly = {
+      ...loaded,
+      tasks: loaded.tasks.map((t) => (t.id === gymId ? { ...t, sessionMinutes: 60 } : t)),
+      // Only the Wednesday session counts as done: the demo's own Gym history (check-ins and
+      // Monday's block, already over) is left out.
+      checkIns: loaded.checkIns.filter((c) => c.taskId !== gymId),
+      plan: loaded.plan.filter((b) => b.taskId !== gymId || b.end > now),
+    };
+    const data = withHugeSubject(withGymDone(hourly));
     const plan = refreshPlan(data, now);
     const d = decisions(plan.input, plan.result, { data, now });
     const gym = gymOf(data);
@@ -192,8 +199,13 @@ describe("la materia de 168 h no hace pasar al Gym por imposible (38.ª vuelta)"
     expect(d.impossible).not.toContain(gym.id);
     expect(d.noFits).not.toContain(gym.id);
     const week = routineWeek(data, now, plan.result.blocks, gym, plan.input);
+    // Alone the Gym fits (it is not impossible); in the plan the week's other studies leave
+    // room for one more session (Thursday evening), so it is 1 done + 1 planned of 3.
+    expect(week?.done).toBe(1);
+    expect(week?.planned).toBe(1);
+    expect(week?.placed).toBe(2);
     expect(week?.reason).toBe("others");
-    expect(week && routineWeekText(week)).toMatch(/^Esta semana entra \d de 3$/);
+    expect(week && routineWeekText(week)).toBe("Esta semana entra 2 de 3");
   }, 60_000);
 });
 
