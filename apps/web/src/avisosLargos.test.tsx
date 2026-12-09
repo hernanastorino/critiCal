@@ -1,12 +1,13 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { Silos } from "./components/Silos.js";
+import { Settings } from "./components/Settings.js";
 import { ToastProvider } from "./components/Toast.js";
 import { demoData } from "./demo.js";
 import { clipName } from "./format.js";
 import { reducer, StoreProvider } from "./store.js";
 
 const NOW = Date.UTC(2026, 10, 2, 20);
+const noop = () => undefined;
 
 beforeEach(() => {
   localStorage.clear();
@@ -35,11 +36,10 @@ describe("avisos con un nombre largo", () => {
     render(
       <ToastProvider>
         <StoreProvider initial={() => archived} fixedNow={NOW}>
-          <Silos />
+          <Settings initialPage="archived" onClose={noop} />
         </StoreProvider>
       </ToastProvider>,
     );
-    fireEvent.click(screen.getByRole("button", { name: /Ver archivadas/ }));
     fireEvent.click(screen.getByRole("button", { name: /^Recuperar/ }));
     const text = screen.getByText(/recuperada$/).textContent ?? "";
     expect(text).toContain("…");

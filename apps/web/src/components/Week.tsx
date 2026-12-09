@@ -735,22 +735,24 @@ export function Week({
     const slot = data.settings.slotMinutes;
     const midnight = zonedInstant(tz, date, 0);
     const toMinute = (t: number) => (t - midnight) / MINUTE;
+    const span = (i: { start: number; end: number }) => ({
+      start: toMinute(i.start),
+      end: toMinute(i.end),
+    });
+    const underway = items
+      .filter((i) => i.kind !== "event" && i.id !== blockId && i.start <= now && i.end > now)
+      .map(span);
     const busy = items
-      .filter((i) =>
-        i.kind === "event"
-          ? i.event.busy && !i.event.flexible
-          : i.id !== blockId && i.start <= now && i.end > now,
-      )
-      .map((i) => ({ start: toMinute(i.start), end: toMinute(i.end) }));
+      .filter((i) => i.kind === "event" && i.event.busy && !i.event.flexible)
+      .map(span);
     // The time kept for trips is as fixed as the events: no block lands on it.
-    for (const t of trips) busy.push({ start: toMinute(t.start), end: toMinute(t.end) });
+    for (const t of trips) busy.push(span(t));
     const bounds = boundsOf(date, blockId);
-    const earliest = Math.max(
-      Math.ceil(Math.max(startMin, bounds.from) / slot) * slot,
-      Math.floor(toMinute(now) / slot) * slot + slot,
-    );
+    const grid = Math.ceil(Math.max(startMin, bounds.from) / slot) * slot;
+    const earliest = Math.max(grid, Math.floor(toMinute(now) / slot) * slot + slot);
     const latest = Math.min(endMin, bounds.to, bounds.deadline ?? Number.POSITIVE_INFINITY);
-    return { busy, earliest, latest, bounds };
+    // What only the hour rules out: the block under way and the time already gone.
+    return { busy: [...busy, ...underway], earliest, latest, bounds, byHour: { busy, grid } };
   };
 
   /** The first minute of `date` that is not over yet, on the slot grid (today only matters). */
@@ -767,7 +769,7 @@ export function Week({
     if (!dates.includes(day)) return refuse("Fuera de la semana que se ve");
     if (start <= now) return refuse("Ese horario ya pasó");
     const minutes = (b.end - b.start) / MINUTE;
-    const { busy, earliest, latest, bounds } = landingLimits(day, b.id);
+    const { busy, earliest, latest, bounds, byHour } = landingLimits(day, b.id);
     const target = (start - zonedInstant(tz, day, 0)) / MINUTE;
     if (day === today && target < passedUntil(day)) {
       refuse(PAST_SAID);
@@ -789,9 +791,21 @@ export function Week({
       (m) => !mealOverPin(data, now, b, zonedInstant(tz, day, m)),
     );
     if (minute === null) {
+      const why = moveRefusal(bounds, target, minutes);
+      if (why) return refuse(why);
+      // Free but for the block under way and the hour gone: the reason is the hour.
+      const free = keyboardLanding(
+        target,
+        minutes,
+        byHour.busy,
+        data.settings.slotMinutes,
+        byHour.grid,
+        latest,
+        sameDay,
+        (m) => !mealOverPin(data, now, b, zonedInstant(tz, day, m)),
+      );
       return refuse(
-        moveRefusal(bounds, target, minutes) ??
-          "Ahí hay algo fijo o una comida y no queda un hueco libre",
+        free === null ? "Ahí hay algo fijo o una comida y no queda un hueco libre" : PAST_SAID,
       );
     }
     const at = zonedInstant(tz, day, minute);
@@ -832,15 +846,15 @@ export function Week({
       return x >= r.left && x < r.right;
     })?.dataset.date;
 
-  /** Where a meal dragged by the finger lands: its own day only, snapped, within the waking hours. */
-  const mealLanding = (meal: MealBubble["meal"], x: number, y: number, grab: number) => {
+  /** The slot of the meal's own day under the finger, before the waking hours and now clamp it. */
+  const mealSpot = (meal: MealBubble["meal"], x: number, y: number, grab: number) => {
     const over = dayUnder(x);
     if (over && over !== meal.date) return null;
     const col = document.querySelector<HTMLElement>(`[data-date="${meal.date}"]`);
     if (!col) return null;
     const r = col.getBoundingClientRect();
     const minutes = (meal.at.end - meal.at.start) / MINUTE;
-    const spot = dropTarget(
+    return dropTarget(
       [{ date: meal.date, left: r.left, right: r.right, top: r.top, bottom: r.bottom }],
       r.left + 1,
       y - grab,
@@ -849,7 +863,13 @@ export function Week({
       minutes,
       data.settings.slotMinutes,
     );
+  };
+
+  /** Where a meal dragged by the finger lands: its own day only, snapped, within the waking hours. */
+  const mealLanding = (meal: MealBubble["meal"], x: number, y: number, grab: number) => {
+    const spot = mealSpot(meal, x, y, grab);
     if (!spot) return null;
+    const minutes = (meal.at.end - meal.at.start) / MINUTE;
     const { earliest, latest } = mealRange(meal.date, minutes);
     if (latest < earliest) return null;
     return { date: meal.date, minute: Math.min(latest, Math.max(earliest, spot.minute)) };
@@ -862,6 +882,11 @@ export function Week({
   /** Moves a meal to where it lands, that day only; its id when it moved. */
   const dropMeal = (m: MealBubble["meal"], d: Drag, x: number, y: number) => {
     if (!m.kind) return null;
+    const spot = mealSpot(m, x, y, d.grab);
+    if (spot && m.date === today && spot.minute < passedUntil(today)) {
+      refuse(PAST_SAID);
+      return null;
+    }
     const target = mealLanding(m, x, y, d.grab);
     if (!target) {
       const over = dayUnder(x);
@@ -889,7 +914,8 @@ export function Week({
   const sayPast = () => {
     if (!pastPress.current || pastPress.current.said) return;
     pastPress.current.said = true;
-    toaster.show("Esa comida ya pasó: el pasado no se cambia.");
+    if (editing) refuse(PAST_SAID);
+    else toaster.show("Esa comida ya pasó: el pasado no se cambia.");
   };
   const startPastPress = (e: React.PointerEvent<HTMLElement>) => {
     pastPress.current = { x: e.clientX, y: e.clientY, said: false };
@@ -1295,7 +1321,7 @@ export function Week({
                   if (!style) return null;
                   const moved = m.at.start !== m.preferred.start;
                   // One that is over cannot be moved or skipped, nor dragged.
-                  const future = m.at.end > now && !!m.kind;
+                  const future = m.at.start > now && !!m.kind;
                   const movable = editing && future;
                   const dragged = drag?.id === key;
                   const lifted = dragged && drag.active;
@@ -1350,31 +1376,40 @@ export function Week({
                             : undefined
                       }
                       onKeyDown={
-                        movable
+                        editing && !future && m.kind
                           ? (e) => {
-                              // Up and down move it by one slot, within its day.
-                              const step = { ArrowUp: -1, ArrowDown: 1 }[e.key];
-                              if (step === undefined || !m.kind) return;
+                              // A meal that has begun does not move: the arrows say why.
+                              if (!e.key.startsWith("Arrow")) return;
                               e.preventDefault();
-                              const slot = data.settings.slotMinutes;
-                              const length = (m.at.end - m.at.start) / MINUTE;
-                              const { earliest, latest } = mealRange(m.date, length);
-                              const minute =
-                                (m.at.start - zonedInstant(tz, m.date, 0)) / MINUTE + step * slot;
-                              if (minute < earliest || minute > latest) return;
-                              if (mealOutOfOrder(data, now, m.date, m.kind, minute, length))
-                                return refuse(MEAL_ORDER_SAID);
-                              dispatch({
-                                type: "mealChoice",
-                                date: m.date,
-                                kind: m.kind,
-                                start: minute,
-                              });
-                              sayMeal(
-                                `${mealName(m)} a las ${time(tz, zonedInstant(tz, m.date, minute))}, solo ese día`,
-                              );
+                              refuse(PAST_SAID);
                             }
-                          : undefined
+                          : movable
+                            ? (e) => {
+                                // Up and down move it by one slot, within its day.
+                                const step = { ArrowUp: -1, ArrowDown: 1 }[e.key];
+                                if (step === undefined || !m.kind) return;
+                                e.preventDefault();
+                                const slot = data.settings.slotMinutes;
+                                const length = (m.at.end - m.at.start) / MINUTE;
+                                const { earliest, latest } = mealRange(m.date, length);
+                                const minute =
+                                  (m.at.start - zonedInstant(tz, m.date, 0)) / MINUTE + step * slot;
+                                if (m.date === today && minute < passedUntil(today))
+                                  return refuse(PAST_SAID);
+                                if (minute < earliest || minute > latest) return;
+                                if (mealOutOfOrder(data, now, m.date, m.kind, minute, length))
+                                  return refuse(MEAL_ORDER_SAID);
+                                dispatch({
+                                  type: "mealChoice",
+                                  date: m.date,
+                                  kind: m.kind,
+                                  start: minute,
+                                });
+                                sayMeal(
+                                  `${mealName(m)} a las ${time(tz, zonedInstant(tz, m.date, minute))}, solo ese día`,
+                                );
+                              }
+                            : undefined
                       }
                       onContextMenu={future ? (e) => e.preventDefault() : undefined}
                       onClick={(e) => {
@@ -1434,9 +1469,18 @@ export function Week({
                         // A run of blocks is not dragged: editing shows each one apart.
                         future && !item.run
                           ? (e) => startPress(e, b.id, (b.end - b.start) / MINUTE)
-                          : undefined
+                          : editing && !future
+                            ? startPastPress
+                            : undefined
                       }
-                      onPointerMove={dragged ? (e) => movePress(e, drag) : undefined}
+                      onPointerMove={
+                        dragged
+                          ? (e) => movePress(e, drag)
+                          : editing && !future
+                            ? movePastPress
+                            : undefined
+                      }
+                      onPointerLeave={editing && !future ? endPastPress : undefined}
                       // Once, right after a keyboard move: kept, it would pull focus back on
                       // every render (the clock ticks each minute).
                       ref={
@@ -1478,7 +1522,9 @@ export function Week({
                               clearTimeout(pressTimer.current);
                               setDrag(null);
                             }
-                          : undefined
+                          : editing && !future
+                            ? endPastPress
+                            : undefined
                       }
                       onPointerUp={
                         dragged
@@ -1494,7 +1540,9 @@ export function Week({
                               const moved = drop(b, drag, e.clientX, e.clientY);
                               if (moved && !editing) dropped.current.ids.push(moved);
                             }
-                          : undefined
+                          : editing && !future
+                            ? endPastPress
+                            : undefined
                       }
                       onContextMenu={future ? (e) => e.preventDefault() : undefined}
                       onClick={(e) => {

@@ -18,11 +18,12 @@ import { holidaysBetween } from "../holidays.js";
 import { forgetImport } from "../importUndo.js";
 import { stripInvisible } from "../limits.js";
 import { home } from "../places.js";
-import { mealsOf } from "../planning.js";
+import { archivedTasks, mealsOf } from "../planning.js";
 import type { SyncResult } from "../remote.js";
 import { useStore } from "../store.js";
 import { ATTRIBUTION } from "../transit.js";
 import { Account } from "./Account.js";
+import { Archived } from "./Archived.js";
 import { Backup } from "./Backup.js";
 import { Calendars, describe, healthy } from "./Calendars.js";
 import { ConfirmDiscard } from "./ConfirmDiscard.js";
@@ -54,6 +55,7 @@ export type PageId =
   | "week"
   | "subjects"
   | "routines"
+  | "archived"
   | "rules"
   | "detected"
   | "places"
@@ -88,6 +90,7 @@ const KEYWORDS: Record<PageId, string> = {
   week: "semana dias levanto me acuesto dormir desayuno almuerzo cena comida arreglarse estudio horario",
   subjects: "materias color alias sesion bloque minimo estudio semanal horas",
   routines: "rutinas gimnasio habito veces por semana minutos",
+  archived: "archivadas archivar recuperar restaurar silos entregas actividades",
   rules: "reglas maximo materias por dia margen evento aviso",
   detected: "horas detectado parcial entrega presentacion defensa examen minimo",
   places:
@@ -531,6 +534,13 @@ export function Settings({
           icon: I.repeat,
           value: String(routines),
           content: <Routines openId={initialActivity} />,
+        },
+        {
+          id: "archived",
+          title: "Archivadas",
+          icon: I.box,
+          value: String(archivedTasks(data).length),
+          content: <Archived />,
         },
         { id: "rules", title: "Reglas", icon: I.rules, content: <RuleSettings /> },
         {

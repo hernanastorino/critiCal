@@ -1,5 +1,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { App } from "./App.js";
+import { Settings } from "./components/Settings.js";
 import { Silos } from "./components/Silos.js";
 import { ToastProvider } from "./components/Toast.js";
 import { TIMEZONE } from "./demo.js";
@@ -9,6 +11,7 @@ import { decisions, refreshPlan } from "./planning.js";
 import { reducer, StoreProvider, useStore } from "./store.js";
 
 const NOW = Date.UTC(2026, 10, 2, 20);
+const noop = () => undefined;
 
 beforeEach(() => {
   localStorage.clear();
@@ -23,8 +26,8 @@ function Probe() {
   );
 }
 
-describe("silos: lo archivado se ve y se recupera", () => {
-  it("«Archivar» deja las archivadas a la vista, con «Recuperar»", () => {
+describe("Ajustes → Archivadas: lo archivado se ve y se recupera", () => {
+  it("la subpantalla lista las archivadas con «Recuperar» y Silos ya no las muestra", () => {
     const d = reducer(demoData(NOW), { type: "refresh", now: NOW });
     const gym = d.tasks.find((t) => t.title === "Gym");
     if (!gym) throw new Error("no Gym in the demo");
@@ -37,17 +40,47 @@ describe("silos: lo archivado se ve y se recupera", () => {
       <ToastProvider>
         <StoreProvider initial={() => archived} fixedNow={NOW}>
           <Silos />
+          <Settings initialPage="archived" onClose={noop} />
           <Probe />
         </StoreProvider>
       </ToastProvider>,
     );
-    expect(screen.queryByLabelText("Archivadas")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Ver archivadas (1)" }));
-    const list = screen.getByLabelText("Archivadas");
+    expect(screen.queryByRole("button", { name: /Ver archivadas/ })).toBeNull();
+    const list = screen.getByRole("region", { name: "Archivadas" });
     expect(list.textContent).toContain("Gym");
     fireEvent.click(screen.getByRole("button", { name: "Recuperar Gym" }));
     expect(screen.getByTestId("status").textContent).toContain("Gym:active");
-    expect(screen.queryByRole("button", { name: /archivadas/ })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Archivadas" })).toBeNull();
+    expect(screen.getByText(/No archivaste ninguna actividad/)).toBeTruthy();
+  });
+
+  it("la fila de Ajustes cuenta las archivadas", () => {
+    render(
+      <StoreProvider initial={demoData} persist={false} fixedNow={NOW}>
+        <Settings onClose={noop} />
+      </StoreProvider>,
+    );
+    expect(screen.getByRole("button", { name: "Archivadas, 0" })).toBeTruthy();
+  });
+
+  it("archivar desde la hoja, verla en Ajustes, recuperarla y que vuelva a Silos", () => {
+    render(<App fixedNow={NOW} initial={demoData} />);
+    fireEvent.click(screen.getByRole("button", { name: /Silos/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Parcial Cálculo II: / }));
+    fireEvent.click(screen.getByRole("button", { name: "Editar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Archivar" }));
+    expect(screen.queryByRole("button", { name: /^Parcial Cálculo II: / })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Ver archivadas/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Semana/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Ajustes" }));
+    fireEvent.click(screen.getByRole("button", { name: "Archivadas, 1" }));
+    expect(screen.getByRole("region", { name: "Archivadas" }).textContent).toContain(
+      "Parcial Cálculo II",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Recuperar Parcial Cálculo II" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cerrar" }));
+    fireEvent.click(screen.getByRole("button", { name: /Silos/ }));
+    expect(screen.getByRole("button", { name: /^Parcial Cálculo II: / })).toBeTruthy();
   });
 });
 
