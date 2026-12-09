@@ -15,7 +15,8 @@ const ahead = (d: AppData, now: number) =>
     .map((b) => `${b.id}|${b.taskId}|${b.start}|${b.end}`)
     .sort();
 
-function archiveAndBack(make: (now: number) => AppData, title: string, now = NOW) {
+function archiveAndBack(make: typeof pruebasData, title: string) {
+  const now = NOW;
   const d = run(make(now), { type: "refresh", now });
   const task = d.tasks.find((t) => t.title === title);
   if (!task) throw new Error(`no ${title} in the demo`);
