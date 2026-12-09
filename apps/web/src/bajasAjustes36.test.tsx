@@ -160,6 +160,25 @@ describe("Nueva actividad", () => {
     expect(screen.getByText(/No entran 130h antes de esa fecha/)).toBeTruthy();
   });
 
+  it("un silo que vence en 10 minutos y no entra se guarda y se avisa al guardar", () => {
+    open();
+    fireEvent.change(screen.getByLabelText("Materia o actividad"), { target: { value: "new" } });
+    fireEvent.change(screen.getByLabelText("Nombre de la materia"), {
+      target: { value: "Física" },
+    });
+    fireEvent.change(screen.getByPlaceholderText("Parcial Física I"), {
+      target: { value: "Informe" },
+    });
+    fireEvent.change(screen.getByLabelText("Fecha límite"), {
+      target: { value: "2026-11-02T06:10" },
+    });
+    fireEvent.change(screen.getByLabelText("Horas estimadas"), { target: { value: "2" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Guardar/ }));
+    expect(
+      screen.getByText(/«Informe» vence antes de que entre: el plan le reserva como mucho/),
+    ).toBeTruthy();
+  });
+
   it("un nombre de más de 80 caracteres se dice, no se corta en silencio", () => {
     open();
     const long = "A".repeat(81);

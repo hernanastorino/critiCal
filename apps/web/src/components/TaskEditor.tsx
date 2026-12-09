@@ -471,9 +471,7 @@ export function TaskEditor({
     const awake =
       week.reduce((n, d) => n + ((d.bed - d.wake + 1440) % 1440 || 1440), 0) / week.length;
     const available = Math.round(((due - now) / 86_400_000) * awake);
-    return asked > available
-      ? `No entran ${hours(asked)} antes de esa fecha: hay unas ${hours(available)} despierto. Se guarda igual.`
-      : null;
+    return asked > available ? { asked, available } : null;
   }, [kind, deadline, estimate, units, partsMinutes, data.settings.week, now, tz]);
   // An entrega is never filed under a routine: a new materia may not take a routine's name.
   const routineClash =
@@ -622,6 +620,11 @@ export function TaskEditor({
     if (next.deadline !== undefined && next.deadline <= now) {
       toast.show(
         `«${clipName(next.title)}» quedó con la fecha ya vencida: el plan no le reserva tiempo.`,
+      );
+    } else if (overload) {
+      // Not over yet, but too close: said at saving, as the one already over is.
+      toast.show(
+        `«${clipName(next.title)}» vence antes de que entre: el plan le reserva como mucho ${hours(overload.available)} de ${hours(overload.asked)}.`,
       );
     }
     onSaved?.(next);
@@ -828,7 +831,8 @@ export function TaskEditor({
                 )}
                 {overload && !deadlineError && (
                   <p className="meta" role="status">
-                    {overload}
+                    No entran {hours(overload.asked)} antes de esa fecha: hay unas{" "}
+                    {hours(overload.available)} despierto. Se guarda igual.
                   </p>
                 )}
                 <StartAfterField
