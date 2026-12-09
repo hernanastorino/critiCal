@@ -183,7 +183,25 @@ describe.each(KINDS)("Modo edición: lo que ya pasó avisa igual (%s)", (_name, 
     if (!pill) throw new Error("sin bloque fijado");
     pill.focus();
     fireEvent.keyDown(pill, { key: "ArrowUp" });
-    expect(screen.getByText(PAST)).toBeTruthy();
+    // El hueco es futuro: no «ya pasó», lo ocupa lo que se está haciendo.
+    expect(screen.getByText("Ahí está lo que estás haciendo ahora.")).toBeTruthy();
+    expect(screen.queryByText(PAST)).toBeNull();
     expect(screen.queryByText(/algo fijo o una comida/)).toBeNull();
+  });
+
+  it("bloque en curso: agarrado por abajo, el puntero queda en el bloque y avisa", SLOW, () => {
+    const { going, before, now } = underway();
+    open(before, now);
+    const pill = wed(".pill.planned:not(.movable)").find(
+      (p) => Number(p.dataset.at) === going.start,
+    );
+    if (!pill) throw new Error("sin pill en curso");
+    const capture = vi.fn();
+    pill.setPointerCapture = capture;
+    // Agarrado abajo y llevado lejos de una: sin captura el puntero salía del bloque sin avisar.
+    fireEvent.pointerDown(pill, { clientX: 125, clientY: 900, pointerId: 1 });
+    expect(capture).toHaveBeenCalledWith(1);
+    fireEvent.pointerMove(pill, { clientX: 125, clientY: 100, pointerId: 1 });
+    expect(screen.getByText(PAST)).toBeTruthy();
   });
 });

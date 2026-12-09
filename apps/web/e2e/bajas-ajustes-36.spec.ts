@@ -97,7 +97,7 @@ test.describe("Silos › Nueva", () => {
   test("avisa que 130 h no entran en 3 días", async ({ page }) => {
     test.slow();
     await sheet(page).getByLabel("Horas estimadas").fill("130");
-    await expect(sheet(page).getByText(/No entran 130h antes de esa fecha/)).toBeVisible();
+    await expect(sheet(page).getByText(/No entran 130 h antes de esa fecha/)).toBeVisible();
   });
 
   test("un nombre de 81 caracteres se dice, no se corta", async ({ page }) => {

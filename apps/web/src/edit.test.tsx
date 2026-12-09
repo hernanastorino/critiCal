@@ -398,7 +398,7 @@ describe("edit mode", () => {
       // The first upcoming block is today or tomorrow: stepping back lands on a past day.
       fireEvent.keyDown(pill, { key: "ArrowLeft" });
       fireEvent.keyDown(pill, { key: "ArrowLeft" });
-      expect(screen.getAllByText("Ese día ya pasó").length).toBeGreaterThan(0);
+      expect(screen.getAllByText("Eso ya pasó.").length).toBeGreaterThan(0);
     });
   });
 
