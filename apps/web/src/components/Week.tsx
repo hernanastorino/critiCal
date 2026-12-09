@@ -604,35 +604,71 @@ export function Week({
         : {}),
     };
   };
-  /** Free time above and below each block before the nearest one of its own column. */
+  /**
+   * Free time above and below each block before the nearest one it shares width with: its own
+   * column, but also a block of another column count (a half-width block next to a full-width
+   * one), or the full one would take the tap of the half one under it.
+   */
   const dayGaps = (date: string, lane: Map<string, { col: number; cols: number }>) => {
     const top = zonedInstant(tz, date, startMin);
     const bottom = zonedInstant(tz, date, endMin);
-    // One pass per lane: sorted by start, each block only looks at the one before and after.
-    const byLane = new Map<string, { key: string; start: number; end: number }[]>();
+    type Span = { key: string; start: number; end: number };
+    // One list per lane, sorted by start: the blocks of a lane never overlap in time.
+    const byLane = new Map<string, { col: number; cols: number; spans: Span[] }>();
     const add = (key: string, at: { start: number; end: number }) => {
       const start = Math.max(at.start, top);
       const end = Math.min(at.end, bottom);
       if (end <= start) return;
-      const l = lane.get(key);
-      const id = `${l?.col ?? 0}/${l?.cols ?? 1}`;
+      const col = lane.get(key)?.col ?? 0;
+      const cols = lane.get(key)?.cols ?? 1;
+      const id = `${col}/${cols}`;
       const group = byLane.get(id);
-      if (group) group.push({ key, start, end });
-      else byLane.set(id, [{ key, start, end }]);
+      if (group) group.spans.push({ key, start, end });
+      else byLane.set(id, { col, cols, spans: [{ key, start, end }] });
     };
     for (const m of meals) add(`m:${mealKey(m)}`, m.at);
     for (const i of items) add(`i:${i.id}`, i);
+    const groups = [...byLane.values()];
+    for (const g of groups) g.spans.sort((x, y) => x.start - y.start);
+    /** Index of the last span of `spans` that starts at or before `at` (-1 when none). */
+    const lastAtOrBefore = (spans: Span[], at: number) => {
+      let lo = 0;
+      let hi = spans.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        const probe = spans.at(mid);
+        if (probe && probe.start <= at) lo = mid + 1;
+        else hi = mid;
+      }
+      return lo - 1;
+    };
+    /** Free time above and below `cur` before the nearest span of `other`. */
+    const gapIn = (other: Span[], cur: Span) => {
+      const at = lastAtOrBefore(other, cur.start);
+      const here = other.at(at)?.key === cur.key;
+      const prev = at - (here ? 1 : 0) >= 0 ? other.at(at - (here ? 1 : 0)) : undefined;
+      const next = other.at(at + 1);
+      return {
+        up: prev ? Math.max(0, cur.start - prev.end) : Number.POSITIVE_INFINITY,
+        down: next ? Math.max(0, next.start - cur.end) : Number.POSITIVE_INFINITY,
+      };
+    };
+    /** Columns share some width unless one ends where (or before) the other starts. */
+    const share = (x: { col: number; cols: number }, y: { col: number; cols: number }) =>
+      x.col * y.cols < (y.col + 1) * x.cols && y.col * x.cols < (x.col + 1) * y.cols;
     const out = new Map<string, { up: number; down: number }>();
-    for (const group of byLane.values()) {
-      group.sort((x, y) => x.start - y.start);
-      group.forEach((cur, n) => {
-        const prev = n > 0 ? group.at(n - 1) : undefined;
-        const next = group.at(n + 1);
-        out.set(cur.key, {
-          up: prev ? Math.max(0, cur.start - prev.end) : Number.POSITIVE_INFINITY,
-          down: next ? Math.max(0, next.start - cur.end) : Number.POSITIVE_INFINITY,
-        });
-      });
+    for (const own of groups) {
+      const near = groups.filter((g) => share(own, g));
+      for (const cur of own.spans) {
+        let up = Number.POSITIVE_INFINITY;
+        let down = Number.POSITIVE_INFINITY;
+        for (const g of near) {
+          const gap = gapIn(g.spans, cur);
+          up = Math.min(up, gap.up);
+          down = Math.min(down, gap.down);
+        }
+        out.set(cur.key, { up, down });
+      }
     }
     return out;
   };

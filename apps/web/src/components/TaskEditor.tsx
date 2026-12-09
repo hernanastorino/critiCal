@@ -462,19 +462,24 @@ export function TaskEditor({
   const titleLong = title.length > TITLE_MAX;
   const newNameLong = activityId === "new" && newActivity.length > NAME_MAX;
   // A silo that cannot fit the hours there are until its date (said, saved all the same).
-  const overload = useMemo(() => {
+  const overloadFor = (list: Unit[]) => {
     if (kind !== "deliverable") return null;
     const due = fromLocalInput(tz, deadline);
     if (!Number.isFinite(due) || due <= now) return null;
-    const asked = units.length > 0 ? partsMinutes : fromHours(estimate);
+    // Only what is still to do: a part left out or already done asks for no time.
+    const asked =
+      list.length > 0
+        ? list
+            .filter((u) => !u.skipped && u.doneAt === undefined)
+            .reduce((n, u) => n + u.estimateMinutes, 0)
+        : fromHours(estimate);
     const week = data.settings.week;
     const awake =
       week.reduce((n, d) => n + ((d.bed - d.wake + 1440) % 1440 || 1440), 0) / week.length;
     const available = Math.round(((due - now) / 86_400_000) * awake);
-    return asked > available
-      ? `No entran ${hours(asked)} antes de esa fecha: hay unas ${hours(available)} despierto. Se guarda igual.`
-      : null;
-  }, [kind, deadline, estimate, units, partsMinutes, data.settings.week, now, tz]);
+    return asked > available ? { asked, available } : null;
+  };
+  const overload = overloadFor(units);
   // An entrega is never filed under a routine: a new materia may not take a routine's name.
   const routineClash =
     activityId === "new" &&
@@ -623,6 +628,15 @@ export function TaskEditor({
       toast.show(
         `«${clipName(next.title)}» quedó con la fecha ya vencida: el plan no le reserva tiempo.`,
       );
+    } else {
+      // Not over yet, but too close: said at saving, as the one already over is. Counted with
+      // the parts as they are saved (one typed and not yet added is in).
+      const short = overloadFor(next.units);
+      if (short) {
+        toast.show(
+          `«${clipName(next.title)}» vence antes de que entre: hay unas ${hours(short.available)} despierto de las ${hours(short.asked)} que pide.`,
+        );
+      }
     }
     onSaved?.(next);
     done();
@@ -828,7 +842,8 @@ export function TaskEditor({
                 )}
                 {overload && !deadlineError && (
                   <p className="meta" role="status">
-                    {overload}
+                    No entran {hours(overload.asked)} antes de esa fecha: hay unas{" "}
+                    {hours(overload.available)} despierto. Se guarda igual.
                   </p>
                 )}
                 <StartAfterField

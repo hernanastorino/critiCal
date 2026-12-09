@@ -11,6 +11,9 @@ import { reducer } from "./store.js";
 // Vuelta 53 (bajas 2, 3 y 4), Modo edición: lo que ya pasó o está en curso no se mueve, ni
 // con flechas ni con el dedo, y el aviso dice siempre «Eso ya pasó.».
 const PAST = "Eso ya pasó.";
+// Each case renders the whole App on the demo's week (some twice): 0.2-0.6 s here, but over 5 s
+// in CI under coverage instrumentation, where the default timeout cut the first one short.
+const SLOW = { timeout: 20_000 };
 const NOON = zonedInstant(TIMEZONE, "2026-11-04", 12 * 60);
 const KINDS = [
   ["Demo de pruebas", pruebasData],
@@ -97,7 +100,7 @@ describe.each(KINDS)("Modo edición: lo que ya pasó avisa igual (%s)", (_name, 
     return at;
   };
 
-  it("comida ya pasada: flechas y arrastre no la mueven y avisan", () => {
+  it("comida ya pasada: flechas y arrastre no la mueven y avisan", SLOW, () => {
     const now = mealStart("Almuerzo") + 3 * 3_600_000;
     open(dataAt(now), now);
     const pill = meal("Almuerzo", ":not(.movable)");
@@ -111,7 +114,7 @@ describe.each(KINDS)("Modo edición: lo que ya pasó avisa igual (%s)", (_name, 
     expect(meal("Almuerzo", ":not(.movable)").getAttribute("aria-label")).toBe(label);
   });
 
-  it("comida en curso cuenta como pasada: ↑ y ↓ avisan y no la mueven", () => {
+  it("comida en curso cuenta como pasada: ↑ y ↓ avisan y no la mueven", SLOW, () => {
     const now = mealStart("Almuerzo") + 10 * 60_000;
     open(dataAt(now), now);
     const pill = meal("Almuerzo", ":not(.movable)");
@@ -123,7 +126,7 @@ describe.each(KINDS)("Modo edición: lo que ya pasó avisa igual (%s)", (_name, 
     expect(meal("Almuerzo", ":not(.movable)").getAttribute("aria-label")).toBe(label);
   });
 
-  it("comida futura soltada a una hora pasada: no se mueve y avisa", () => {
+  it("comida futura soltada a una hora pasada: no se mueve y avisa", SLOW, () => {
     const now = mealStart("Almuerzo") + 3 * 3_600_000;
     open(dataAt(now), now);
     const pill = meal("Cena", ".movable");
@@ -133,7 +136,7 @@ describe.each(KINDS)("Modo edición: lo que ya pasó avisa igual (%s)", (_name, 
     expect(meal("Cena", ".movable").getAttribute("aria-label")).toBe(label);
   });
 
-  it("bloque ya pasado: arrastrarlo no lo mueve y avisa", () => {
+  it("bloque ya pasado: arrastrarlo no lo mueve y avisa", SLOW, () => {
     const now = NOON + 5 * 3_600_000;
     open(dataAt(now), now);
     const pill = wed(".pill.planned:not(.movable)").at(0);
@@ -144,7 +147,7 @@ describe.each(KINDS)("Modo edición: lo que ya pasó avisa igual (%s)", (_name, 
     expect(wed(".pill.planned:not(.movable)").at(0)?.getAttribute("aria-label")).toBe(label);
   });
 
-  it("bloque en curso: arrastrarlo no lo mueve y avisa", () => {
+  it("bloque en curso: arrastrarlo no lo mueve y avisa", SLOW, () => {
     const { going, before, now } = underway();
     open(before, now);
     const pill = wed(".pill.planned:not(.movable)").find(
@@ -157,7 +160,7 @@ describe.each(KINDS)("Modo edición: lo que ya pasó avisa igual (%s)", (_name, 
     expect(labelOf(".pill.planned", going.start)).toBe(label);
   });
 
-  it("bloque futuro soltado a una hora pasada: no salta, avisa", () => {
+  it("bloque futuro soltado a una hora pasada: no salta, avisa", SLOW, () => {
     const now = NOON + 5 * 3_600_000;
     const d = dataAt(now);
     open(d, now);
@@ -169,7 +172,7 @@ describe.each(KINDS)("Modo edición: lo que ya pasó avisa igual (%s)", (_name, 
     expect(wed(".pill.planned.movable").at(0)?.getAttribute("aria-label")).toBe(label);
   });
 
-  it("empujar un bloque contra el que está en curso dice que es la hora", () => {
+  it("empujar un bloque contra el que está en curso dice que es la hora", SLOW, () => {
     const { going, before, now } = underway();
     const base = before;
     const next = base.plan.find((b) => b.start >= going.end && b.id !== going.id);
