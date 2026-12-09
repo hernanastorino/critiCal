@@ -34,24 +34,6 @@ describe.each(KINDS)("Modo edición: lo que ya pasó avisa igual (%s)", (_name, 
     localStorage.clear();
     localStorage.setItem("critical.mode", "demo");
     // Columnas de 50px (lunes = 2 de noviembre): el miércoles va de 100 a 150.
-    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
-      this: Element,
-    ) {
-      const date = this instanceof HTMLElement ? this.dataset.date : undefined;
-      const i = date ? Number(date.slice(8)) - 2 : -1;
-      const own =
-        i >= 0
-          ? { left: i * 50, right: i * 50 + 50, top: 0, bottom: 1000 }
-          : { left: 0, right: 30, top: 100, bottom: 160 };
-      return {
-        ...own,
-        width: own.right - own.left,
-        height: own.bottom - own.top,
-        x: 0,
-        y: 0,
-        toJSON: vi.fn(),
-      };
-    });
     HTMLElement.prototype.setPointerCapture = vi.fn();
   });
   afterEach(() => {
@@ -65,11 +47,24 @@ describe.each(KINDS)("Modo edición: lo que ya pasó avisa igual (%s)", (_name, 
     endMin = Math.max(...week.map((w) => (w.bed <= w.wake ? w.bed + 1440 : w.bed)));
     render(<App fixedNow={now} initial={() => d} />);
     fireEvent.click(screen.getByLabelText("Modo edición"));
+    // Columnas de 50px (lunes = 2 de noviembre): el miércoles va de 100 a 150.
+    for (const col of document.querySelectorAll<HTMLElement>("[data-date]")) {
+      const i = Number((col.dataset.date ?? "").slice(8)) - 2;
+      const rect = { left: i * 50, right: i * 50 + 50, top: 0, bottom: 1000 };
+      col.getBoundingClientRect = () => ({
+        ...rect,
+        width: 50,
+        height: 1000,
+        x: rect.left,
+        y: 0,
+        toJSON: vi.fn(),
+      });
+    }
   };
   const drag = (pill: HTMLElement, minute: number) => {
     fireEvent.pointerDown(pill, { clientX: 125, clientY: 100, pointerId: 1 });
-    fireEvent.pointerMove(pill, { clientX: 125, clientY: yOf(minute), pointerId: 1 });
-    fireEvent.pointerUp(pill, { clientX: 125, clientY: yOf(minute), pointerId: 1 });
+    fireEvent.pointerMove(pill, { clientX: 125, clientY: yOf(minute) + 100, pointerId: 1 });
+    fireEvent.pointerUp(pill, { clientX: 125, clientY: yOf(minute) + 100, pointerId: 1 });
   };
   const meal = (name: string, state: ":not(.movable)" | ".movable") => {
     const pill = wed(`.pill.meal${state}`).find((p) =>
