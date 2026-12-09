@@ -973,7 +973,7 @@ export function Week({
       minutes,
       active: editing,
     };
-    if (editing) e.currentTarget.setPointerCapture(e.pointerId);
+    if (editing) e.currentTarget.setPointerCapture?.(e.pointerId);
     else {
       const el = e.currentTarget;
       const pointer = e.pointerId;
