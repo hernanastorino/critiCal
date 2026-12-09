@@ -466,13 +466,19 @@ export function TaskEditor({
     if (kind !== "deliverable") return null;
     const due = fromLocalInput(tz, deadline);
     if (!Number.isFinite(due) || due <= now) return null;
-    const asked = units.length > 0 ? partsMinutes : fromHours(estimate);
+    // Only what is still to do: a part left out or already done asks for no time.
+    const asked =
+      units.length > 0
+        ? units
+            .filter((u) => !u.skipped && u.doneAt === undefined)
+            .reduce((n, u) => n + u.estimateMinutes, 0)
+        : fromHours(estimate);
     const week = data.settings.week;
     const awake =
       week.reduce((n, d) => n + ((d.bed - d.wake + 1440) % 1440 || 1440), 0) / week.length;
     const available = Math.round(((due - now) / 86_400_000) * awake);
     return asked > available ? { asked, available } : null;
-  }, [kind, deadline, estimate, units, partsMinutes, data.settings.week, now, tz]);
+  }, [kind, deadline, estimate, units, data.settings.week, now, tz]);
   // An entrega is never filed under a routine: a new materia may not take a routine's name.
   const routineClash =
     activityId === "new" &&
@@ -624,7 +630,7 @@ export function TaskEditor({
     } else if (overload) {
       // Not over yet, but too close: said at saving, as the one already over is.
       toast.show(
-        `«${clipName(next.title)}» vence antes de que entre: el plan le reserva como mucho ${hours(overload.available)} de ${hours(overload.asked)}.`,
+        `«${clipName(next.title)}» vence antes de que entre: hay unas ${hours(overload.available)} despierto de las ${hours(overload.asked)} que pide.`,
       );
     }
     onSaved?.(next);

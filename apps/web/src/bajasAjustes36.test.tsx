@@ -174,9 +174,7 @@ describe("Nueva actividad", () => {
     });
     fireEvent.change(screen.getByLabelText("Horas estimadas"), { target: { value: "2" } });
     fireEvent.click(screen.getByRole("button", { name: /^Guardar/ }));
-    expect(
-      screen.getByText(/«Informe» vence antes de que entre: el plan le reserva como mucho/),
-    ).toBeTruthy();
+    expect(screen.getByText(/«Informe» vence antes de que entre: hay unas/)).toBeTruthy();
   });
 
   it("un nombre de más de 80 caracteres se dice, no se corta en silencio", () => {
