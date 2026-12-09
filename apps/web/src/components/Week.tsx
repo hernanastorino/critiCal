@@ -813,9 +813,12 @@ export function Week({
           sameDay,
           (m) => !mealOverPin(data, now, b, zonedInstant(tz, day, m)),
         ) !== null;
-      if (!fits(byHour.busy))
-        return refuse("Ahí hay algo fijo o una comida y no queda un hueco libre");
-      return refuse(fits(busy) ? PAST_SAID : UNDERWAY_SAID);
+      if (!fits(byHour.busy)) {
+        refuse("Ahí hay algo fijo o una comida y no queda un hueco libre");
+        return;
+      }
+      refuse(fits(busy) ? PAST_SAID : UNDERWAY_SAID);
+      return;
     }
     const at = zonedInstant(tz, day, minute);
     const no = pinRefusal(data, now, b, at);
