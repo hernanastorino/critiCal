@@ -767,9 +767,15 @@ export function Week({
   const keyMove = (b: PlanBlock, step: number) => {
     const start = b.start + step;
     const day = localParts(tz, start).date;
-    if (day < today) return refuse(PAST_SAID);
+    if (day < today) {
+      refuse(PAST_SAID);
+      return;
+    }
     if (!dates.includes(day)) return refuse("Fuera de la semana que se ve");
-    if (start <= now) return refuse(PAST_SAID);
+    if (start <= now) {
+      refuse(PAST_SAID);
+      return;
+    }
     const minutes = (b.end - b.start) / MINUTE;
     const { busy, earliest, latest, bounds, byHour } = landingLimits(day, b.id);
     const target = (start - zonedInstant(tz, day, 0)) / MINUTE;
