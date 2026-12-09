@@ -52,7 +52,7 @@ describe("Silos: el aviso de un silo que vence pronto", () => {
   it("sin horas suficientes lo dice en castellano, sin la «m» suelta", () => {
     save("2026-11-04T16:05", "2");
     const said = screen.getByText(
-      /«Silo X» pide 2 h y hasta esa hora te quedan unos 45 min despierto/,
+      /«Silo X» pide 2 h y antes de esa hora solo quedan unos 45 min libres/,
     );
     expect(said.textContent).not.toMatch(/\dm\b/);
   });
