@@ -198,7 +198,7 @@ const PAGES = [
   "Materias",
   "Rutinas",
   "Reglas",
-  "Horas para lo detectado",
+  "Horas por tipo de evento",
   "Lugares y traslados",
   "Calendarios",
   "Notificaciones",

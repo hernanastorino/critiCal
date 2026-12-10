@@ -1088,7 +1088,7 @@ export function TaskEditor({
             <label className="field">
               <span>Prioridad</span>
               <select value={priority} onChange={(e) => setPriority(Number(e.target.value))}>
-                <option value={1}>Baja (se recorta primero)</option>
+                <option value={1}>Baja</option>
                 <option value={2}>Media</option>
                 <option value={3}>Alta</option>
               </select>

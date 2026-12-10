@@ -545,7 +545,7 @@ export function Settings({
         { id: "rules", title: "Reglas", icon: I.rules, content: <RuleSettings /> },
         {
           id: "detected",
-          title: "Horas para lo detectado",
+          title: "Horas por tipo de evento",
           icon: I.radar,
           content: <DetectedDefaults />,
         },
@@ -753,9 +753,7 @@ export function Settings({
                 <h3>
                   <I.sun /> Hoy
                 </h3>
-                <p className="meta">
-                  Si te levantaste o te vas a acostar a otra hora, el día se reacomoda.
-                </p>
+                <p className="meta">Si cambia, el día se reacomoda.</p>
                 <div className="row">
                   <label className="field time-field" htmlFor={wakeId}>
                     <span>Me levanté a las</span>

@@ -1234,9 +1234,8 @@ export function Week({
       {editing && (
         <div className="edit-banner">
           <span role="status">
-            Arrastrá los bloques a donde quieras, o con el bloque enfocado usá las flechas del
-            teclado. Quedan fijados y el resto se reacomoda. Las comidas se mueven igual, solo
-            dentro de su día.
+            Arrastrá los bloques o usá las flechas del teclado. Quedan fijados y el resto se
+            reacomoda.
           </span>
           <button
             type="button"

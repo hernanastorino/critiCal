@@ -152,8 +152,8 @@ const casos: Caso[] = [
     cambiar: cambiarCampo,
   },
   {
-    nombre: "Ajustes: Horas para lo detectado",
-    abrir: (page) => openSettingsPage(page, "Horas para lo detectado"),
+    nombre: "Ajustes: Horas por tipo de evento",
+    abrir: (page) => openSettingsPage(page, "Horas por tipo de evento"),
     vuelve: "Ajustes",
     cambiar: cambiarCampo,
   },
