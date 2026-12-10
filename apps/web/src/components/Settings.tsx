@@ -92,7 +92,8 @@ const KEYWORDS: Record<PageId, string> = {
   routines: "rutinas gimnasio habito veces por semana minutos",
   archived: "archivadas archivar recuperar restaurar silos entregas actividades",
   rules: "reglas maximo materias por dia margen evento aviso",
-  detected: "horas para lo detectado tipo de evento parcial entrega presentacion defensa examen minimo",
+  detected:
+    "horas para lo detectado tipo de evento parcial entrega presentacion defensa examen minimo",
   places:
     "lugares casa facultad trabajo direccion alias traslados tiempos minutos auto omnibus bus rutas habituales",
   calendars:
