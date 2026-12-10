@@ -93,7 +93,7 @@ describe.each(MOMENTS)("Silos: orden estable, %s", { timeout: 30_000 }, (_n, dat
   });
 });
 
-describe("Horas para lo detectado: el par", () => {
+describe("Horas por tipo de evento: el par", () => {
   it("un mínimo por encima de las horas marca los dos campos", () => {
     expect(detectedProblem("2", "5")?.fields).toEqual(["estimate", "min"]);
   });

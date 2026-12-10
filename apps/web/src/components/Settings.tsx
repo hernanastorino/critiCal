@@ -92,7 +92,8 @@ const KEYWORDS: Record<PageId, string> = {
   routines: "rutinas gimnasio habito veces por semana minutos",
   archived: "archivadas archivar recuperar restaurar silos entregas actividades",
   rules: "reglas maximo materias por dia margen evento aviso",
-  detected: "horas detectado parcial entrega presentacion defensa examen minimo",
+  detected:
+    "horas para lo detectado tipo de evento parcial entrega presentacion defensa examen minimo",
   places:
     "lugares casa facultad trabajo direccion alias traslados tiempos minutos auto omnibus bus rutas habituales",
   calendars:
@@ -545,7 +546,7 @@ export function Settings({
         { id: "rules", title: "Reglas", icon: I.rules, content: <RuleSettings /> },
         {
           id: "detected",
-          title: "Horas para lo detectado",
+          title: "Horas por tipo de evento",
           icon: I.radar,
           content: <DetectedDefaults />,
         },
@@ -753,9 +754,7 @@ export function Settings({
                 <h3>
                   <I.sun /> Hoy
                 </h3>
-                <p className="meta">
-                  Si te levantaste o te vas a acostar a otra hora, el día se reacomoda.
-                </p>
+                <p className="meta">Si cambia, el día se reacomoda.</p>
                 <div className="row">
                   <label className="field time-field" htmlFor={wakeId}>
                     <span>Me levanté a las</span>

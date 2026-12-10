@@ -424,20 +424,12 @@ export function RuleSettings() {
   return (
     <Section>
       <div className="grid2">
-        {field(
-          "maxActivities",
-          "Máximo de materias por día",
-          "Cuántas materias distintas entran en un mismo día.",
-        )}
-        {field(
-          "margin",
-          "Margen antes de cada evento (min)",
-          "Se suma al traslado para llegar con tiempo.",
-        )}
+        {field("maxActivities", "Máximo de materias por día", "Cuántas materias por día.")}
+        {field("margin", "Margen antes de cada evento (min)", "Se suma al traslado.")}
         {field(
           "warn",
           "Avisar cuando el margen baja de (h)",
-          "El margen es el tiempo que te sobra para cumplir una entrega.",
+          "Tiempo que te sobra en una entrega.",
           true,
         )}
       </div>
@@ -458,9 +450,6 @@ export function RuleSettings() {
       >
         Guardar reglas
       </button>
-      <p className="meta">
-        De 1 a 10 materias por día, margen de hasta 240 min y aviso de hasta 168 h.
-      </p>
     </Section>
   );
 }
@@ -527,9 +516,7 @@ export function DetectedDefaults() {
   };
   return (
     <Section>
-      <p className="meta">
-        Cuánto le planifico a cada evento nuevo de tus calendarios hasta que lo ajustes.
-      </p>
+      <p className="meta">Lo que reservo para cada evento nuevo de tus calendarios.</p>
       {KINDS.map(({ kind, label }) => {
         const problem = problems[kind];
         const set = (key: "estimate" | "min", value: string) =>

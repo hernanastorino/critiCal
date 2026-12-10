@@ -183,7 +183,7 @@ describe("6. maxDuration de las funciones lentas", () => {
   });
 });
 
-describe("7. Horas para lo detectado", () => {
+describe("7. Horas por tipo de evento", () => {
   it("0 h is an error in the hours field", () => {
     expect(detectedProblem("0", "0")).toMatchObject({ field: "estimate" });
     expect(detectedProblem("2", "0")).toBeNull();

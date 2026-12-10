@@ -91,7 +91,7 @@ const wrap = (ui: React.ReactNode, at = NOW) =>
     </ToastProvider>,
   );
 
-describe("Horas para lo detectado", () => {
+describe("Horas por tipo de evento", () => {
   it("refuses a minimum above the hours instead of saving it clamped", () => {
     wrap(<DetectedDefaults />);
     const hoursField = screen.getAllByLabelText(/^Horas de /)[0] as HTMLElement;

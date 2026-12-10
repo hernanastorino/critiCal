@@ -88,7 +88,7 @@ describe("3. Horas casi cero", () => {
     expect(estimateProblem("0,01", 0)).toBeNull();
   });
 
-  it("«Horas para lo detectado» says it too", () => {
+  it("«Horas por tipo de evento» says it too", () => {
     expect(detectedProblem("0,001", "0,001")?.text).toMatch(/no pueden ser 0/);
     inside(<DetectedDefaults />);
     set("Horas de Entrega", "0,004");
