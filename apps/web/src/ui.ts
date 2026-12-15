@@ -7,7 +7,9 @@
 export type Ui = "legacy" | "glass";
 
 export const UI_KEY = "critical.ui";
-const listeners = new Set<(ui: Ui) => void>();
+// eslint-disable-next-line no-unused-vars -- a parameter name in a function type
+type Listener = (ui: Ui) => void;
+const listeners = new Set<Listener>();
 
 /** What this device chose; the classic look until it chooses another. */
 export function getUi(): Ui {
@@ -39,7 +41,7 @@ export function setUi(ui: Ui): void {
 }
 
 /** Called with the new look each time it changes (here or in another tab). */
-export function onUi(listener: (ui: Ui) => void): () => void {
+export function onUi(listener: Listener): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);
 }

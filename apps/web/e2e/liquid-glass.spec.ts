@@ -71,8 +71,11 @@ const chicos = (page: Page): Promise<string[]> =>
   );
 
 test.describe("Liquid Glass", () => {
-  test.beforeEach(async ({ page: _page }, testInfo) => {
-    test.skip(testInfo.project.name !== "iphone", "solo en el proyecto iphone");
+  test.beforeEach(({ browserName }, testInfo) => {
+    test.skip(
+      browserName !== "webkit" || testInfo.project.name !== "iphone",
+      "solo en el proyecto iphone",
+    );
   });
 
   test("el interruptor de Ajustes va y vuelve al instante, y se recuerda", async ({ page }) => {

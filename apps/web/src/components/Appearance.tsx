@@ -19,7 +19,9 @@ export function Appearance() {
           role="switch"
           checked={ui === "glass"}
           aria-checked={ui === "glass"}
-          onChange={(e) => setUi(e.currentTarget.checked ? "glass" : "legacy")}
+          onChange={(e) => {
+            setUi(e.currentTarget.checked ? "glass" : "legacy");
+          }}
         />
         <span>Usar Liquid Glass</span>
       </label>
