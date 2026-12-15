@@ -159,9 +159,7 @@ async function lookUp(
     "nominatim",
     res,
   );
-  return hit
-    ? { lat: Number(hit.lat), lon: Number(hit.lon), rank: Number(hit.place_rank ?? 30) }
-    : null;
+  return hit ? { lat: Number(hit.lat), lon: Number(hit.lon), rank: hit.place_rank ?? 30 } : null;
 }
 
 /** A guess coarser than a city (a region, a country) is no use as a trip's end. */

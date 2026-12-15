@@ -535,7 +535,7 @@ describe("event places by pin or by name", () => {
     let sent: unknown;
     vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
       hosts.push(new URL(url).hostname);
-      sent = JSON.parse(String(init?.body));
+      sent = typeof init?.body === "string" ? JSON.parse(init.body) : undefined;
       return routes();
     });
     const text = "Sala Camacuá\nCamacuá 575, 11000 Montevideo, Uruguay";

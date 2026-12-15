@@ -101,7 +101,7 @@ describe("event addresses", () => {
   it("sends the calendar's map pin with the address it belongs to", async () => {
     let body: unknown;
     vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
-      body = JSON.parse(String(init.body));
+      body = typeof init.body === "string" ? JSON.parse(init.body) : undefined;
       return Response.json({ ok: true, spots: [] });
     });
     await timeSpots({ auth: session } as never, [

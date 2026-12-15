@@ -917,6 +917,11 @@ export function Inbox({
   );
 }
 
+/** Why the address is not located yet: only a guess was found, or nothing at all. */
+function failedNote(guessed: boolean): string {
+  return guessed ? " · no la encontré exacta" : " · no encontré esa dirección";
+}
+
 /**
  * Where an event happens, when its address could not be timed: a saved place (found by
  * typing), minutes from home typed here (optionally saved as a new place), or no trip.
@@ -935,7 +940,9 @@ function WhereCard({
   const spot = spotFor(data, item.event.location);
   const failed = spot?.failed;
   // Minutes to a guess of where the address is: in the field until something is typed.
-  const suggestion = spot?.suggested !== undefined && spot.basis ? spot : undefined;
+  const suggested = spot?.suggested;
+  const basis = spot?.basis;
+  const suggestion = suggested !== undefined && basis ? { suggested, basis } : undefined;
   const [typedText, setMinutes] = useState<string | null>(null);
   const minutes = typedText ?? (suggestion ? String(suggestion.suggested) : "");
   const hint =
@@ -990,7 +997,7 @@ function WhereCard({
         {item.event.location
           ? ` · ${item.event.location.length > 120 ? `${item.event.location.slice(0, 120)}…` : item.event.location}`
           : " · sin ubicación"}
-        {failed ? (suggestion ? " · no la encontré exacta" : " · no encontré esa dirección") : ""}
+        {failed ? failedNote(suggestion !== undefined) : ""}
         {later ? " · sin conexión: lo calculo al volver, o respondé acá" : ""}
       </p>
       <PlaceSearch
