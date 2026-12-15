@@ -106,6 +106,73 @@ describe("event addresses", () => {
     expect(writes).toEqual([]);
   });
 
+  it("offers minutes to a guess when the address is not found as written", async () => {
+    places = [{ id: "casa", address: null, lat: -34.8, lon: -56.2, is_home: true }];
+    const asked: string[] = [];
+    vi.stubGlobal("fetch", async (url: string) => {
+      if (!String(url).includes("nominatim"))
+        return Response.json({
+          durations: [
+            [0, 540],
+            [600, 0],
+          ],
+        });
+      const q = new URL(url).searchParams.get("q") ?? "";
+      asked.push(q);
+      // Found without the venue; the region a country-wide guess finds is no use.
+      if (q === "Camacuá 575, Montevideo, Uruguay")
+        return Response.json([{ lat: "-34.9", lon: "-56.2", place_rank: 30 }]);
+      if (q === "Uruguay") return Response.json([{ lat: "-33", lon: "-56", place_rank: 4 }]);
+      return Response.json([]);
+    });
+    const res = await handle(
+      req({
+        spots: ["Sala Camacuá Camacuá 575, 11000 Montevideo Montevideo, Uruguay", "X, Uruguay"],
+      }),
+      env,
+      async () => {},
+    );
+    expect(await res.json()).toEqual({
+      ok: true,
+      spots: [
+        {
+          text: "Sala Camacuá Camacuá 575, 11000 Montevideo Montevideo, Uruguay",
+          minutes: null,
+          suggested: 10,
+          basis: "Camacuá 575, Montevideo, Uruguay",
+        },
+        { text: "X, Uruguay", minutes: null },
+      ],
+    });
+    expect(asked).toEqual([
+      "Sala Camacuá Camacuá 575, 11000 Montevideo Montevideo, Uruguay",
+      "Camacuá 575, Montevideo, Uruguay",
+      "X, Uruguay",
+      "Uruguay",
+    ]);
+    expect(writes).toEqual([]);
+  });
+
+  it("stops guessing when the call runs long", async () => {
+    places = [{ id: "casa", address: null, lat: -34.8, lon: -56.2, is_home: true }];
+    const asked: string[] = [];
+    let clock = 0;
+    vi.spyOn(Date, "now").mockImplementation(() => clock);
+    vi.stubGlobal("fetch", async (url: string) => {
+      asked.push(new URL(url).searchParams.get("q") ?? "");
+      clock += 20_000;
+      return Response.json([]);
+    });
+    const res = await handle(req({ spots: ["Sala Camacuá 575, Montevideo"] }), env, async () => {});
+    vi.restoreAllMocks();
+    expect(await res.json()).toEqual({
+      ok: true,
+      spots: [{ text: "Sala Camacuá 575, Montevideo", minutes: null }],
+    });
+    // The address as written only: guesses would make the app give up waiting.
+    expect(asked).toEqual(["Sala Camacuá 575, Montevideo"]);
+  });
+
   it("looks up a home without coordinates without saving them", async () => {
     places = [{ id: "casa", address: "Casa 1", lat: null, lon: null, is_home: true }];
     vi.stubGlobal("fetch", async (url: string) => {

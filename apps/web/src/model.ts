@@ -309,6 +309,15 @@ export interface Spot {
   manual?: boolean;
   /** The address could not be found or reached: the inbox asks. */
   failed?: boolean;
+  /**
+   * Not found as written, but a guess of where it is (the street without the venue, or
+   * its area) is this many minutes away: the inbox offers them, the plan does not use them.
+   */
+  suggested?: number;
+  /** The search that found that guess («Camacuá 575, Montevideo, Uruguay»). */
+  basis?: string;
+  /** The server already tried guesses for this failed address: it is not looked up again. */
+  guessed?: boolean;
 }
 
 export interface EventTravel {

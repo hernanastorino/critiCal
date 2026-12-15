@@ -7,6 +7,7 @@
 // With `{ spots: [...] }` it instead times one-off event addresses from home, storing
 // nothing: the app keeps those minutes without turning the address into a place.
 import { SPOT_TEXT_MAX } from "../src/limits.js";
+import { fallbackQueries } from "./_lib/address.js";
 import { providerError, providerJson } from "./_lib/provider.js";
 import { limiter } from "./_lib/rate.js";
 import { report } from "./_lib/report.js";
@@ -94,6 +95,15 @@ export async function geocode(
   address: string,
   pause: (ms: number) => Promise<unknown> = wait,
 ): Promise<{ lat: number; lon: number } | null> {
+  const hit = await lookUp(address, pause);
+  return hit ? { lat: hit.lat, lon: hit.lon } : null;
+}
+
+/** Like `geocode`, with how precise the hit is (Nominatim's place_rank: 16 a city, 30 a house). */
+async function lookUp(
+  address: string,
+  pause: (ms: number) => Promise<unknown>,
+): Promise<{ lat: number; lon: number; rank: number } | null> {
   await slot(pause);
   const q = new URLSearchParams({ q: address, format: "jsonv2", limit: "1" });
   const res = await fetch(`${NOMINATIM}?${q}`, {
@@ -101,8 +111,36 @@ export async function geocode(
     signal: AbortSignal.timeout(8000),
   });
   if (!res.ok) throw providerError("nominatim", res);
-  const [hit] = await providerJson<{ lat: string; lon: string }[]>("nominatim", res);
-  return hit ? { lat: Number(hit.lat), lon: Number(hit.lon) } : null;
+  const [hit] = await providerJson<{ lat: string; lon: string; place_rank?: number }[]>(
+    "nominatim",
+    res,
+  );
+  return hit
+    ? { lat: Number(hit.lat), lon: Number(hit.lon), rank: Number(hit.place_rank ?? 30) }
+    : null;
+}
+
+/** A guess coarser than a city (a region, a country) is no use as a trip's end. */
+export const MIN_GUESS_RANK = 16;
+/**
+ * Guesses start only this long into a call: with the home to locate, a guess started at
+ * 15 s, the next address and the routes (8 s each at most, a second apart), the answer
+ * still comes before the app gives up at 45 s.
+ */
+export const GUESS_BUDGET_MS = 15_000;
+
+/** Where an address not found as written probably is, and the search that found it. */
+async function guess(
+  text: string,
+  pause: (ms: number) => Promise<unknown>,
+  until: number,
+): Promise<{ at: { lat: number; lon: number }; basis: string } | null> {
+  for (const q of fallbackQueries(text)) {
+    if (Date.now() > until) return null;
+    const hit = await lookUp(q, pause);
+    if (hit && hit.rank >= MIN_GUESS_RANK) return { at: { lat: hit.lat, lon: hit.lon }, basis: q };
+  }
+  return null;
 }
 
 /** Driving minutes between every pair, rounded up; null where there is no route. */
@@ -255,9 +293,61 @@ async function answer(
   }
 }
 
+/** What one event address gets: its minutes, or minutes to a guess of where it is. */
+interface SpotAnswer {
+  text: string;
+  /** Found as written: the plan uses these. */
+  minutes: number | null;
+  /** Not found as written: minutes to where a guess put it, for the inbox to offer. */
+  suggested?: number;
+  /** The search that found the guess, so the inbox can say what the suggestion is to. */
+  basis?: string;
+}
+
+/** Where an event address is: as written, or else where a guess puts it (with `basis`). */
+async function locate(
+  text: string,
+  pause: (ms: number) => Promise<unknown>,
+  until: number,
+): Promise<{ at: { lat: number; lon: number }; basis?: string } | null> {
+  const hit = await geocode(text, pause);
+  return hit ? { at: hit } : guess(text, pause, until);
+}
+
+/** Driving minutes from home to each end and back (the longer), null where none or no route. */
+async function fromHome(
+  env: Env,
+  home: { lat: number; lon: number },
+  ends: ({ at: { lat: number; lon: number } } | null)[],
+): Promise<(number | null)[]> {
+  const found = ends.flatMap((e, i) => (e ? [{ i, at: e.at }] : []));
+  const minutes: (number | null)[] = ends.map(() => null);
+  if (found.length === 0) return minutes;
+  const matrix = await drivingMatrix(env.orsKey as string, [home, ...found.map((f) => f.at)]);
+  found.forEach(({ i }, k) => {
+    const there = matrix[0]?.[k + 1];
+    const back = matrix[k + 1]?.[0];
+    minutes[i] = there == null || back == null ? null : Math.max(there, back);
+  });
+  return minutes;
+}
+
+function answerFor(
+  text: string,
+  end: { basis?: string } | null,
+  minutes: number | null,
+): SpotAnswer {
+  if (!end?.basis) return { text, minutes };
+  return minutes == null
+    ? { text, minutes: null }
+    : { text, minutes: null, suggested: minutes, basis: end.basis };
+}
+
 /**
  * Driving minutes from home to each address and back (the longer of the two), or
- * null where it cannot be found or reached. Nothing is stored.
+ * null where it cannot be found or reached. An address not found as written may come
+ * back with minutes to a guess of where it is (`suggested`), which the app only offers.
+ * Nothing is stored.
  */
 async function timeSpots(
   env: Env,
@@ -265,6 +355,7 @@ async function timeSpots(
   spots: string[],
   pause: (ms: number) => Promise<unknown>,
 ): Promise<Response> {
+  const until = Date.now() + GUESS_BUDGET_MS;
   try {
     const { data, error } = await user.from("places").select("id, address, lat, lon, is_home");
     if (error) throw error;
@@ -275,19 +366,13 @@ async function timeSpots(
     let at = home.lat != null && home.lon != null ? { lat: home.lat, lon: home.lon } : null;
     if (!at && home.address?.trim()) at = await geocode(home.address, pause);
     if (!at) return json({ ok: false, error: "home_not_located" }, 409);
-    const hits: ({ lat: number; lon: number } | null)[] = [];
-    for (const text of spots) hits.push(await geocode(text, pause));
-    const found = hits.flatMap((h, i) => (h ? [{ i, h }] : []));
-    const minutes: (number | null)[] = spots.map(() => null);
-    if (found.length) {
-      const matrix = await drivingMatrix(env.orsKey as string, [at, ...found.map((f) => f.h)]);
-      found.forEach(({ i }, k) => {
-        const there = matrix[0]?.[k + 1];
-        const back = matrix[k + 1]?.[0];
-        minutes[i] = there == null || back == null ? null : Math.max(there, back);
-      });
-    }
-    return json({ ok: true, spots: spots.map((text, i) => ({ text, minutes: minutes[i] })) });
+    const ends: Awaited<ReturnType<typeof locate>>[] = [];
+    for (const text of spots) ends.push(await locate(text, pause, until));
+    const minutes = await fromHome(env, at, ends);
+    return json({
+      ok: true,
+      spots: spots.map((text, i) => answerFor(text, ends[i] ?? null, minutes[i] ?? null)),
+    });
   } catch (e) {
     console.error(e);
     await report(env, e, "travel");

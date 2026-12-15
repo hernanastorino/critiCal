@@ -1,5 +1,6 @@
 import { createClient, type Session, type SupabaseClient } from "@supabase/supabase-js";
 
+import type { SpotResult } from "./places.js";
 import type { Syllabus } from "./syllabus.js";
 import type { PlanRequest, PlanResponse } from "./transit.js";
 
@@ -120,11 +121,14 @@ export const SPOTS_PER_CALL = 2;
 /** Longest wait for the server's answer about event addresses. */
 export const SPOTS_TIMEOUT_MS = 45_000;
 
-/** Driving minutes from home to event addresses; null where not found or reachable. */
+/**
+ * Driving minutes from home to event addresses; null where not found or reachable, with
+ * minutes to a guess of where it is (`suggested`) when not found as written.
+ */
 export async function timeSpots(
   client: SupabaseClient,
   texts: string[],
-): Promise<{ ok: boolean; spots?: { text: string; minutes: number | null }[]; error?: string }> {
+): Promise<{ ok: boolean; spots?: SpotResult[]; error?: string }> {
   try {
     const { data } = await client.auth.getSession();
     const token = data.session?.access_token;
@@ -140,7 +144,7 @@ export async function timeSpots(
     });
     const body = (await res.json().catch(() => null)) as {
       ok?: boolean;
-      spots?: { text: string; minutes: number | null }[];
+      spots?: SpotResult[];
       error?: string;
     } | null;
     return body?.ok && Array.isArray(body.spots)
