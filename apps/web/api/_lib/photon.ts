@@ -70,7 +70,7 @@ export async function findPlace(
     lon: String(home.lon),
     limit: "5",
   });
-  const res = await fetch(`${PHOTON}?${q}`, {
+  const res = await fetch(`${PHOTON}?${q.toString()}`, {
     headers: { "User-Agent": AGENT },
     signal: AbortSignal.timeout(6000),
   });
