@@ -46,7 +46,7 @@ export function cleanBackupTexts(d: Rec): Rec {
   set("events", cleanList(d.events, ["title", "location"]));
   set("activities", cleanList(d.activities, ["name"]));
   set("calendars", cleanList(d.calendars, ["name"]));
-  set("spots", cleanList(d.spots, ["text"]));
+  set("spots", cleanList(d.spots, ["text", "basis"]));
   set("tentativeSeen", cleanList(d.tentativeSeen, ["title"]));
   set("tasks", Array.isArray(d.tasks) ? d.tasks.map(cleanTask) : d.tasks);
   set("places", Array.isArray(d.places) ? d.places.map(cleanPlace) : d.places);

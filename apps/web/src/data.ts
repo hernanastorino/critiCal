@@ -47,6 +47,11 @@ const iso = (t: number) => new Date(t).toISOString();
 
 type Row = Record<string, unknown>;
 
+/** A row's map pin, when it has a whole one. */
+function pinOf(lat: unknown, lon: unknown): AppEvent["pin"] {
+  return typeof lat === "number" && typeof lon === "number" ? { lat, lon } : undefined;
+}
+
 export const eventOf = (e: Row): AppEvent => ({
   id: `${e.source}:${e.external_id}`,
   title: e.title as string,
@@ -59,6 +64,7 @@ export const eventOf = (e: Row): AppEvent => ({
   source: e.source as AppEvent["source"],
   link: (e.link as string) ?? undefined,
   calendarId: e.calendar_id ? `${e.source}:${e.calendar_id}` : undefined,
+  pin: pinOf(e.lat, e.lon),
 });
 
 export const overrideOf = (o: Row): DayOverride => ({

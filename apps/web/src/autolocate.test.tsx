@@ -116,9 +116,11 @@ it("answers an address too long for the server without asking it", async () => {
       <Shell />
     </Connected>,
   );
-  await waitFor(async () =>
-    expect((await readLocal("me"))?.data.spots).toEqual([{ key: long, text: long, failed: true }]),
-  );
+  await waitFor(async () => {
+    expect((await readLocal("me"))?.data.spots).toEqual([
+      { key: long, text: long, failed: true, guessed: true },
+    ]);
+  });
   expect(calls).toBe(0);
 });
 
@@ -147,7 +149,7 @@ it("asks instead after a few failed tries", async () => {
     }
     await vi.waitFor(async () =>
       expect((await readLocal("me"))?.data.spots).toEqual([
-        { key: "instituto anglo", text: "Instituto Anglo", failed: true },
+        { key: "instituto anglo", text: "Instituto Anglo", failed: true, guessed: true },
       ]),
     );
     // Given up: no more tries.

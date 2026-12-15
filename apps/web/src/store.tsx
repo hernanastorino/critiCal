@@ -60,12 +60,15 @@ import { keepPast } from "./pastGuard.js";
 import {
   aliasTaken,
   eventSpotKey,
+  failedSpot,
   home,
   keepableEvents,
   rekeySpots,
+  type SpotResult,
   sameName as samePlaceName,
   spotKey,
   unlocated,
+  wholeMinutes,
 } from "./places.js";
 import {
   applyOption,
@@ -203,8 +206,11 @@ export type Action =
   | { type: "travelTime"; from: string; to: string; minutes: number; now: number }
   /** An event's place: adds what the event says as an alias, or marks it as no trip. */
   | { type: "locate"; text: string; placeId: string | null; now: number }
-  /** Driving times the server found for event addresses (null: not found or no route). */
-  | { type: "spots"; results: { text: string; minutes: number | null }[]; now: number }
+  /**
+   * Driving times the server found for event addresses (null: not found or no route),
+   * with minutes to a guess of where it is when not found as written (`suggested`).
+   */
+  | { type: "spots"; results: SpotResult[]; now: number }
   /** Minutes from home typed for an event, without saving a place. */
   | { type: "forgetTravelTime"; from: string; to: string; now: number }
   /** `label`: what the ↶ calls it (default «cambiar minutos de una dirección»). */
@@ -1571,8 +1577,8 @@ function apply(data: AppData, action: Action): AppData {
         if (spots.some((s) => s.key === key && s.manual)) continue;
         const spot =
           r.minutes === null
-            ? { key, text: r.text, failed: true }
-            : { key, text: r.text, minutes: Math.min(1440, Math.max(0, Math.round(r.minutes))) };
+            ? failedSpot(key, r)
+            : { key, text: r.text, minutes: wholeMinutes(r.minutes) };
         spots = [...spots.filter((s) => s.key !== key), spot];
       }
       return refresh({ ...data, spots }, now);
