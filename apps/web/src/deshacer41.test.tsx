@@ -202,7 +202,10 @@ describe("la Bandeja deja una sola entrada con su rótulo", () => {
     render(
       <ToastProvider>
         <StoreProvider
-          initial={() => ({ ...base, spots: [{ key: spotKey(text), text, failed: true }] })}
+          initial={() => ({
+            ...base,
+            spots: [{ key: spotKey(text), text, failed: true, guessed: true }],
+          })}
           persist={false}
           fixedNow={NOW}
         >

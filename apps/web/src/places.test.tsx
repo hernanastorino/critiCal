@@ -14,6 +14,7 @@ import {
   placeFor,
   placeOfEvent,
   searchPlaces,
+  spotKey,
   travelOptions,
   unlocated,
   withPlaces,
@@ -101,10 +102,18 @@ describe("event addresses and search", () => {
     ]);
     const failed = {
       ...d,
-      spots: [{ key: "instituto anglo", text: "Instituto Anglo", failed: true }],
+      spots: [{ key: "instituto anglo", text: "Instituto Anglo", failed: true, guessed: true }],
     };
     expect(unlocated(failed, d.events, NOW).find((u) => u.key === "instituto anglo")?.lookup).toBe(
       false,
+    );
+    // Failed before the server made guesses: one more try, for a suggestion.
+    const before = {
+      ...d,
+      spots: [{ key: "instituto anglo", text: "Instituto Anglo", failed: true }],
+    };
+    expect(unlocated(before, d.events, NOW).find((u) => u.key === "instituto anglo")?.lookup).toBe(
+      true,
     );
   });
 
@@ -121,7 +130,7 @@ describe("event addresses and search", () => {
     });
     expect(d.spots).toEqual([
       { key: "instituto anglo", text: "Instituto Anglo", minutes: 12, manual: true },
-      { key: "lejos 1", text: "Lejos 1", failed: true },
+      { key: "lejos 1", text: "Lejos 1", failed: true, guessed: true },
     ]);
     // Answering with a saved place drops the failed lookup.
     d = reducer(d, { type: "locate", text: "Lejos 1", placeId: "gym", now: NOW });
@@ -626,6 +635,110 @@ describe("places screens", () => {
     expect((screen.getByRole("button", { name: "Usar" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(field, { target: { value: "12,5" } });
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("keeps the server's suggestion for an address it did not find as written", () => {
+    let d = data({ events: [event("x", "Muestra", 20, "Sala Camacuá 575")] });
+    d = reducer(d, {
+      type: "spots",
+      results: [
+        { text: "Sala Camacuá 575", minutes: null, suggested: 9.6, basis: " Camacuá 575 " },
+        { text: "Sin base", minutes: null, suggested: 9 },
+      ],
+      now: NOW,
+    });
+    expect(d.spots).toEqual([
+      {
+        key: spotKey("Sala Camacuá 575"),
+        text: "Sala Camacuá 575",
+        failed: true,
+        guessed: true,
+        suggested: 10,
+        basis: "Camacuá 575",
+      },
+      { key: spotKey("Sin base"), text: "Sin base", failed: true, guessed: true },
+    ]);
+    // Only offered: the plan still has no minutes for it.
+    expect(unlocated(d, d.events, NOW).map((u) => [u.text, u.lookup])).toEqual([
+      ["Sala Camacuá 575", false],
+    ]);
+  });
+
+  it("puts the suggestion in the minutes field, ready for «Usar»", async () => {
+    const text = "Sala Camacuá Camacuá 575, Montevideo";
+    render(
+      <StoreProvider
+        initial={() =>
+          data({
+            events: [event("x", "Muestra", 20, text)],
+            spots: [
+              {
+                key: spotKey(text),
+                text,
+                failed: true,
+                guessed: true,
+                suggested: 11,
+                basis: "Camacuá 575, Montevideo",
+              },
+            ],
+          })
+        }
+        fixedNow={NOW}
+      >
+        <Inbox />
+        <Spots />
+      </StoreProvider>,
+    );
+    const field = screen.getByLabelText("O minutos desde casa para Muestra");
+    expect(field).toHaveProperty("value", "11");
+    expect(screen.getByText(/no la encontré exacta/)).toBeTruthy();
+    expect(document.getElementById(field.getAttribute("aria-describedby") ?? "")?.textContent).toBe(
+      "Sugerido: lo que tardás hasta «Camacuá 575, Montevideo». Revisalo y tocá «Usar».",
+    );
+    // Typing replaces it, and the help goes back to the format.
+    fireEvent.change(field, { target: { value: "" } });
+    expect(field).toHaveProperty("value", "");
+    expect(
+      document.getElementById(field.getAttribute("aria-describedby") ?? "")?.textContent,
+    ).toMatch(/Minutos de 0 a 1440/);
+    fireEvent.change(field, { target: { value: "14" } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Usar" }));
+    });
+    expect(screen.getByTestId("spots").textContent).toContain('"minutes":14');
+    expect(screen.getByTestId("spots").textContent).toContain('"manual":true');
+  });
+
+  it("uses the suggestion as it is with one tap", async () => {
+    const text = "Sala Camacuá 575";
+    render(
+      <StoreProvider
+        initial={() =>
+          data({
+            events: [event("x", "Muestra", 20, text)],
+            spots: [
+              {
+                key: spotKey(text),
+                text,
+                failed: true,
+                guessed: true,
+                suggested: 11,
+                basis: "Camacuá 575",
+              },
+            ],
+          })
+        }
+        fixedNow={NOW}
+      >
+        <Inbox />
+        <Spots />
+      </StoreProvider>,
+    );
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Usar" }));
+    });
+    expect(screen.queryByText("¿Dónde es?")).toBeNull();
+    expect(screen.getByTestId("spots").textContent).toContain('"minutes":11');
   });
 
   it("takes minutes for an event and saves the place only if asked", async () => {

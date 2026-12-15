@@ -932,12 +932,20 @@ function WhereCard({
   const { data, dispatch } = useStore();
   const undoable = useUndoable();
   const tz = data.settings.timezone;
-  const [minutes, setMinutes] = useState("");
+  const spot = spotFor(data, item.event.location);
+  const failed = spot?.failed;
+  // Minutes to a guess of where the address is: in the field until something is typed.
+  const suggestion = spot?.suggested !== undefined && spot.basis ? spot : undefined;
+  const [typedText, setMinutes] = useState<string | null>(null);
+  const minutes = typedText ?? (suggestion ? String(suggestion.suggested) : "");
+  const hint =
+    typedText === null && suggestion
+      ? `Sugerido: lo que tardás hasta «${suggestion.basis}». Revisalo y tocá «Usar».`
+      : null;
   // An id without spaces: «Instituto Anglo» would split aria-describedby in two.
   const helpId = useId();
   const [save, setSave] = useState(false);
   const [name, setName] = useState("");
-  const failed = spotFor(data, item.event.location)?.failed;
   // «12,5» and «12.5» are both 13 minutes.
   const typed = Math.round(Number(minutes.replace(",", ".")));
   const valid = /^\s*\d+(?:[.,]\d+)?\s*$/.test(minutes) && typed <= 1440;
@@ -982,7 +990,7 @@ function WhereCard({
         {item.event.location
           ? ` · ${item.event.location.length > 120 ? `${item.event.location.slice(0, 120)}…` : item.event.location}`
           : " · sin ubicación"}
-        {failed ? " · no encontré esa dirección" : ""}
+        {failed ? (suggestion ? " · no la encontré exacta" : " · no encontré esa dirección") : ""}
         {later ? " · sin conexión: lo calculo al volver, o respondé acá" : ""}
       </p>
       <PlaceSearch
@@ -1015,7 +1023,7 @@ function WhereCard({
       >
         {minutes.trim() !== "" && !valid
           ? "Poné minutos de 0 a 1440, solo cifras (12,5 se guarda como 13)."
-          : "Minutos de 0 a 1440; con coma o punto se redondea."}
+          : (hint ?? "Minutos de 0 a 1440; con coma o punto se redondea.")}
       </p>
       <label className="check">
         <input

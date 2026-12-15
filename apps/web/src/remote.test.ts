@@ -91,10 +91,26 @@ describe("event addresses", () => {
       signal = init.signal ?? undefined;
       throw new DOMException("timed out", "TimeoutError");
     });
-    const r = await timeSpots({ auth: session } as never, ["Instituto Anglo"]);
+    const r = await timeSpots({ auth: session } as never, [{ text: "Instituto Anglo" }]);
     expect(signal).toBeInstanceOf(AbortSignal);
     // A passing failure: AutoLocate tries again after its cool-down.
     expect(r).toEqual({ ok: false, error: "unreachable" });
+    vi.unstubAllGlobals();
+  });
+
+  it("sends the calendar's map pin with the address it belongs to", async () => {
+    let body: unknown;
+    vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
+      body = JSON.parse(String(init.body));
+      return Response.json({ ok: true, spots: [] });
+    });
+    await timeSpots({ auth: session } as never, [
+      { text: "Sala Camacuá", pin: { lat: -34.907, lon: -56.2011 } },
+      { text: "Instituto Anglo" },
+    ]);
+    expect(body).toEqual({
+      spots: [{ text: "Sala Camacuá", lat: -34.907, lon: -56.2011 }, "Instituto Anglo"],
+    });
     vi.unstubAllGlobals();
   });
 });
@@ -161,6 +177,18 @@ describe("remote", () => {
           all_day: false,
           link: "https://x",
         },
+        {
+          source: "icloud",
+          external_id: "cal|sala",
+          title: "muestra ro",
+          start_at: "2026-12-15T23:00:00Z",
+          end_at: "2026-12-16T01:00:00Z",
+          location: "Sala Camacuá",
+          lat: -34.907,
+          lon: -56.2011,
+          busy: true,
+          all_day: false,
+        },
       ],
       overrides: [{ date: "2026-11-02", wake: 600, bed: null }],
       blocks: [
@@ -180,6 +208,8 @@ describe("remote", () => {
     expect(data.activities[0]?.preferred).toEqual({ start: 480, end: 720 });
     expect(data.tasks[0]?.units.map((u) => u.id)).toEqual(["u1", "u2"]);
     expect(data.events[0]).toMatchObject({ id: "google:cal|e", link: "https://x" });
+    expect(data.events[0]?.pin).toBeUndefined();
+    expect(data.events.at(1)?.pin).toEqual({ lat: -34.907, lon: -56.2011 });
     expect(data.plan[0]).toMatchObject({ activityId: "a", level: "critical" });
     expect(data.overrides[0]).toEqual({ date: "2026-11-02", wake: 600, bed: undefined });
   });

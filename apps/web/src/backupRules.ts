@@ -241,6 +241,9 @@ const spotTests: Test[] = [
   ["minutes", opt(minute())],
   ["manual", opt(bool)],
   ["failed", opt(bool)],
+  ["suggested", opt(minute())],
+  ["basis", opt(str)],
+  ["guessed", opt(bool)],
 ];
 
 const effortTests: Test[] = [

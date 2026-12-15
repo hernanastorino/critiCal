@@ -171,6 +171,31 @@ export const aliasTaken = (places: readonly Place[], aliases: string, exceptId?:
 export const spotFor = (data: AppData, text: string | undefined): Spot | undefined =>
   text?.trim() ? (data.spots ?? []).find((s) => s.key === spotKey(text)) : undefined;
 
+/** What the server answers for one event address. */
+export interface SpotResult {
+  text: string;
+  /** Found as written; null when not found or not reachable. */
+  minutes: number | null;
+  /** Not found as written: minutes to a guess of where it is, only to offer. */
+  suggested?: number;
+  /** The search that found that guess. */
+  basis?: string;
+}
+
+/** Whole minutes within a day, like every other travel time. */
+export const wholeMinutes = (m: number) => Math.min(1440, Math.max(0, Math.round(m)));
+
+/** How long a guess's search may be when kept (what the inbox shows). */
+const BASIS_MAX = 120;
+
+/** A spot not found as written, with the server's suggestion if it had one. */
+export function failedSpot(key: string, r: SpotResult): Spot {
+  const spot: Spot = { key, text: r.text, failed: true, guessed: true };
+  const basis = typeof r.basis === "string" ? stripInvisible(r.basis).trim() : "";
+  if (typeof r.suggested !== "number" || !Number.isFinite(r.suggested) || !basis) return spot;
+  return { ...spot, suggested: wholeMinutes(r.suggested), basis: basis.slice(0, BASIS_MAX) };
+}
+
 /** A spot the planner can use: its driving time is known. */
 const timed = (data: AppData, text: string | undefined) =>
   spotFor(data, text)?.minutes !== undefined;
@@ -332,8 +357,11 @@ export function unlocated(data: AppData, events: readonly AppEvent[], now: numbe
       key,
       text: event.location?.trim() || event.title,
       event,
-      /** An address the server has not timed yet: no need to ask while it tries. */
-      lookup: !!event.location?.trim() && !spot,
+      /**
+       * An address the server has not timed yet: no need to ask while it tries. One that
+       * failed before the server made guesses gets one more try, for a suggestion.
+       */
+      lookup: !!event.location?.trim() && (!spot || (!!spot.failed && !spot.guessed)),
     };
   });
 }

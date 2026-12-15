@@ -79,3 +79,41 @@ describe("parseIcs", () => {
     expect(() => parseIcs("BEGIN:VEVENT\nDTSTART:garbage\nEND:VEVENT", "UTC")).toThrow(/bad date/);
   });
 });
+
+describe("Apple Maps pins", () => {
+  const event = (lines: string[]) =>
+    parseIcs(
+      [
+        "BEGIN:VCALENDAR",
+        "BEGIN:VEVENT",
+        "UID:sala",
+        "DTSTART:20261215T230000Z",
+        "DTEND:20261216T010000Z",
+        "SUMMARY:muestra ro",
+        ...lines,
+        "END:VEVENT",
+        "END:VCALENDAR",
+      ].join("\r\n"),
+      "America/Montevideo",
+    ).at(0);
+
+  it("reads the pin Apple Calendar keeps for a place picked from Maps", () => {
+    const e = event([
+      "LOCATION:Sala Camacuá\\nCamacuá 575\\, 11000 Montevideo Montevideo\\, Uruguay",
+      'X-APPLE-STRUCTURED-LOCATION;VALUE=URI;X-ADDRESS="Camacuá 575, 11000 Mon',
+      ' tevideo, Uruguay";X-APPLE-RADIUS=70.5;X-TITLE="Sala: Camacuá":geo:-34.90',
+      " 7,-56.2011",
+    ]);
+    expect(e?.location).toBe("Sala Camacuá\nCamacuá 575, 11000 Montevideo Montevideo, Uruguay");
+    expect(e?.pin).toEqual({ lat: -34.907, lon: -56.2011 });
+  });
+
+  it("has no pin without a usable one", () => {
+    expect(event(["LOCATION:Casa de Ana"])?.pin).toBeUndefined();
+    expect(event(["X-APPLE-STRUCTURED-LOCATION;VALUE=URI:geo:0,0"])?.pin).toBeUndefined();
+    expect(event(["X-APPLE-STRUCTURED-LOCATION;VALUE=URI:geo:95,10"])?.pin).toBeUndefined();
+    expect(
+      event(["X-APPLE-STRUCTURED-LOCATION;VALUE=URI:https://maps.apple"])?.pin,
+    ).toBeUndefined();
+  });
+});
