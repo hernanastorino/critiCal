@@ -594,4 +594,3 @@ Pedido del usuario: llevar la app entera a una estética **Liquid Glass**, con v
   - `e2e/liquid-glass.spec.ts` recorre cada pantalla y formulario de `pantallas.ts` con el vidrio prendido, en claro y en oscuro: sin desborde, sin piezas con la forma clásica y con los botones de 44.
 - **A decidir**: textos o flujos nuevos que aparezcan en la maqueta y no estén en este SPEC, uno por uno, antes de implementarlos.
 - **Plan de trabajo** (cambiado el 2026-12-15: el usuario pidió todo junto, detrás del interruptor): 1. el registro (#403); 2. la apariencia completa con el interruptor, en un PR. Lo que quede por pulir pantalla por pantalla va en PRs chicos sobre `glass.css`.
-

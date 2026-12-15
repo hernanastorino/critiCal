@@ -44,7 +44,8 @@ const mezcla = (page: Page): Promise<string[]> =>
       if (abajo < 32) malos.push(`hoja con esquinas de abajo rectas (${abajo})`);
     }
     for (const el of document.querySelectorAll(".card:not(.prefs), .settings-group, .silo")) {
-      if (visible(el) && !el.closest(".calendars") && radio(el) < 20) malos.push(`${el.className} con radio ${radio(el)}`);
+      if (visible(el) && !el.closest(".calendars") && radio(el) < 20)
+        malos.push(`${el.className} con radio ${radio(el)}`);
     }
     for (const el of document.querySelectorAll(".btn")) {
       const r = el.getBoundingClientRect();
