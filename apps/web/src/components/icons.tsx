@@ -170,6 +170,8 @@ export const SettingsIcons = {
   out: line("M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 17l-5-5 5-5M5 12h11"),
   trash: line("M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"),
   warn: line("M12 3l10 18H2zM12 10v5M12 18h.01"),
+  /** Apariencia: a circle split in two looks. */
+  look: line("M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 3v18M12 8h6M12 12h9M12 16h6"),
 };
 
 /** Repeat: two arrows chasing each other in a circle. */

@@ -58,7 +58,7 @@ Vigilar: un error nuevo se clasifica (seguridad primero: sesión o tokens filtra
 | Qué                                    | Estado                                                                                              | Qué falta                                                       |
 | -------------------------------------- | --------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
 | Ciclo del agente atacante sobre `main` | 54.ª (2026-12-09): Media y Bajas arregladas en #395 y #396                                          | Otra vuelta cuando se junten 2–3 PRs (§5).                      |
-| Rediseño Liquid Glass (SPEC §19)       | 2026-12-15: maqueta en `docs/mockups/liquid-glass.html` y SPEC §19, rama `claude/spec-liquid-glass` | Mergear este registro y seguir el plan del §19, un PR por paso. |
+| Rediseño Liquid Glass (SPEC §19)       | 2026-12-15: apariencia completa detrás del interruptor de Ajustes › Apariencia (`glass.css`, `ui.ts`), arranca en Clásica | Probarla en producción en el iPhone y pulir lo que se vea raro. |
 
 Si en esta tabla hay un PR con checks corriendo, esperá y seguilo; no empieces otro tema.
 
@@ -70,7 +70,7 @@ Nada abierto. El usuario decidió el 2026-12-15 lo del rediseño Liquid Glass: b
 
 ## 5. Pendientes (en este orden)
 
-- **Rediseño Liquid Glass** (SPEC §19, va aparte de los arreglos de abajo): mergear el registro (`claude/spec-liquid-glass`); después, **base visual** (tokens de vidrio claro y oscuro y la paleta de la maqueta en `apps/web/src/styles.css`, con respaldo opaco para `prefers-reduced-transparency` y `prefers-contrast: more`, contraste AA medido sobre el vidrio); después, una pantalla por PR: barra de pestañas flotante, Semana, Silos, Bandeja, Ajustes y hojas. La maqueta define solo el aspecto: el comportamiento y los textos siguen el SPEC.
+- **Rediseño Liquid Glass** (SPEC §19): hecho detrás del interruptor de Ajustes › Apariencia. Lo que se vea raro con el vidrio se pule en PRs chicos sobre `apps/web/src/glass.css`; la apariencia clásica no se toca.
 
 0. **Visto en producción después de #396 (2026-12-09 18:25, Demo de pruebas)**: archivar Gym mientras «Gym, mié 17:00 a 18:30» está en curso y después recuperarlo deja todo el plan igual menos ese bloque, que no vuelve. Lo pasado no vuelve por `keepPast`, pero el archivado se lo llevó entero, incluida la parte ya pasada. Además, el botón de deshacer del encabezado dice «Deshacer: guardar Gym» para un archivado. Ver en la próxima vuelta.
 1. **Baja 5 de la 53.ª (solo anotada)**: deshacer un «Reacomodar» aceptado horas después deja el bloque en curso con otro nivel («justo de tiempo» → «crítico»); no cambia horas y probablemente sea el nivel correcto con el evento puesto.
