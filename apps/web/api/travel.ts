@@ -68,13 +68,23 @@ interface SpotAsk {
 const isCoordinate = (v: unknown, max: number): v is number =>
   typeof v === "number" && Number.isFinite(v) && Math.abs(v) <= max;
 
+/** A spot's fields as they came in, still unchecked. */
+interface SpotWire {
+  text?: unknown;
+  lat?: unknown;
+  lon?: unknown;
+}
+
+function spotWire(v: unknown): SpotWire {
+  if (typeof v === "string") return { text: v };
+  if (typeof v !== "object" || v === null) return {};
+  const wire: SpotWire = v;
+  return wire;
+}
+
 /** One spot as the app sends it: the address, or `{ text, lat, lon }` with its pin. */
 function spotAsk(v: unknown): SpotAsk | null {
-  const { text, lat, lon } = (typeof v === "string" ? { text: v } : (v ?? {})) as {
-    text?: unknown;
-    lat?: unknown;
-    lon?: unknown;
-  };
+  const { text, lat, lon } = spotWire(v);
   if (typeof text !== "string" || !text.trim() || text.length > SPOT_TEXT_MAX) return null;
   if (lat === undefined && lon === undefined) return { text };
   return isCoordinate(lat, 90) && isCoordinate(lon, 180) ? { text, pin: { lat, lon } } : null;
@@ -83,8 +93,8 @@ function spotAsk(v: unknown): SpotAsk | null {
 /** The spots asked for; null when the list is not a valid one. */
 function askedSpots(spots: unknown): SpotAsk[] | null {
   if (!Array.isArray(spots) || spots.length === 0 || spots.length > MAX_SPOTS) return null;
-  const asks = spots.map(spotAsk);
-  return asks.every((a) => a !== null) ? (asks as SpotAsk[]) : null;
+  const asks = spots.map(spotAsk).filter((a) => a !== null);
+  return asks.length === spots.length ? asks : null;
 }
 
 interface PlaceRow {
