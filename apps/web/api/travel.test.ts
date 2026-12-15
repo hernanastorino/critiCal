@@ -574,7 +574,7 @@ describe("event places by pin or by name", () => {
       const u = new URL(url);
       if (u.hostname === "nominatim.openstreetmap.org") return Response.json([]);
       if (u.hostname === "api.heigit.org") return routes();
-      named.push(`${u.searchParams.get("q")} @${u.searchParams.get("lat")}`);
+      named.push([u.searchParams.get("q"), u.searchParams.get("lat")].join(" @"));
       return Response.json({
         features: [
           // A namesake far away, then the town, then the venue.

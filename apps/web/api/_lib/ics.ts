@@ -67,11 +67,12 @@ function parseLine(line: string): Prop | null {
 
 /** A `geo:lat,lon` value (RFC 5870) as coordinates, or undefined when it is not one. */
 export function geoPin(value: string | undefined): { lat: number; lon: number } | undefined {
-  const m = /^geo:(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/i.exec(value?.trim() ?? "");
-  if (!m) return undefined;
-  const [, latText, lonText] = m;
-  const lat = Number(latText);
-  const lon = Number(lonText);
+  const v = (value ?? "").trim();
+  if (v.slice(0, 4).toLowerCase() !== "geo:") return undefined;
+  // `geo:lat,lon[,alt][;params]`: only the first two numbers matter.
+  const [latText = "", lonText = ""] = (v.slice(4).split(";").at(0) ?? "").split(",");
+  const lat = latText.trim() ? Number(latText) : Number.NaN;
+  const lon = lonText.trim() ? Number(lonText) : Number.NaN;
   const valid = Math.abs(lat) <= 90 && Math.abs(lon) <= 180 && !(lat === 0 && lon === 0);
   return valid ? { lat, lon } : undefined;
 }
