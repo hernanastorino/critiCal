@@ -130,7 +130,7 @@ describe("event addresses", () => {
         spots: ["Sala Camacuá Camacuá 575, 11000 Montevideo Montevideo, Uruguay", "X, Uruguay"],
       }),
       env,
-      async () => {},
+      vi.fn().mockResolvedValue(undefined),
     );
     expect(await res.json()).toEqual({
       ok: true,
@@ -163,7 +163,11 @@ describe("event addresses", () => {
       clock += 20_000;
       return Response.json([]);
     });
-    const res = await handle(req({ spots: ["Sala Camacuá 575, Montevideo"] }), env, async () => {});
+    const res = await handle(
+      req({ spots: ["Sala Camacuá 575, Montevideo"] }),
+      env,
+      vi.fn().mockResolvedValue(undefined),
+    );
     vi.restoreAllMocks();
     expect(await res.json()).toEqual({
       ok: true,
