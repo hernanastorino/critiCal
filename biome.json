@@ -10,7 +10,8 @@
       "!**/test-results",
       "!supabase/.temp",
       "!**/.vercel",
-      "!**/golden.fixture.json"
+      "!**/golden.fixture.json",
+      "!docs/mockups/liquid-glass.html"
     ]
   },
   "formatter": {

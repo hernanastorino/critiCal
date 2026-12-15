@@ -44,7 +44,7 @@ Mantené este archivo al día: al empezar, al abrir o mergear un PR, y antes de 
 
 Los errores van a **Better Stack Errors** (equipo `t637956`, aplicación «critiCal», id `2842817`), que acepta el SDK de Sentry: la variable sigue llamándose `VITE_SENTRY_DSN` y el código no cambió. Donde otros textos dicen «Sentry», leé Better Stack. El usuario guardó un token de lectura (Telemetry) en `~/.config/critical/betterstack-token`, solo en su Mac y nunca en el repo. Encabezado: `Authorization: Bearer $(cat ~/.config/critical/betterstack-token)`; no se imprime nunca. Aplicaciones: `GET https://errors.betterstack.com/api/v3/applications` (critiCal = 2842817). Errores: `GET https://errors.betterstack.com/api/v2/applications/2842817/errors?state=all&from=<ISO>&per_page=100`.
 
-Vigilar: un error nuevo se clasifica (seguridad primero: sesión o tokens filtrados, RLS o permisos, XSS o CSP, datos de otro usuario; bug nuestro: se arregla con un PR y test; ruido ajeno: se resuelve con el motivo). Nunca aprobar entornos de producción, cambiar secretos de Vercel o Supabase, cargar credenciales ni tocar la barra de pestañas.
+Vigilar: un error nuevo se clasifica (seguridad primero: sesión o tokens filtrados, RLS o permisos, XSS o CSP, datos de otro usuario; bug nuestro: se arregla con un PR y test; ruido ajeno: se resuelve con el motivo). Nunca aprobar entornos de producción, cambiar secretos de Vercel o Supabase, cargar credenciales ni tocar la barra de pestañas al arreglar un error. (Esto es solo para la vigilancia de errores: el rediseño Liquid Glass sí cambia la barra a flotante de vidrio, decidido por el usuario el 2026-12-15, SPEC §19.)
 
 ## Cómo correr todo en local
 
@@ -55,17 +55,22 @@ Vigilar: un error nuevo se clasifica (seguridad primero: sesión o tokens filtra
 
 ## 1. En curso
 
-| Qué                                    | Estado                                                     | Qué falta                                  |
-| -------------------------------------- | ---------------------------------------------------------- | ------------------------------------------ |
-| Ciclo del agente atacante sobre `main` | 54.ª (2026-12-09): Media y Bajas arregladas en #395 y #396 | Otra vuelta cuando se junten 2–3 PRs (§5). |
+| Qué                                    | Estado                                                                                              | Qué falta                                                       |
+| -------------------------------------- | --------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| Ciclo del agente atacante sobre `main` | 54.ª (2026-12-09): Media y Bajas arregladas en #395 y #396                                          | Otra vuelta cuando se junten 2–3 PRs (§5).                      |
+| Rediseño Liquid Glass (SPEC §19)       | 2026-12-15: maqueta en `docs/mockups/liquid-glass.html` y SPEC §19, rama `claude/spec-liquid-glass` | Mergear este registro y seguir el plan del §19, un PR por paso. |
 
 Si en esta tabla hay un PR con checks corriendo, esperá y seguilo; no empieces otro tema.
 
 ### 1.1 Preguntas abiertas
 
-Nada abierto. (El usuario aprobó los textos de los avisos como están, 2026-11-28.)
+Nada abierto. El usuario decidió el 2026-12-15 lo del rediseño Liquid Glass: barra de pestañas flotante, paleta de la maqueta y modo oscuro con vidrio (SPEC §19). Lo único que queda por preguntar ahí son textos o flujos nuevos de la maqueta, uno por uno.
+
+(El usuario aprobó los textos de los avisos como están, 2026-11-28.)
 
 ## 5. Pendientes (en este orden)
+
+- **Rediseño Liquid Glass** (SPEC §19, va aparte de los arreglos de abajo): mergear el registro (`claude/spec-liquid-glass`); después, **base visual** (tokens de vidrio claro y oscuro y la paleta de la maqueta en `apps/web/src/styles.css`, con respaldo opaco para `prefers-reduced-transparency` y `prefers-contrast: more`, contraste AA medido sobre el vidrio); después, una pantalla por PR: barra de pestañas flotante, Semana, Silos, Bandeja, Ajustes y hojas. La maqueta define solo el aspecto: el comportamiento y los textos siguen el SPEC.
 
 0. **Visto en producción después de #396 (2026-12-09 18:25, Demo de pruebas)**: archivar Gym mientras «Gym, mié 17:00 a 18:30» está en curso y después recuperarlo deja todo el plan igual menos ese bloque, que no vuelve. Lo pasado no vuelve por `keepPast`, pero el archivado se lo llevó entero, incluida la parte ya pasada. Además, el botón de deshacer del encabezado dice «Deshacer: guardar Gym» para un archivado. Ver en la próxima vuelta.
 1. **Baja 5 de la 53.ª (solo anotada)**: deshacer un «Reacomodar» aceptado horas después deja el bloque en curso con otro nivel («justo de tiempo» → «crítico»); no cambia horas y probablemente sea el nivel correcto con el evento puesto.

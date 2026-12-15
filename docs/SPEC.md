@@ -209,7 +209,7 @@ Reglas para que la app se sienta premium. Se aplican a todo lo nuevo y se pueden
 
 - **Íconos**: todos de línea de 2px, con extremos redondeados y del mismo tamaño, desde `icons.tsx`; los emojis no se usan como íconos de interfaz (sí en los datos, como «📚 Plan» o `📝`). ✅ Botones y marcas con íconos de línea (`Marks` en `icons.tsx`: cerrar, hecho, parcial, no, fijado, casa); un test impide volver a dibujarlos con emojis o ✓ ✗ ✕ ◐. Los ✓ dentro de una frase quedan como texto. El ícono de critiCal (el de la app y `CriticalIcon`) queda relleno, con volumen: es la marca y no un ícono de interfaz (decidido el 2026-12-09, después de ver versiones de línea).
 - ✅ **Escala de diseño**: espaciados múltiplos de 4/8, pocas medidas de texto y radios fijos, todo desde los tokens de `styles.css`, sin valores sueltos (`--radius-*`, incluido `--radius-round` para círculos; `radiusTokens.test.ts` falla ante un radio literal).
-- ✅ **Toques y bordes de iPhone**: zonas táctiles de al menos 44pt y safe areas respetadas. Lo que se dibuja más chico (píldoras, botones chicos, cerrar, íconos de la cabecera) agranda su área con un `::before` invisible, sin moverse. La barra de pestañas queda pegada al borde de abajo, como está.
+- ✅ **Toques y bordes de iPhone**: zonas táctiles de al menos 44pt y safe areas respetadas. Lo que se dibuja más chico (píldoras, botones chicos, cerrar, íconos de la cabecera) agranda su área con un `::before` invisible, sin moverse. La barra de pestañas pasa a ser de vidrio y flotante, como en la maqueta Liquid Glass (decidido el 2026-12-15, §19; antes quedaba pegada al borde de abajo).
 - ✅ **Números que se animan** (`CountUp`: silos y «hecho / planificado»; con «reducir movimiento» saltan al valor): las horas de los silos y los totales cuentan hasta el valor nuevo al cambiar, con números tabulares para que no salten.
 - **Filtros**: si alguna vez hay filtros, siempre con un botón «Limpiar filtros».
 
@@ -563,3 +563,35 @@ Pedidos del usuario del 2026-11-06. Lo que dice «a decidir» se resuelve pregun
 - **Topes que faltaban**: `invites.email` hasta 320 caracteres y `deleted_rows.row_key` hasta 2000 (se borra lo que pase: un correo así no existe y una lápida dura 14 días).
 - **Pruebas**: `respaldoVuelve.test.ts` (200 cuentas al azar, con filas en los bordes de la base, exportar → importar sin error; fecha fija y real), `bajas51Guardado.test.tsx` y el pgTAP `backup_roundtrip.test.sql`.
 - **Proveedores externos** (ORS en HeiGIT, Nominatim): URLs en `api.heigit.org/openrouteservice`; error corto `<proveedor>_<estado>` o `<proveedor>_bad_body` sin el cuerpo; un 410 es `provider_gone:<nombre>` y salta en Better Stack (también en las caminatas del ómnibus, que siguen con la estimación). Pruebas en `travel.test.ts` y `transit.test.ts`.
+
+## 19. Rediseño Liquid Glass (en curso, empezado en diciembre de 2026)
+
+Pedido del usuario: llevar la app entera a una estética **Liquid Glass**, con vidrio translúcido y desenfoque, como en las apps de iPhone. Seguimiento en [`TODO.md`](TODO.md).
+
+- **Maqueta**: [`mockups/liquid-glass.html`](mockups/liquid-glass.html). La hizo el usuario con Claude el 2026-12-10 y es la referencia visual; la copia del repo es del 2026-12-15. Es un prototipo interactivo de una sola página, con un iPhone de 390×844 y los datos de la demo (hora simulada: mié 9 dic, 13:48), sin conexión a nada. Cubre Semana, Silos, Bandeja, Ajustes (sus 15 pantallas), las hojas de bloque, «Marcar cómo te fue», el modo edición, «Reacomodar semana» y las altas (entrega o parcial, hábito, evento). En un navegador de escritorio, el panel de la izquierda dice qué probar.
+- **La maqueta solo define el aspecto, no el comportamiento.** Su lógica (`seed`, `placeRaw`, `recur`…) es una simulación simplificada. Lo que la app hace y dice sigue siendo lo de este SPEC; un texto o un flujo de la maqueta que difiera es una propuesta y hay que preguntarlo antes de implementarlo.
+- **Lo que trae la maqueta**:
+  - Dos materiales de vidrio: `.g` (fondo blanco al 58 %, `blur(22px) saturate(180%)`, borde blanco al 75 %, brillo interno arriba y sombra suave) y `.g2` (62 %, `blur(26px)`, sombra más marcada, para hojas y la barra). También usa desenfoques de 20 px y 34 px.
+  - Una paleta propia: azul `#2f6bff`, rojo `#ff3b30`, verde `#1fb985`, naranja `#ff8a1f`, tinta `#1c1c1e` / `#6c6c70` / `#8e8e93` y fondo `#f2f3f7`.
+  - Curvas propias: `--spring: cubic-bezier(.32,1.28,.5,1)` y `--ease: cubic-bezier(.25,.8,.25,1)`.
+  - Una barra de pestañas de vidrio flotante (Semana, Silos, Bandeja) y Ajustes y el detalle de un silo como pantallas apiladas.
+  - Solo modo claro. No contempla «reducir transparencia», «más contraste» ni «reducir movimiento».
+- **Cómo encaja con lo que ya hay** (§14), sin perder nada de lo marcado con ✅:
+  - Todo sale de tokens en `:root` de `styles.css` (`--glass-*`, colores, radios), nunca de valores sueltos: `radiusTokens.test.ts` lo controla.
+  - **Contraste AA** en todo texto. Los colores vivos de la maqueta quedan como rellenos; el texto sigue usando las variantes `*-ink` (o unas nuevas que pasen AA sobre el vidrio, medido sobre el fondo más claro y el más oscuro que pueda quedar detrás).
+  - Hoy hay vidrio en un solo lugar: la barra `.tabs` (`blur(16px)`), que en modo oscuro pasa a opaca. El rediseño necesita un respaldo opaco con `prefers-reduced-transparency` y `prefers-contrast: more`, y un vidrio oscuro para `prefers-color-scheme: dark` (decidido, ver abajo).
+  - Con «reducir movimiento» sigue el fundido corto. Las animaciones, solo con `transform` y `opacity`.
+  - Íconos de línea desde `icons.tsx`, zonas táctiles de 44 pt y safe areas, como siempre.
+- **Decidido por el usuario (2026-12-15)**:
+  1. **Barra de pestañas**: de vidrio y flotante, como en la maqueta. Reemplaza la regla anterior del §14 («pegada al borde de abajo, como está»). Sigue respetando la safe area de abajo, las zonas táctiles de 44 pt y los avisos con letra grande, que van sobre ella.
+  2. **Paleta**: la de la maqueta (azul `#2f6bff`, rojo `#ff3b30`, verde `#1fb985`, naranja `#ff8a1f`, tintas y fondo de arriba) reemplaza a `--critical`, `--warn`, `--ok` y compañía como rellenos. El contraste AA del §14 sigue: para texto se derivan variantes `*-ink` de esos tonos que pasen 4,5:1 sobre el vidrio claro y el oscuro.
+  3. **Modo oscuro**: también con vidrio (vidrio oscuro translúcido, no el oscuro opaco de hoy, que deja la barra sin transparencia). Hay que diseñarlo, porque la maqueta es solo clara: mismos materiales `.g`/`.g2` con base oscura, y la paleta ajustada para que pase AA.
+- **A decidir**: textos o flujos nuevos que aparezcan en la maqueta y no estén en este SPEC, uno por uno, antes de implementarlos.
+- **Plan de trabajo**: un PR por paso, cada uno con su ciclo de validación (§17).
+  1. Este registro: maqueta en `docs/mockups/` y esta sección (rama `claude/spec-liquid-glass`).
+  2. **Base visual**: tokens de vidrio (claro y oscuro) y la paleta nueva con sus variantes `*-ink` en `styles.css`, con los respaldos de arriba; sin cambiar todavía la forma de ninguna pantalla.
+  3. **Barra de pestañas** flotante de vidrio.
+  4. **Semana** (`Week.tsx`).
+  5. **Silos** (`Silos.tsx`).
+  6. **Bandeja** (`Inbox.tsx`).
+  7. **Ajustes y hojas** (`Settings.tsx`, `BlockSheet.tsx`, `ActionSheet.tsx`, `TaskEditor.tsx` y demás).
