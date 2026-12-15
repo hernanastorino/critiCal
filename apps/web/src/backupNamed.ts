@@ -511,11 +511,7 @@ export function dropBadExtras(d: Rec): { data: Rec; dropped: string[] } {
 
 /** A map pin: a latitude and a longitude in range. */
 const pinOk: Ok = (v) =>
-  isRec(v) &&
-  num(v.lat) &&
-  num(v.lon) &&
-  Math.abs(v.lat) <= 90 &&
-  Math.abs(v.lon) <= 180;
+  isRec(v) && num(v.lat) && num(v.lon) && Math.abs(v.lat) <= 90 && Math.abs(v.lon) <= 180;
 
 const eventRules: Rule[] = [
   ["location", opt(text), "tiene una ubicación que no es texto"],
