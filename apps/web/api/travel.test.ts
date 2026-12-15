@@ -110,7 +110,7 @@ describe("event addresses", () => {
     places = [{ id: "casa", address: null, lat: -34.8, lon: -56.2, is_home: true }];
     const asked: string[] = [];
     vi.stubGlobal("fetch", async (url: string) => {
-      if (!String(url).includes("nominatim"))
+      if (!url.includes("nominatim"))
         return Response.json({
           durations: [
             [0, 540],
