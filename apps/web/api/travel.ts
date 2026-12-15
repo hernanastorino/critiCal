@@ -8,6 +8,7 @@
 // nothing: the app keeps those minutes without turning the address into a place.
 import { SPOT_TEXT_MAX } from "../src/limits.js";
 import { fallbackQueries } from "./_lib/address.js";
+import { findPlace } from "./_lib/photon.js";
 import { providerError, providerJson } from "./_lib/provider.js";
 import { limiter } from "./_lib/rate.js";
 import { report } from "./_lib/report.js";
@@ -52,6 +53,39 @@ function wantedPairs(pairs: unknown): Set<string> | null {
 
 /** One-off addresses timed per call: Nominatim allows one lookup per second. */
 export const MAX_SPOTS = 4;
+
+interface LatLon {
+  lat: number;
+  lon: number;
+}
+
+/** One event address to time, with the map pin its calendar keeps for it, if any. */
+interface SpotAsk {
+  text: string;
+  pin?: LatLon;
+}
+
+const isCoordinate = (v: unknown, max: number): v is number =>
+  typeof v === "number" && Number.isFinite(v) && Math.abs(v) <= max;
+
+/** One spot as the app sends it: the address, or `{ text, lat, lon }` with its pin. */
+function spotAsk(v: unknown): SpotAsk | null {
+  const { text, lat, lon } = (typeof v === "string" ? { text: v } : (v ?? {})) as {
+    text?: unknown;
+    lat?: unknown;
+    lon?: unknown;
+  };
+  if (typeof text !== "string" || !text.trim() || text.length > SPOT_TEXT_MAX) return null;
+  if (lat === undefined && lon === undefined) return { text };
+  return isCoordinate(lat, 90) && isCoordinate(lon, 180) ? { text, pin: { lat, lon } } : null;
+}
+
+/** The spots asked for; null when the list is not a valid one. */
+function askedSpots(spots: unknown): SpotAsk[] | null {
+  if (!Array.isArray(spots) || spots.length === 0 || spots.length > MAX_SPOTS) return null;
+  const asks = spots.map(spotAsk);
+  return asks.every((a) => a !== null) ? (asks as SpotAsk[]) : null;
+}
 
 interface PlaceRow {
   id: string;
@@ -129,12 +163,24 @@ export const MIN_GUESS_RANK = 16;
  */
 export const GUESS_BUDGET_MS = 15_000;
 
-/** Where an address not found as written probably is, and the search that found it. */
+/**
+ * Where an address not found as written probably is, and what found it: first the place
+ * by its name near home (a venue or restaurant picked by name in the calendar), then the
+ * address without the venue's name, then its area.
+ */
 async function guess(
   text: string,
+  home: LatLon,
   pause: (ms: number) => Promise<unknown>,
   until: number,
-): Promise<{ at: { lat: number; lon: number }; basis: string } | null> {
+): Promise<{ at: LatLon; basis: string } | null> {
+  if (Date.now() > until) return null;
+  const named = await findPlace(text, home).catch((e: unknown) => {
+    // The name search is a bonus: when it fails, the address guesses still run.
+    console.warn("photon lookup failed", e);
+    return null;
+  });
+  if (named) return named;
   for (const q of fallbackQueries(text)) {
     if (Date.now() > until) return null;
     const hit = await lookUp(q, pause);
@@ -174,17 +220,8 @@ export async function handle(req: Request, env: Env, pause = wait): Promise<Resp
   // Asked for some trips only: the rest of the places are left alone.
   const wanted = body && body.pairs !== undefined ? wantedPairs(body.pairs) : undefined;
   if (wanted === null) return json({ ok: false, error: "bad_request" }, 400);
-  const spots = body?.spots;
-  if (
-    spots !== undefined &&
-    (!Array.isArray(spots) ||
-      spots.length === 0 ||
-      spots.length > MAX_SPOTS ||
-      !spots.every(
-        (t) => typeof t === "string" && t.trim().length > 0 && t.length <= SPOT_TEXT_MAX,
-      ))
-  )
-    return json({ ok: false, error: "bad_request" }, 400);
+  const spots = body?.spots === undefined ? undefined : askedSpots(body.spots);
+  if (spots === null) return json({ ok: false, error: "bad_request" }, 400);
   // One at a time per person: Nominatim's one-lookup-per-second queue is shared by everyone this
   // instance serves, so a script with many calls open at once would make the rest wait.
   if (inFlight.has(caller.uid)) {
@@ -212,12 +249,12 @@ const inFlight = new Set<string>();
 async function answer(
   env: Env,
   user: Caller["user"],
-  { spots, wanted }: { spots: unknown; wanted: Set<string> | undefined },
+  { spots, wanted }: { spots: SpotAsk[] | undefined; wanted: Set<string> | undefined },
   pause: (ms: number) => Promise<unknown>,
 ): Promise<Response> {
   const asked = (from: string, to: string) => !wanted || wanted.has(`${from}>${to}`);
   if (spots !== undefined) {
-    return timeSpots(env, user, spots as string[], pause);
+    return timeSpots(env, user, spots, pause);
   }
   try {
     const { data, error } = await user.from("places").select("id, address, lat, lon");
@@ -304,14 +341,19 @@ interface SpotAnswer {
   basis?: string;
 }
 
-/** Where an event address is: as written, or else where a guess puts it (with `basis`). */
+/**
+ * Where an event address is: its calendar's map pin, the address as written, or else where
+ * a guess puts it (with `basis`).
+ */
 async function locate(
-  text: string,
+  ask: SpotAsk,
+  home: LatLon,
   pause: (ms: number) => Promise<unknown>,
   until: number,
-): Promise<{ at: { lat: number; lon: number }; basis?: string } | null> {
-  const hit = await geocode(text, pause);
-  return hit ? { at: hit } : guess(text, pause, until);
+): Promise<{ at: LatLon; basis?: string } | null> {
+  if (ask.pin) return { at: ask.pin };
+  const hit = await geocode(ask.text, pause);
+  return hit ? { at: hit } : guess(ask.text, home, pause, until);
 }
 
 /** Driving minutes from home to each end and back (the longer), null where none or no route. */
@@ -352,7 +394,7 @@ function answerFor(
 async function timeSpots(
   env: Env,
   user: Caller["user"],
-  spots: string[],
+  spots: SpotAsk[],
   pause: (ms: number) => Promise<unknown>,
 ): Promise<Response> {
   const until = Date.now() + GUESS_BUDGET_MS;
@@ -367,11 +409,11 @@ async function timeSpots(
     if (!at && home.address?.trim()) at = await geocode(home.address, pause);
     if (!at) return json({ ok: false, error: "home_not_located" }, 409);
     const ends: Awaited<ReturnType<typeof locate>>[] = [];
-    for (const text of spots) ends.push(await locate(text, pause, until));
+    for (const ask of spots) ends.push(await locate(ask, at, pause, until));
     const minutes = await fromHome(env, at, ends);
     return json({
       ok: true,
-      spots: spots.map((text, i) => answerFor(text, ends[i] ?? null, minutes[i] ?? null)),
+      spots: spots.map(({ text }, i) => answerFor(text, ends[i] ?? null, minutes[i] ?? null)),
     });
   } catch (e) {
     console.error(e);

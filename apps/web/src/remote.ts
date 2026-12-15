@@ -127,7 +127,7 @@ export const SPOTS_TIMEOUT_MS = 45_000;
  */
 export async function timeSpots(
   client: SupabaseClient,
-  texts: string[],
+  asks: { text: string; pin?: { lat: number; lon: number } }[],
 ): Promise<{ ok: boolean; spots?: SpotResult[]; error?: string }> {
   try {
     const { data } = await client.auth.getSession();
@@ -136,7 +136,12 @@ export async function timeSpots(
     const res = await fetch("/api/travel", {
       method: "POST",
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ spots: texts.slice(0, SPOTS_PER_CALL) }),
+      // With the calendar's map pin, the server times the place without looking it up.
+      body: JSON.stringify({
+        spots: asks
+          .slice(0, SPOTS_PER_CALL)
+          .map(({ text, pin }) => (pin ? { text, lat: pin.lat, lon: pin.lon } : text)),
+      }),
       // Worst case for two addresses: a home without coordinates and both looked up
       // (8 s each at most, a second apart), then the routes: about 35 s. A stalled
       // answer must not keep the inbox "calculating" for ever.

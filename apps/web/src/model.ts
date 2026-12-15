@@ -145,6 +145,8 @@ export interface AppEvent extends CalendarEvent {
   link?: string;
   /** `source:calendarExternalId` */
   calendarId?: string;
+  /** Where its location is, when the calendar keeps the place's map pin (Apple Maps). */
+  pin?: { lat: number; lon: number };
 }
 
 export interface CheckIn {

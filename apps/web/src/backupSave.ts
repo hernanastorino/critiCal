@@ -17,6 +17,8 @@ export function eventRow(e: AppEvent) {
     start_at: new Date(e.start).toISOString(),
     end_at: new Date(e.end).toISOString(),
     location: e.location ?? null,
+    lat: e.pin?.lat ?? null,
+    lon: e.pin?.lon ?? null,
     busy: e.busy,
     all_day: !!e.allDay,
     tentative: !!e.tentative,

@@ -6,6 +6,8 @@ export interface IcsEvent {
   recurrenceId?: string;
   summary: string;
   location?: string;
+  /** The map pin Apple Calendar keeps for a place picked from Maps (X-APPLE-STRUCTURED-LOCATION). */
+  pin?: { lat: number; lon: number };
   start: number;
   end: number;
   allDay: boolean;
@@ -28,16 +30,50 @@ function unfold(text: string): string[] {
     .split(/\r?\n/);
 }
 
+/** Index of the first `sep` outside double quotes (parameter values may quote `:` and `;`). */
+function unquotedIndex(text: string, sep: string, from = 0): number {
+  let quoted = false;
+  for (let i = from; i < text.length; i++) {
+    const c = text.charAt(i);
+    if (c === '"') quoted = !quoted;
+    else if (c === sep && !quoted) return i;
+  }
+  return -1;
+}
+
+/** Splits on `sep` outside double quotes. */
+function unquotedSplit(text: string, sep: string): string[] {
+  const parts: string[] = [];
+  let start = 0;
+  for (let i = unquotedIndex(text, sep); i >= 0; i = unquotedIndex(text, sep, start)) {
+    parts.push(text.slice(start, i));
+    start = i + 1;
+  }
+  parts.push(text.slice(start));
+  return parts;
+}
+
 function parseLine(line: string): Prop | null {
-  const colon = line.indexOf(":");
+  const colon = unquotedIndex(line, ":");
   if (colon < 0) return null;
-  const [name, ...rawParams] = line.slice(0, colon).split(";");
+  const [name, ...rawParams] = unquotedSplit(line.slice(0, colon), ";");
   const params: Record<string, string> = {};
   for (const p of rawParams) {
     const [k, v] = p.split("=");
     if (k && v !== undefined) params[k.toUpperCase()] = v.replace(/^"|"$/g, "");
   }
   return { name: (name ?? "").toUpperCase(), params, value: line.slice(colon + 1) };
+}
+
+/** A `geo:lat,lon` value (RFC 5870) as coordinates, or undefined when it is not one. */
+export function geoPin(value: string | undefined): { lat: number; lon: number } | undefined {
+  const m = /^geo:(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/i.exec(value?.trim() ?? "");
+  if (!m) return undefined;
+  const [, latText, lonText] = m;
+  const lat = Number(latText);
+  const lon = Number(lonText);
+  const valid = Math.abs(lat) <= 90 && Math.abs(lon) <= 180 && !(lat === 0 && lon === 0);
+  return valid ? { lat, lon } : undefined;
 }
 
 const unescapeText = (v: string) => v.replace(/\\n/gi, "\n").replace(/\\([,;\\])/g, "$1");
@@ -124,6 +160,7 @@ export function parseIcs(text: string, fallbackTz: string): IcsEvent[] {
           location: get("LOCATION")
             ? unescapeText(get("LOCATION")?.value ?? "") || undefined
             : undefined,
+          pin: geoPin(get("X-APPLE-STRUCTURED-LOCATION")?.value),
           start,
           end,
           allDay,
