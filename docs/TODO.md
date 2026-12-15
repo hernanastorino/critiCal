@@ -55,10 +55,10 @@ Vigilar: un error nuevo se clasifica (seguridad primero: sesión o tokens filtra
 
 ## 1. En curso
 
-| Qué                                    | Estado                                                                                              | Qué falta                                                                |
-| -------------------------------------- | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| Ciclo del agente atacante sobre `main` | 54.ª (2026-12-09): Media y Bajas arregladas en #395 y #396                                          | Otra vuelta cuando se junten 2–3 PRs (§5).                               |
-| Rediseño Liquid Glass (SPEC §19)       | 2026-12-15: maqueta en `docs/mockups/liquid-glass.html` y SPEC §19, rama `claude/spec-liquid-glass` | Mergear este registro y seguir el plan del §19, un PR por paso.          |
+| Qué                                    | Estado                                                                                              | Qué falta                                                       |
+| -------------------------------------- | --------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| Ciclo del agente atacante sobre `main` | 54.ª (2026-12-09): Media y Bajas arregladas en #395 y #396                                          | Otra vuelta cuando se junten 2–3 PRs (§5).                      |
+| Rediseño Liquid Glass (SPEC §19)       | 2026-12-15: maqueta en `docs/mockups/liquid-glass.html` y SPEC §19, rama `claude/spec-liquid-glass` | Mergear este registro y seguir el plan del §19, un PR por paso. |
 
 Si en esta tabla hay un PR con checks corriendo, esperá y seguilo; no empieces otro tema.
 
