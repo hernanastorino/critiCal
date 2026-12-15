@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { km, describe as name, placeName } from "./photon.js";
+import { describePlace, km, placeName } from "./photon.js";
 
 describe("finding a place by its name", () => {
   it("searches for the venue, not its whole address", () => {
@@ -12,9 +12,14 @@ describe("finding a place by its name", () => {
 
   it("says what it found in a few words", () => {
     expect(
-      name({ name: "Sala Camacuá", street: "Camacuá", housenumber: "575", city: "Montevideo" }),
+      describePlace({
+        name: "Sala Camacuá",
+        street: "Camacuá",
+        housenumber: "575",
+        city: "Montevideo",
+      }),
     ).toBe("Sala Camacuá, Camacuá 575, Montevideo");
-    expect(name({ name: "Camacuá", street: "Camacuá", city: "Montevideo" })).toBe(
+    expect(describePlace({ name: "Camacuá", street: "Camacuá", city: "Montevideo" })).toBe(
       "Camacuá, Montevideo",
     );
   });

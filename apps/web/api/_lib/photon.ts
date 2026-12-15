@@ -42,7 +42,7 @@ export function placeName(text: string): string {
 }
 
 /** How the inbox names what it found: «Sala Camacuá, Camacuá 575, Montevideo». */
-export function describe(p: NonNullable<Feature["properties"]>): string {
+export function describePlace(p: NonNullable<Feature["properties"]>): string {
   const street = [p.street, p.housenumber].filter(Boolean).join(" ");
   const parts = [p.name, street, p.city].filter((x): x is string => !!x?.trim());
   return [...new Set(parts)].join(", ");
@@ -53,7 +53,7 @@ function precisePlace(f: Feature, home: LatLon): { at: LatLon; basis: string } |
   const p = f.properties;
   if (lat === undefined || lon === undefined || !p || !PRECISE.has(p.type ?? "")) return null;
   const at = { lat, lon };
-  const basis = describe(p);
+  const basis = describePlace(p);
   return basis && km(home, at) <= MAX_KM ? { at, basis } : null;
 }
 

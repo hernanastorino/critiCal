@@ -45,9 +45,11 @@ function unquotedIndex(text: string, sep: string, from = 0): number {
 function unquotedSplit(text: string, sep: string): string[] {
   const parts: string[] = [];
   let start = 0;
-  for (let i = unquotedIndex(text, sep); i >= 0; i = unquotedIndex(text, sep, start)) {
+  let i = unquotedIndex(text, sep);
+  while (i >= 0) {
     parts.push(text.slice(start, i));
     start = i + 1;
+    i = unquotedIndex(text, sep, start);
   }
   parts.push(text.slice(start));
   return parts;
@@ -65,16 +67,20 @@ function parseLine(line: string): Prop | null {
   return { name: (name ?? "").toUpperCase(), params, value: line.slice(colon + 1) };
 }
 
+/** A number written in a `geo:` value; NaN when there is none. */
+const coordinate = (text: string | undefined) => (text?.trim() ? Number(text) : Number.NaN);
+const inRange = (n: number, max: number) => Number.isFinite(n) && Math.abs(n) <= max;
+
 /** A `geo:lat,lon` value (RFC 5870) as coordinates, or undefined when it is not one. */
 export function geoPin(value: string | undefined): { lat: number; lon: number } | undefined {
   const v = (value ?? "").trim();
   if (v.slice(0, 4).toLowerCase() !== "geo:") return undefined;
   // `geo:lat,lon[,alt][;params]`: only the first two numbers matter.
-  const [latText = "", lonText = ""] = (v.slice(4).split(";").at(0) ?? "").split(",");
-  const lat = latText.trim() ? Number(latText) : Number.NaN;
-  const lon = lonText.trim() ? Number(lonText) : Number.NaN;
-  const valid = Math.abs(lat) <= 90 && Math.abs(lon) <= 180 && !(lat === 0 && lon === 0);
-  return valid ? { lat, lon } : undefined;
+  const [latText, lonText] = (v.slice(4).split(";").at(0) ?? "").split(",");
+  const lat = coordinate(latText);
+  const lon = coordinate(lonText);
+  if (!inRange(lat, 90) || !inRange(lon, 180) || (lat === 0 && lon === 0)) return undefined;
+  return { lat, lon };
 }
 
 const unescapeText = (v: string) => v.replace(/\\n/gi, "\n").replace(/\\([,;\\])/g, "$1");
