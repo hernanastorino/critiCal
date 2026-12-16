@@ -18,7 +18,8 @@ function selectors(css: string): string[] {
   for (let m = re.exec(clean); m; m = re.exec(clean)) {
     const [, found = ""] = m;
     const head = found.trim();
-    if (head.startsWith("@")) continue;
+    // At-rules, and the steps of a keyframe (`from`, `to`, `50%`), are not selectors.
+    if (head.startsWith("@") || /^(from|to|[\d.]+%)$/.test(head)) continue;
     out.push(...head.split(",").map((s) => s.trim()));
   }
   return out;
@@ -31,6 +32,11 @@ describe("Liquid Glass look", () => {
     const all = selectors(glass);
     expect(all.length).toBeGreaterThan(80);
     expect(all.filter((s) => !s.startsWith(SCOPE))).toEqual([]);
+  });
+
+  it("names its keyframes so they can't clash with the classic sheet's", () => {
+    const names = [...glass.matchAll(/@keyframes\s+([\w-]+)/g)].map(([, n = ""]) => n);
+    expect(names.filter((n) => !n.startsWith("glass-"))).toEqual([]);
   });
 
   it("uses radius tokens, like styles.css (SPEC §14)", () => {
