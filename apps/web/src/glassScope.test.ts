@@ -16,7 +16,8 @@ function selectors(css: string): string[] {
   const out: string[] = [];
   const re = /([^{};]+)\{/g;
   for (let m = re.exec(clean); m; m = re.exec(clean)) {
-    const head = (m[1] ?? "").trim();
+    const [, found = ""] = m;
+    const head = found.trim();
     if (head.startsWith("@")) continue;
     out.push(...head.split(",").map((s) => s.trim()));
   }

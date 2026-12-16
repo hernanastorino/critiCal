@@ -8,7 +8,9 @@ import { FORMULARIOS, PANTALLAS } from "./pantallas";
 test.use(IPHONE_375);
 
 const conVidrio = (page: Page) =>
-  page.addInitScript(() => localStorage.setItem("critical.ui", "glass"));
+  page.addInitScript(() => {
+    localStorage.setItem("critical.ui", "glass");
+  });
 
 /** Cómo está la barra de pestañas: flotante (vidrio) o pegada abajo (clásica). */
 const barra = (page: Page) =>
@@ -26,34 +28,60 @@ const barra = (page: Page) =>
   });
 
 /** Lo que delataría una pantalla a medio pasar: piezas con la forma clásica bajo el vidrio. */
-const mezcla = (page: Page): Promise<string[]> =>
+const mezcla = async (page: Page): Promise<string[]> => [
+  ...(await page.evaluate(() =>
+    document.documentElement.dataset.ui === "glass" ? [] : ["sin data-ui=glass"],
+  )),
+  ...(await hojasClasicas(page)),
+  ...(await tarjetasClasicas(page)),
+  ...(await botonesClasicos(page)),
+];
+
+/** Hojas: flotan a 8 px de los bordes y tienen las cuatro esquinas redondas. */
+const hojasClasicas = (page: Page): Promise<string[]> =>
   page.evaluate(() => {
-    const visible = (el: Element) => {
-      const r = el.getBoundingClientRect();
-      return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== "hidden";
-    };
-    const radio = (el: Element) => Number.parseFloat(getComputedStyle(el).borderTopLeftRadius);
     const malos: string[] = [];
-    if (document.documentElement.dataset.ui !== "glass") malos.push("sin data-ui=glass");
     for (const el of document.querySelectorAll(".sheet")) {
-      if (!visible(el)) continue;
       const r = el.getBoundingClientRect();
-      if (radio(el) < 32) malos.push(`hoja con radio ${radio(el)}`);
+      const css = getComputedStyle(el);
+      if (r.width === 0 || r.height === 0 || css.visibility === "hidden") continue;
+      const arriba = Number.parseFloat(css.borderTopLeftRadius);
+      const abajo = Number.parseFloat(css.borderBottomLeftRadius);
+      if (arriba < 32) malos.push(`hoja con radio ${arriba}`);
       if (Math.round(window.innerWidth - r.right) < 8) malos.push("hoja pegada al borde");
-      const abajo = Number.parseFloat(getComputedStyle(el).borderBottomLeftRadius);
       if (abajo < 32) malos.push(`hoja con esquinas de abajo rectas (${abajo})`);
-    }
-    for (const el of document.querySelectorAll(".card:not(.prefs), .settings-group, .silo")) {
-      if (visible(el) && !el.closest(".calendars") && radio(el) < 20)
-        malos.push(`${el.className} con radio ${radio(el)}`);
-    }
-    for (const el of document.querySelectorAll(".btn")) {
-      const r = el.getBoundingClientRect();
-      if (visible(el) && radio(el) < Math.min(r.height / 2, 20) - 1)
-        malos.push(`botón «${el.textContent?.trim()}» con radio ${radio(el)}`);
     }
     return malos;
   });
+
+/** Tarjetas, grupos de Ajustes y silos: radio de vidrio (los calendarios tienen el suyo). */
+const tarjetasClasicas = (page: Page): Promise<string[]> =>
+  page.evaluate(() =>
+    [...document.querySelectorAll(".card:not(.prefs), .settings-group, .silo")]
+      .filter((el) => {
+        const r = el.getBoundingClientRect();
+        const oculta = getComputedStyle(el).visibility === "hidden";
+        return r.width > 0 && r.height > 0 && !oculta && !el.closest(".calendars");
+      })
+      .map((el) => ({ el, radio: Number.parseFloat(getComputedStyle(el).borderTopLeftRadius) }))
+      .filter(({ radio }) => radio < 20)
+      .map(({ el, radio }) => `${el.className} con radio ${radio}`),
+  );
+
+/** Botones: cápsulas, no rectángulos de esquinas chicas. */
+const botonesClasicos = (page: Page): Promise<string[]> =>
+  page.evaluate(() =>
+    [...document.querySelectorAll(".btn")]
+      .map((el) => ({
+        el,
+        r: el.getBoundingClientRect(),
+        radio: Number.parseFloat(getComputedStyle(el).borderTopLeftRadius),
+      }))
+      .filter(({ r }) => r.width > 0 && r.height > 0)
+      .filter(({ el }) => getComputedStyle(el).visibility !== "hidden")
+      .filter(({ r, radio }) => radio < Math.min(r.height / 2, 20) - 1)
+      .map(({ el, radio }) => `botón «${el.textContent.trim()}» con radio ${radio}`),
+  );
 
 const desborde = (page: Page): Promise<string> =>
   page.evaluate(() => {

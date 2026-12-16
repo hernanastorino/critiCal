@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Settings } from "./components/Settings.js";
 import { demoData } from "./demo.js";
 import { StoreProvider } from "./store.js";
@@ -18,7 +18,7 @@ afterEach(() => {
 const renderSettings = () =>
   render(
     <StoreProvider initial={demoData} persist={false}>
-      <Settings onClose={() => {}} onReset={() => {}} onSignOut={() => {}} />
+      <Settings onClose={vi.fn()} onReset={vi.fn()} onSignOut={vi.fn()} />
     </StoreProvider>,
   );
 
@@ -33,12 +33,12 @@ describe("Apariencia", () => {
     renderSettings();
     fireEvent.click(screen.getByRole("button", { name: "Apariencia, Clásica" }));
     const toggle = screen.getByRole("switch", { name: "Usar Liquid Glass" });
-    expect((toggle as HTMLInputElement).checked).toBe(false);
+    expect(toggle.matches(":checked")).toBe(false);
 
     fireEvent.click(toggle);
     expect(document.documentElement.dataset.ui).toBe("glass");
     expect(localStorage.getItem(UI_KEY)).toBe("glass");
-    expect((toggle as HTMLInputElement).checked).toBe(true);
+    expect(toggle.matches(":checked")).toBe(true);
 
     fireEvent.click(screen.getByRole("button", { name: /Ajustes/ }));
     expect(screen.getByRole("button", { name: "Apariencia, Liquid Glass" })).toBeTruthy();

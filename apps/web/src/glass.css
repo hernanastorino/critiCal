@@ -8,27 +8,27 @@
 
 :root[data-ui="glass"] {
   /* The mockup's palette. Fills stay vivid; text uses the *-ink variants (AA, SPEC §14). */
-  --bg: #f2f3f7;
-  --surface: #fff;
+  --bg: rgb(242 243 247);
+  --surface: rgb(255 255 255);
   --glass: rgb(120 120 128 / 12%);
   --glass-strong: rgb(120 120 128 / 30%);
   --line: rgb(60 60 67 / 12%);
-  --ink: #1c1c1e;
-  --ink-soft: #6c6c70;
-  --critical: #ff3b30;
-  --warn: #ff8a1f;
-  --ok: #1fb985;
-  --critical-ink: #c4221a;
-  --warn-ink: #a84f00;
-  --ok-ink: #0f7a56;
-  --link-ink: #1f5ae6;
-  --focus: #1f5ae6;
+  --ink: rgb(28 28 30);
+  --ink-soft: rgb(108 108 112);
+  --critical: rgb(255 59 48);
+  --warn: rgb(255 138 31);
+  --ok: rgb(31 185 133);
+  --critical-ink: rgb(196 34 26);
+  --warn-ink: rgb(168 79 0);
+  --ok-ink: rgb(15 122 86);
+  --link-ink: rgb(31 90 230);
+  --focus: rgb(31 90 230);
 
   /* The blue of actions, and the deeper red behind white text (5.4:1). */
-  --accent: #2f6bff;
-  --accent-ink: #1f5ae6;
+  --accent: rgb(47 107 255);
+  --accent-ink: rgb(31 90 230);
   --accent-soft: rgb(47 107 255 / 12%);
-  --critical-fill: #d70015;
+  --critical-fill: rgb(215 0 21);
 
   /* Materials: .g (bars, buttons) and .g2 (sheets, menus) of the mockup. */
   --lg: rgb(255 255 255 / 58%);
@@ -43,7 +43,7 @@
   /* What sits on a sheet of glass: a lighter pane (mockup .inner), and the fields' grey. */
   --lg-pane: rgb(255 255 255 / 70%);
   --lg-field: rgb(120 120 128 / 12%);
-  --lg-card: #fff;
+  --lg-card: rgb(255 255 255);
   --lg-scrim: rgb(20 24 40 / 28%);
 
   /* Shapes of the mockup: cards 26, sheets 40, the bar 31, fields 14, notices 24, panes 22. */
@@ -71,20 +71,20 @@
 @media (prefers-color-scheme: dark) {
   :root[data-ui="glass"] {
     /* Dark glass (SPEC §19, decision 3): smoked panes over a near-black page. */
-    --bg: #0b0c10;
-    --surface: #1c1d23;
+    --bg: rgb(11 12 16);
+    --surface: rgb(28 29 35);
     --glass: rgb(150 150 165 / 16%);
     --glass-strong: rgb(150 150 165 / 32%);
     --line: rgb(235 235 245 / 12%);
-    --ink: #f2f2f7;
-    --ink-soft: #a1a1aa;
-    --critical-ink: #ff6961;
-    --warn-ink: #ffa64d;
-    --ok-ink: #3ad29f;
-    --link-ink: #7aa8ff;
-    --focus: #7aa8ff;
-    --focus-halo: #0b0c10;
-    --accent-ink: #7aa8ff;
+    --ink: rgb(242 242 247);
+    --ink-soft: rgb(161 161 170);
+    --critical-ink: rgb(255 105 97);
+    --warn-ink: rgb(255 166 77);
+    --ok-ink: rgb(58 210 159);
+    --link-ink: rgb(122 168 255);
+    --focus: rgb(122 168 255);
+    --focus-halo: rgb(11 12 16);
+    --accent-ink: rgb(122 168 255);
     --accent-soft: rgb(90 140 255 / 22%);
     --lg: rgb(38 40 50 / 58%);
     --lg-strong: rgb(34 36 46 / 66%);
@@ -94,7 +94,7 @@
     --lg-shadow-strong: 0 10px 36px rgb(0 0 0 / 55%);
     --lg-pane: rgb(255 255 255 / 7%);
     --lg-field: rgb(150 150 165 / 18%);
-    --lg-card: #1c1d23;
+    --lg-card: rgb(28 29 35);
     --lg-scrim: rgb(0 0 0 / 50%);
   }
 }
@@ -114,7 +114,7 @@
 @media (prefers-contrast: more) {
   :root[data-ui="glass"] {
     --line: rgb(60 60 67 / 36%);
-    --ink-soft: #3a3a3c;
+    --ink-soft: rgb(58 58 60);
     --lg-field: rgb(120 120 128 / 20%);
     --lg-edge: rgb(60 60 67 / 40%);
   }
@@ -123,7 +123,7 @@
 @media (prefers-contrast: more) and (prefers-color-scheme: dark) {
   :root[data-ui="glass"] {
     --line: rgb(235 235 245 / 40%);
-    --ink-soft: #d1d1d6;
+    --ink-soft: rgb(209 209 214);
     --lg-edge: rgb(235 235 245 / 45%);
   }
 }
@@ -142,31 +142,29 @@
   border-radius: var(--radius-field);
 }
 
-:root[data-ui="glass"] input[aria-invalid="true"],
-:root[data-ui="glass"] select[aria-invalid="true"],
-:root[data-ui="glass"] textarea[aria-invalid="true"] {
+:root[data-ui="glass"] [aria-invalid="true"] {
   border-color: var(--critical-ink);
 }
 
-:root[data-ui="glass"] input[type="checkbox"],
-:root[data-ui="glass"] input[type="radio"] {
+:root[data-ui="glass"] [type="checkbox"],
+:root[data-ui="glass"] [type="radio"] {
   border-radius: var(--radius-round);
   background-color: var(--surface);
   border-color: color-mix(in srgb, var(--ink) 30%, transparent);
 }
 
-:root[data-ui="glass"] input[type="checkbox"]:checked {
+:root[data-ui="glass"] [type="checkbox"]:checked {
   border-color: var(--accent);
   background-color: var(--accent);
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 7.4l2.6 2.6L11 4.4'/%3E%3C/svg%3E");
 }
 
-:root[data-ui="glass"] input[type="radio"]:checked {
+:root[data-ui="glass"] [type="radio"]:checked {
   border-color: var(--accent);
   background-image: radial-gradient(circle, var(--accent) 5px, transparent 5.5px);
 }
 
-:root[data-ui="glass"] .check.part input[type="checkbox"]:checked {
+:root[data-ui="glass"] .check.part [type="checkbox"]:checked {
   border-color: var(--ok);
   background-color: var(--ok);
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 7.4l2.6 2.6L11 4.4'/%3E%3C/svg%3E");
@@ -174,8 +172,8 @@
 
 /* An on/off setting is a switch (mockup .sw): the knob is drawn with a gradient, so it
    needs no pseudo-element (an input has none in every browser). */
-:root[data-ui="glass"] input[type="checkbox"][role="switch"],
-:root[data-ui="glass"] input[type="checkbox"][role="switch"]:checked {
+:root[data-ui="glass"] [type="checkbox"][role="switch"],
+:root[data-ui="glass"] [type="checkbox"][role="switch"]:checked {
   width: 51px;
   height: 31px;
   border: 0;
@@ -183,7 +181,7 @@
   background-color: rgb(120 120 128 / 25%);
   background-image: radial-gradient(
     circle at center,
-    #fff 12.5px,
+    rgb(255 255 255) 12.5px,
     rgb(0 0 0 / 12%) 13px,
     transparent 14.5px
   );
@@ -195,7 +193,7 @@
     background-position var(--dur-spring) var(--spring);
 }
 
-:root[data-ui="glass"] input[type="checkbox"][role="switch"]:checked {
+:root[data-ui="glass"] [type="checkbox"][role="switch"]:checked {
   background-color: var(--ok);
   background-position: right center;
 }
@@ -218,7 +216,7 @@
 
 :root[data-ui="glass"] .btn.primary {
   background: var(--accent);
-  color: #fff;
+  color: rgb(255 255 255);
 }
 
 :root[data-ui="glass"] .btn.done {
@@ -242,7 +240,7 @@
 
 :root[data-ui="glass"] .chip.on {
   background: var(--accent);
-  color: #fff;
+  color: rgb(255 255 255);
 }
 
 :root[data-ui="glass"] .tag {
@@ -253,7 +251,7 @@
 :root[data-ui="glass"] .badge,
 :root[data-ui="glass"] .snack.alert {
   background: var(--critical-fill);
-  color: #fff;
+  color: rgb(255 255 255);
 }
 
 :root[data-ui="glass"] .tag.warn {
@@ -267,7 +265,7 @@
 
 :root[data-ui="glass"] .icon-btn.active {
   background: var(--accent);
-  color: #fff;
+  color: rgb(255 255 255);
 }
 
 /* The header's tools are glass circles (mockup .ib on .g). */
@@ -283,15 +281,16 @@
 
 :root[data-ui="glass"] .header .icon-btn.active {
   background: var(--accent);
-  color: #fff;
+  color: rgb(255 255 255);
 }
 
-:root[data-ui="glass"] .header h1:not(.range) {
-  font-size: var(--text-3xl);
-  letter-spacing: -0.03em;
+/* The screen titles grow to the mockup's size; only they use --text-2xl, and the week's
+   range keeps its own clamp. */
+:root[data-ui="glass"] .header {
+  --text-2xl: var(--text-3xl);
 }
 
-:root[data-ui="glass"] .header h1.range.current,
+:root[data-ui="glass"] .header .range.current,
 :root[data-ui="glass"] .day-head.today b {
   color: var(--critical-ink);
 }
@@ -332,7 +331,7 @@
   transform: scale(0.94);
 }
 
-:root[data-ui="glass"] .tabs button[aria-current="page"] {
+:root[data-ui="glass"] .tabs [aria-current="page"] {
   background: var(--accent-soft);
   color: var(--accent-ink);
 }
@@ -362,7 +361,7 @@
 
 :root[data-ui="glass"] .fab.on {
   background: var(--critical-fill);
-  color: #fff;
+  color: rgb(255 255 255);
 }
 
 /* ---------- Cards and lists ---------- */
@@ -574,7 +573,7 @@
 }
 
 :root[data-ui="glass"] .snack.alert .snack-btn {
-  color: #fff;
+  color: rgb(255 255 255);
   background: rgb(255 255 255 / 22%);
 }
 
@@ -696,28 +695,28 @@
   width: 30px;
   height: 30px;
   border-radius: var(--radius-icon);
-  background: var(--tile, #2f6bff);
-  color: #fff;
+  background: var(--tile, rgb(47 107 255));
+  color: rgb(255 255 255);
 }
 
 :root[data-ui="glass"] .settings-group:nth-of-type(6n + 2) {
-  --tile: #e06a00;
+  --tile: rgb(224 106 0);
 }
 
 :root[data-ui="glass"] .settings-group:nth-of-type(6n + 3) {
-  --tile: #16956a;
+  --tile: rgb(22 149 106);
 }
 
 :root[data-ui="glass"] .settings-group:nth-of-type(6n + 4) {
-  --tile: #5856d6;
+  --tile: rgb(88 86 214);
 }
 
 :root[data-ui="glass"] .settings-group:nth-of-type(6n + 5) {
-  --tile: #a14fd6;
+  --tile: rgb(161 79 214);
 }
 
 :root[data-ui="glass"] .settings-group:nth-of-type(6n) {
-  --tile: #6c6c70;
+  --tile: rgb(108 108 112);
 }
 
 :root[data-ui="glass"] .settings-row.danger .settings-icon {
@@ -751,7 +750,7 @@
 :root[data-ui="glass"] .login .btn.primary,
 :root[data-ui="glass"] .dev-login .btn.primary {
   background: var(--accent);
-  color: #fff;
+  color: rgb(255 255 255);
 }
 
 :root[data-ui="glass"] .skip-link {
