@@ -213,7 +213,13 @@ export function ActivitySettings({
       )}
       {subjects.length === 0 && onOpen && (
         <Actions>
-          <button type="button" className="btn" onClick={() => onOpen("semester")}>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              onOpen("semester");
+            }}
+          >
             Ir a Inicio de cuatrimestre
           </button>
           <button type="button" className="btn" onClick={() => onOpen("routines")}>
@@ -474,7 +480,9 @@ function ActivityRow({
                 !hoursOk || hoursTiny || problem || startAfter === null ? true : undefined
               }
               aria-busy={saveRead.busy || undefined}
-              onClick={(e) => saveFresh(e.currentTarget.closest(".activity-row"))}
+              onClick={(e) => {
+                saveFresh(e.currentTarget.closest(".activity-row"));
+              }}
             >
               {saveRead.busy ? "Guardando…" : `Guardar${named}`}
             </button>

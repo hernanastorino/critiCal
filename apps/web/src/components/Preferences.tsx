@@ -569,7 +569,13 @@ export function DetectedDefaults() {
       })}
       <Unsaved show={dirty} />
       <Actions>
-        <button type="button" className="btn primary" onClick={(e) => save(e.currentTarget)}>
+        <button
+          type="button"
+          className="btn primary"
+          onClick={(e) => {
+            save(e.currentTarget);
+          }}
+        >
           Guardar horas
         </button>
         <button type="button" className="btn" onClick={resetDetected}>
@@ -650,7 +656,14 @@ export function Routines({ openId }: { openId?: string }) {
         );
       })}
       <Actions>
-        <button ref={createButton} type="button" className="btn" onClick={() => setCreating(true)}>
+        <button
+          ref={createButton}
+          type="button"
+          className="btn"
+          onClick={() => {
+            setCreating(true);
+          }}
+        >
           Crear rutina nueva
         </button>
       </Actions>

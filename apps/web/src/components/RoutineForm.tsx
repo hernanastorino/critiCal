@@ -279,7 +279,7 @@ export function RoutineForm({
           value={minutes}
           problem={problem.minutes}
           id="minutes"
-          help={rounding || undefined}
+          help={rounding ?? undefined}
           onChange={(v) => {
             setDraft({ ...draft, minutes: v });
           }}

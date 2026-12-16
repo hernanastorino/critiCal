@@ -252,7 +252,14 @@ export function Places() {
         />
       ) : (
         <Actions>
-          <button type="button" id="add-place" className="btn" onClick={() => setEditing(blank())}>
+          <button
+            type="button"
+            id="add-place"
+            className="btn"
+            onClick={() => {
+              setEditing(blank());
+            }}
+          >
             Agregar lugar
           </button>
         </Actions>

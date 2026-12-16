@@ -239,7 +239,7 @@ export function Semester() {
               value={end}
               min="2000-01-01"
               max={`${deadlineMaxYear(now)}-12-31`}
-              invalid={!!(rangeProblem || endProblem)}
+              invalid={Boolean(rangeProblem) || Boolean(endProblem)}
               errorId={endProblem ? "semester-end-date-error" : "semester-end-error"}
               onChange={(e) => {
                 setEnd(e.target.value);
@@ -307,7 +307,7 @@ export function Semester() {
               inputRef={subjectField}
               value={subject}
               maxLength={60}
-              invalid={!!(nameProblem || (repeated && subject.trim()))}
+              invalid={Boolean(nameProblem) || (repeated && subject.trim() !== "")}
               errorId={nameProblem ? "semester-blank-error" : "semester-name-error"}
               onChange={(e) => {
                 setSubject(e.target.value);

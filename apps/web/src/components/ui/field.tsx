@@ -25,7 +25,7 @@ const SPOKEN = new Map<Unit, string>([
   ["temas", "(temas)"],
 ]);
 
-type Common = {
+interface Common {
   /** What the field is, short: the unit goes in `unit`, never in the label. */
   label: ReactNode;
   /** A screen reader's name when several fields share the same visible label. */
@@ -44,7 +44,7 @@ type Common = {
   wide?: boolean;
   /** A class for the field's box (its outer element). */
   className?: string;
-};
+}
 
 export type TextFieldProps = Common & {
   /** The unit, inside the field at the right. */

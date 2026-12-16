@@ -899,7 +899,7 @@ export function TaskEditor({
                     onChange={(e) => setMinimum(e.target.value)}
                   />
                 </FieldRow>
-                {suggested && learned && <p className="meta">{learnedNote(learned, isExam)}</p>}
+                {suggested && <p className="meta">{learnedNote(learned, isExam)}</p>}
                 <FieldError id="estimate-error" text={estimateShown} role={alertRole} />
                 <FieldError id="minimum-error" text={minimumShown} role={alertRole} />
                 <button
@@ -955,7 +955,7 @@ export function TaskEditor({
                       grow={3}
                       inputRef={unitInput}
                       value={unitTitle}
-                      invalid={!!(unitError || partsError)}
+                      invalid={Boolean(unitError) || Boolean(partsError)}
                       errorId={unitError ? "unit-error" : "parts-error"}
                       onChange={(e) => {
                         setUnitTitle(e.target.value);
@@ -1038,7 +1038,9 @@ export function TaskEditor({
             <SelectField
               label="Prioridad"
               value={priority}
-              onChange={(e) => setPriority(Number(e.target.value))}
+              onChange={(e) => {
+                setPriority(Number(e.target.value));
+              }}
             >
               <option value={1}>Baja (se recorta primero)</option>
               <option value={2}>Media</option>
