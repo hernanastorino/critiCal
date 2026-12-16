@@ -1,4 +1,5 @@
 import { HOURS_DAYS, type HoursField, type HoursForm, type HoursProblem } from "../routineHours.js";
+import { FieldRow, TextField } from "./ui/field.js";
 
 /** What the problems say, as one announcement: its own text when there is one, else a summary. */
 export function hoursSummary(problems: HoursProblem[]): string | null {
@@ -35,29 +36,24 @@ function Pair({
     onChange(side === "from" ? { ...value, from: v } : { ...value, to: v });
   };
   return (
-    <div className="row fields wrap-big">
-      {label && (
-        <span className="grid3-label" style={{ minWidth: "4.5rem" }}>
-          {label}
-        </span>
-      )}
+    <FieldRow className="fields">
+      {label && <span className="grid3-label hours-day">{label}</span>}
       {(["from", "to"] as const).map((side) => (
-        <label className="field" style={{ flex: 1 }} key={side}>
-          <span>{side === "from" ? "Desde" : "Hasta"}</span>
-          <input
-            inputMode="numeric"
-            placeholder={side === "from" ? "7:00" : "19:30"}
-            aria-label={`${side === "from" ? "Desde" : "Hasta"}${name ? `, ${name}` : ""}`}
-            value={value.off ? "" : side === "from" ? value.from : value.to}
-            disabled={value.off}
-            aria-invalid={bad(side) ? true : undefined}
-            aria-describedby={bad(side) ? errorId : undefined}
-            onKeyDown={onEnter}
-            onChange={(e) => {
-              set(side, e.target.value);
-            }}
-          />
-        </label>
+        <TextField
+          key={side}
+          label={side === "from" ? "Desde" : "Hasta"}
+          name={`${side === "from" ? "Desde" : "Hasta"}${name ? `, ${name}` : ""}`}
+          inputMode="numeric"
+          placeholder={side === "from" ? "7:00" : "19:30"}
+          value={value.off ? "" : side === "from" ? value.from : value.to}
+          disabled={value.off}
+          invalid={bad(side)}
+          errorId={errorId}
+          onKeyDown={onEnter}
+          onChange={(e) => {
+            set(side, e.target.value);
+          }}
+        />
       ))}
       {canBeOff && (
         <label className="day-off">
@@ -72,7 +68,7 @@ function Pair({
           <span aria-hidden="true">No</span>
         </label>
       )}
-    </div>
+    </FieldRow>
   );
 }
 
@@ -95,10 +91,8 @@ export function RoutineHours({
   onEnter?: (e: React.KeyboardEvent<HTMLInputElement>) => void;
 }) {
   return (
-    <fieldset className="routine-hours" style={{ border: 0, padding: 0 }}>
-      <legend className="meta" style={{ padding: 0 }}>
-        Horario válido (vacío: a cualquier hora)
-      </legend>
+    <fieldset className="routine-hours">
+      <legend className="meta">Horario válido (vacío: a cualquier hora)</legend>
       <Pair
         name={form.perDay ? "los demás días" : "todos los días"}
         value={form.all}
@@ -122,7 +116,7 @@ export function RoutineHours({
       </label>
       {form.perDay && (
         <>
-          <p className="meta" style={{ margin: "0 0 4px" }}>
+          <p className="meta routine-hours-note">
             Un día vacío usa el horario de arriba. «No»: ese día la rutina no va.
           </p>
           {HOURS_DAYS.map((d) => (

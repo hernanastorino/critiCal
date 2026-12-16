@@ -80,8 +80,8 @@ for (const demo of ["/?demo=pruebas", "/"]) {
     await goTab(page, "Silos");
     await page.getByRole("button", { name: "Nueva actividad" }).click();
     const form = sheet(page);
-    await form.getByLabel("Horas estimadas").fill("1");
-    await form.getByLabel("Mínimo (horas)").fill("0");
+    await form.getByLabel("Estimación (h)").fill("1");
+    await form.getByLabel("Mínimo (h)").fill("0");
     for (const materia of ["", "new"]) {
       // Arranca sin materia («Elegí…» no se puede volver a elegir).
       if (materia) await form.getByLabel("Materia o actividad").selectOption(materia);

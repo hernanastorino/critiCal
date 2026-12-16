@@ -45,7 +45,7 @@ describe("a refused save moves focus to the first invalid field", () => {
         <TaskEditor task={{ ...deliverable(), units: [] }} onClose={() => {}} />
       </StoreProvider>,
     );
-    const hours = screen.getByLabelText("Horas estimadas");
+    const hours = screen.getByLabelText("Estimación (h)");
     fireEvent.change(hours, { target: { value: "-5" } });
     fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
     expect(document.activeElement).toBe(hours);

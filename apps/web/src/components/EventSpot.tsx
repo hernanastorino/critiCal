@@ -17,9 +17,7 @@ export function EventSpot({ event }: { event: AppEvent }) {
   return (
     <div className="bubble-trip">
       <div className="row fields">
-        <span className="meta" style={{ flex: 1 }}>
-          Minutos desde casa
-        </span>
+        <span className="meta flush grow">Desde casa</span>
         <MinutesInput
           label={`Minutos desde casa para ${title}`}
           value={spot.minutes}

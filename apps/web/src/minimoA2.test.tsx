@@ -166,7 +166,7 @@ describe("pantallas", () => {
     expect(screen.getByText(/Faltan 5h \(para el mínimo, 1h\)/)).toBeTruthy();
     expect(screen.queryByText(/mínimo 6h\)/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Editar" }));
-    expect(inputValue("Mínimo (horas)")).toBe("6");
+    expect(inputValue("Mínimo (h)")).toBe("6");
     fireEvent.click(screen.getByRole("button", { name: "Repartir tiempo" }));
     expect(screen.getByRole("slider", { name: "Mínimo" }).getAttribute("aria-valuenow")).toBe(
       "360",
@@ -179,7 +179,7 @@ describe("pantallas", () => {
     const now = zonedInstant(TIMEZONE, "2026-11-25", 10 * 60);
     open(loadDemo, "Parcial Cálculo II", now);
     fireEvent.click(screen.getByRole("button", { name: "Editar" }));
-    const formMin = Math.round(Number(inputValue("Mínimo (horas)").replace(",", ".")) * 60);
+    const formMin = Math.round(Number(inputValue("Mínimo (h)").replace(",", ".")) * 60);
     fireEvent.click(screen.getByRole("button", { name: "Repartir tiempo" }));
     const sheetMin = screen.getByRole("slider", { name: "Mínimo" }).getAttribute("aria-valuenow");
     expect(String(formMin)).toBe(sheetMin);

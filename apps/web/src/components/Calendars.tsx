@@ -7,6 +7,7 @@ import type { SyncResult } from "../remote.js";
 import { useStore } from "../store.js";
 import { Loading } from "./Loading.js";
 import { Section } from "./Section.js";
+import { Actions, TextField } from "./ui/field.js";
 
 const SYNC_FAILED =
   "La sincronización falló. Tocá «Sincronizar ahora»; si sigue, reconectá la cuenta.";
@@ -134,37 +135,29 @@ export function Calendars() {
               Creá una contraseña específica de app en{" "}
               <a href="https://account.apple.com/account/manage" target="_blank" rel="noreferrer">
                 account.apple.com
-              </a>{" "}
-              → Inicio de sesión y seguridad → Contraseñas específicas de app. Se guarda cifrada y
-              solo sirve para leer tus calendarios.
+              </a>
+              . Solo sirve para leer tus calendarios.
             </p>
-            <label className="field">
-              <span>Apple ID</span>
-              <input
-                type="email"
-                autoComplete="username"
-                value={appleId}
-                onChange={(e) => setAppleId(e.target.value)}
-              />
-            </label>
-            <label className="field">
-              <span>Contraseña específica de app</span>
-              <input
-                type="password"
-                autoComplete="off"
-                placeholder="xxxx-xxxx-xxxx-xxxx"
-                value={appPassword}
-                onChange={(e) => setAppPassword(e.target.value)}
-              />
-            </label>
-            <button
-              type="submit"
-              className="btn primary"
-              disabled={connecting}
-              style={{ width: "100%" }}
-            >
-              {connecting ? "Conectando…" : "Conectar iCloud"}
-            </button>
+            <TextField
+              label="Apple ID"
+              type="email"
+              autoComplete="username"
+              value={appleId}
+              onChange={(e) => setAppleId(e.target.value)}
+            />
+            <TextField
+              label="Contraseña específica de app"
+              type="password"
+              autoComplete="off"
+              placeholder="xxxx-xxxx-xxxx-xxxx"
+              value={appPassword}
+              onChange={(e) => setAppPassword(e.target.value)}
+            />
+            <Actions>
+              <button type="submit" className="btn primary" disabled={connecting}>
+                {connecting ? "Conectando…" : "Conectar iCloud"}
+              </button>
+            </Actions>
           </form>
         )}
       </div>
@@ -184,13 +177,11 @@ export function Calendars() {
               <label key={c.id} className="check">
                 <span style={{ flex: 1 }}>
                   {c.name}{" "}
-                  <span className="meta" style={{ margin: 0 }}>
-                    {c.source === "icloud" ? "iCloud" : "Google"}
-                  </span>
+                  <span className="meta flush">{c.source === "icloud" ? "iCloud" : "Google"}</span>
                 </span>
                 <select
                   aria-label={`Tipo de ${c.name}`}
-                  style={{ width: "auto" }}
+                  className="auto-width"
                   value={roleOf(c)}
                   onChange={(e) =>
                     dispatch({

@@ -83,10 +83,11 @@ describe("«Hábito semanal» es una rutina (45.ª vuelta)", () => {
     fireEvent.click(screen.getByLabelText("Nueva actividad"));
     fireEvent.click(screen.getByText("Hábito semanal"));
     expect(screen.queryByLabelText("Materia o actividad")).toBeNull();
-    expect(screen.queryByLabelText("Minutos por vez")).toBeNull();
+    // Only the routine form's «Por vez», not the old editor's.
+    expect(screen.getAllByLabelText("Por vez (min)")).toHaveLength(1);
     fireEvent.change(screen.getByPlaceholderText("Gimnasio"), { target: { value: "Correr" } });
-    fireEvent.change(screen.getByLabelText("Veces/sem."), { target: { value: "4" } });
-    fireEvent.change(screen.getByLabelText("Minutos"), { target: { value: "45" } });
+    fireEvent.change(screen.getByLabelText("Veces por semana"), { target: { value: "4" } });
+    fireEvent.change(screen.getByLabelText("Por vez (min)"), { target: { value: "45" } });
     // El mismo aviso de bloques de 30 que en Ajustes › Rutinas.
     expect(screen.getByText(/Se planifica en bloques de 30 min: 60 min/)).toBeTruthy();
     fireEvent.click(screen.getByText("Agregar rutina"));

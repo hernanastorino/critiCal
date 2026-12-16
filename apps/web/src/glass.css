@@ -773,6 +773,21 @@
   background-color: transparent;
 }
 
+/* A field with its unit inside (components/ui/field.tsx): the group is the grey box. */
+:root[data-ui="glass"] [data-slot="input-group"] {
+  background-color: var(--lg-field);
+  border-color: transparent;
+  border-radius: var(--radius-field);
+}
+
+:root[data-ui="glass"] [data-slot="input-group"] > input {
+  background-color: transparent;
+}
+
+:root[data-ui="glass"] [data-slot="input-group"]:has(> [aria-invalid="true"]) {
+  border-color: var(--critical-ink);
+}
+
 /* ---------- Repartir tiempo ---------- */
 
 :root[data-ui="glass"] .rep-time {

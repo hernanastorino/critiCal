@@ -28,6 +28,7 @@ import {
 } from "../repartir.js";
 import { Marks } from "./icons.js";
 import { useModal } from "./modal.js";
+import { Actions, TextField } from "./ui/field.js";
 
 const MINUTE_CHOICES = [0, 15, 30, 45] as const;
 
@@ -71,7 +72,6 @@ function TimePicker({
 }) {
   const sheet = useRef<HTMLDivElement>(null);
   const justOpened = useModal(sheet, onClose);
-  const hoursId = useId();
   const errId = useId();
   const [h, setH] = useState(String(Math.floor(value / 60)));
   const [m, setM] = useState<number>(Math.floor((value % 60) / STEP) * STEP);
@@ -101,22 +101,17 @@ function TimePicker({
           <Marks.close />
         </button>
         <h2>{title}</h2>
-        <div className="row" style={{ alignItems: "flex-end" }}>
-          <label className="field" style={{ flex: 1 }} htmlFor={hoursId}>
-            <span>Horas</span>
-            <input
-              id={hoursId}
-              inputMode="text"
-              value={h}
-              data-autofocus
-              aria-invalid={bad ? true : undefined}
-              aria-describedby={bad ? errId : undefined}
-              onChange={(e) => {
-                setH(e.target.value);
-              }}
-            />
-          </label>
-        </div>
+        <TextField
+          label="Horas"
+          inputMode="text"
+          value={h}
+          data-autofocus
+          invalid={bad}
+          errorId={errId}
+          onChange={(e) => {
+            setH(e.target.value);
+          }}
+        />
         <div role="radiogroup" aria-label="Minutos" className="rep-mins">
           {MINUTE_CHOICES.map((c) => (
             // biome-ignore lint/a11y/useSemanticElements: a segmented choice, not a form radio
@@ -136,28 +131,25 @@ function TimePicker({
           ))}
         </div>
         {bad && (
-          <p
-            id={errId}
-            className="meta"
-            role="alert"
-            style={{ color: "var(--critical-ink)", margin: "var(--space-1) 0" }}
-          >
+          <p id={errId} className="meta problem" role="alert">
             {Number.isNaN(typed)
               ? "Poné horas y minutos válidos"
               : `No baja de lo hecho: ${hours(floor)}.`}
           </p>
         )}
-        <button
-          type="button"
-          className="btn primary"
-          disabled={bad}
-          onClick={() => {
-            onPick(minutes);
-            onClose();
-          }}
-        >
-          Guardar horas
-        </button>
+        <Actions>
+          <button
+            type="button"
+            className="btn primary"
+            disabled={bad}
+            onClick={() => {
+              onPick(minutes);
+              onClose();
+            }}
+          >
+            Guardar horas
+          </button>
+        </Actions>
       </div>
     </>
   );
@@ -437,12 +429,7 @@ function TemaRow({
         )}
       </div>
       {problem && (
-        <p
-          id={problemId}
-          className="meta"
-          role="alert"
-          style={{ color: "var(--critical-ink)", margin: "0 0 var(--space-1)" }}
-        >
+        <p id={problemId} className="meta problem flush" role="alert">
           {problem}
         </p>
       )}

@@ -8,9 +8,10 @@ import { dateError, deadlineMaxYear, isBlank, stripInvisible, TITLE_MAX } from "
 import { type AppTask, newId, nextColor } from "../model.js";
 import { useStore } from "../store.js";
 import { hasClasses, sameName, subjectsOf } from "../subjects.js";
-import { describedBy, focusFirstInvalid, Help, Problem, useFocusInvalid } from "./fields.js";
+import { focusFirstInvalid, Problem, useFocusInvalid } from "./fields.js";
 import { Section, useSectionOpen } from "./Section.js";
 import { useToast } from "./Toast.js";
+import { Actions, FieldRow, SelectField, TextField } from "./ui/field.js";
 import { useTapOnce } from "./useTapOnce.js";
 
 /** The longest a semester may last: a year (an end typed with the wrong year says so). */
@@ -131,7 +132,7 @@ export function Semester() {
       return;
     }
     if (!hoursOk) {
-      focusFirstInvalid(e.currentTarget.parentElement);
+      focusFirstInvalid(e.currentTarget.closest(".card"));
       return;
     }
     if (repeated) return;
@@ -217,72 +218,63 @@ export function Semester() {
     <Section>
       {open && (
         <>
-          <div className="row fields">
-            <label className="field" style={{ flex: 1 }}>
-              <span>Empieza</span>
-              <input
-                type="date"
-                value={start}
-                min="2000-01-01"
-                max={`${deadlineMaxYear(now)}-12-31`}
-                aria-invalid={startProblem ? true : undefined}
-                aria-describedby={startProblem ? "semester-start-error" : undefined}
-                onChange={(e) => {
-                  setStart(e.target.value);
-                  setDatesTried(false);
-                  setUnreal((u) => ({ ...u, start: e.target.validity.badInput }));
-                }}
-              />
-            </label>
-            <label className="field" style={{ flex: 1 }}>
-              <span>Termina</span>
-              <input
-                type="date"
-                value={end}
-                min="2000-01-01"
-                max={`${deadlineMaxYear(now)}-12-31`}
-                aria-invalid={rangeProblem || endProblem ? true : undefined}
-                aria-describedby={
-                  endProblem
-                    ? "semester-end-date-error"
-                    : rangeProblem
-                      ? "semester-end-error"
-                      : undefined
-                }
-                onChange={(e) => {
-                  setEnd(e.target.value);
-                  setDatesTried(false);
-                  setUnreal((u) => ({ ...u, end: e.target.validity.badInput }));
-                }}
-              />
-            </label>
-          </div>
+          <FieldRow>
+            <TextField
+              label="Empieza"
+              type="date"
+              value={start}
+              min="2000-01-01"
+              max={`${deadlineMaxYear(now)}-12-31`}
+              invalid={!!startProblem}
+              errorId="semester-start-error"
+              onChange={(e) => {
+                setStart(e.target.value);
+                setDatesTried(false);
+                setUnreal((u) => ({ ...u, start: e.target.validity.badInput }));
+              }}
+            />
+            <TextField
+              label="Termina"
+              type="date"
+              value={end}
+              min="2000-01-01"
+              max={`${deadlineMaxYear(now)}-12-31`}
+              invalid={!!(rangeProblem || endProblem)}
+              errorId={endProblem ? "semester-end-date-error" : "semester-end-error"}
+              onChange={(e) => {
+                setEnd(e.target.value);
+                setDatesTried(false);
+                setUnreal((u) => ({ ...u, end: e.target.validity.badInput }));
+              }}
+            />
+          </FieldRow>
           <Problem id="semester-start-error" text={startProblem} />
           <Problem id="semester-end-date-error" text={endProblem} />
           <Problem id="semester-end-error" text={rangeProblem} />
-          <button
-            type="button"
-            className="btn"
-            style={{ width: "100%" }}
-            aria-disabled={rangeProblem || startProblem || endProblem ? true : undefined}
-            onClick={(e) => {
-              if (!start || !end) {
-                setDatesTried(true);
-                askFocus(e.currentTarget);
-                return;
-              }
-              if (rangeProblem || startProblem || endProblem) {
-                focusFirstInvalid(e.currentTarget.parentElement);
-                return;
-              }
-              prefs({ semester: { start, end } });
-              startSaved(start);
-              endSaved(end);
-              toast.show("Fechas guardadas");
-            }}
-          >
-            Guardar fechas
-          </button>
+          <Actions>
+            <button
+              type="button"
+              className="btn"
+              aria-disabled={rangeProblem || startProblem || endProblem ? true : undefined}
+              onClick={(e) => {
+                if (!start || !end) {
+                  setDatesTried(true);
+                  askFocus(e.currentTarget);
+                  return;
+                }
+                if (rangeProblem || startProblem || endProblem) {
+                  focusFirstInvalid(e.currentTarget.closest(".card"));
+                  return;
+                }
+                prefs({ semester: { start, end } });
+                startSaved(start);
+                endSaved(end);
+                toast.show("Fechas guardadas");
+              }}
+            >
+              Guardar fechas
+            </button>
+          </Actions>
 
           <label className="check">
             <input
@@ -301,141 +293,111 @@ export function Semester() {
             </p>
           )}
 
-          <div className="title" style={{ marginTop: 12 }}>
-            Materias
-          </div>
+          <div className="title form-title">Materias</div>
           <p className="meta">{subjects.map((a) => a.name).join(", ") || "Todavía ninguna."}</p>
           <p className="meta">
             {hasClasses(data)
               ? "Las clases nuevas de tu calendario de clases aparecen en la Bandeja."
               : "Marcá tu calendario de clases como «Clases (materias)» en Calendarios para sumarlas solas."}
           </p>
-          <div className="row fields top">
-            <label className="field" style={{ flex: 2 }}>
-              <span>Materia</span>
-              <input
-                ref={subjectField}
-                value={subject}
-                maxLength={60}
-                aria-invalid={nameProblem || (repeated && subject.trim()) ? true : undefined}
-                aria-describedby={
-                  nameProblem
-                    ? "semester-blank-error"
-                    : repeated && subject.trim()
-                      ? "semester-name-error"
-                      : undefined
-                }
-                onChange={(e) => {
-                  setSubject(e.target.value);
-                  setNameTried(false);
-                }}
-                placeholder="Física II"
-              />
-            </label>
-            <div style={{ flex: 1 }}>
-              <label className="field">
-                <span>Estudio semanal (h)</span>
-                <input
-                  inputMode="text"
-                  value={weekly}
-                  aria-invalid={hoursOk ? undefined : true}
-                  aria-describedby={describedBy(
-                    hoursOk ? undefined : "semester-hours-error",
-                    "semester-weekly-help",
-                  )}
-                  onChange={(e) => setWeekly(e.target.value)}
-                />
-              </label>
-              <Help
-                id="semester-weekly-help"
-                text="Horas por semana que querés dedicarle, fuera de las evaluaciones."
-              />
-            </div>
-          </div>
+          <FieldRow>
+            <TextField
+              label="Materia"
+              grow={2}
+              inputRef={subjectField}
+              value={subject}
+              maxLength={60}
+              invalid={!!(nameProblem || (repeated && subject.trim()))}
+              errorId={nameProblem ? "semester-blank-error" : "semester-name-error"}
+              onChange={(e) => {
+                setSubject(e.target.value);
+                setNameTried(false);
+              }}
+              placeholder="Física II"
+            />
+            <TextField
+              label="Estudio semanal"
+              unit="h"
+              inputMode="text"
+              value={weekly}
+              invalid={!hoursOk}
+              errorId="semester-hours-error"
+              onChange={(e) => setWeekly(e.target.value)}
+            />
+          </FieldRow>
           <Problem
             id="semester-hours-error"
             text={hoursOk ? null : "Poné horas de 0 a 168 (3, 3,5, 3h15 o 3:15)."}
           />
-          <button
-            type="button"
-            className="btn"
-            style={{ width: "100%" }}
-            disabled={repeated}
-            aria-disabled={hoursOk ? undefined : true}
-            onClick={addSubject}
-          >
-            Agregar materia
-          </button>
           <Problem id="semester-blank-error" text={nameProblem} />
           <Problem
             id="semester-name-error"
             text={repeated && subject.trim() ? "Ya hay una materia o rutina con ese nombre." : null}
           />
-          {unsaved && (
-            <p className="meta" style={{ margin: "6px 0 0" }}>
-              Cambios sin guardar
-            </p>
-          )}
+          <Actions>
+            <button
+              type="button"
+              className="btn"
+              disabled={repeated}
+              aria-disabled={hoursOk ? undefined : true}
+              onClick={addSubject}
+            >
+              Agregar materia
+            </button>
+          </Actions>
+          {unsaved && <p className="meta unsaved">Cambios sin guardar</p>}
 
           {subjects.length > 0 && (
             <>
-              <div className="title" style={{ marginTop: 12 }}>
-                Parciales y entregas
-              </div>
-              <div className="row fields wraps">
-                <label className="field" style={{ flex: 1 }}>
-                  <span>De la materia</span>
-                  <select
-                    value={exam.activityId}
-                    aria-invalid={examSubjectProblem ? true : undefined}
-                    aria-describedby={
-                      examSubjectProblem ? "semester-exam-subject-error" : undefined
-                    }
-                    onChange={(e) => editExam({ activityId: e.target.value })}
-                  >
-                    <option value="">Elegí…</option>
-                    {subjects.map((a) => (
-                      <option key={a.id} value={a.id}>
-                        {a.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="field" style={{ flex: 1 }}>
-                  <span>Qué</span>
-                  <input
-                    value={exam.title}
-                    maxLength={TITLE_MAX}
-                    aria-invalid={examTitleProblem ? true : undefined}
-                    aria-describedby={examTitleProblem ? "semester-exam-title-error" : undefined}
-                    onChange={(e) => editExam({ title: e.target.value })}
-                  />
-                </label>
-                <label className="field wide-narrow">
-                  <span>Fecha</span>
-                  <input
-                    type="date"
-                    value={exam.date}
-                    min="2000-01-01"
-                    max={`${deadlineMaxYear(now)}-12-31`}
-                    aria-invalid={examProblem ? true : undefined}
-                    aria-describedby={examProblem ? "semester-exam-error" : undefined}
-                    onChange={(e) => editExam({ date: e.target.value })}
-                  />
-                </label>
-              </div>
+              <div className="title form-title">Parciales y entregas</div>
+              <FieldRow>
+                <SelectField
+                  label="De la materia"
+                  value={exam.activityId}
+                  invalid={!!examSubjectProblem}
+                  errorId="semester-exam-subject-error"
+                  onChange={(e) => editExam({ activityId: e.target.value })}
+                >
+                  <option value="">Elegí…</option>
+                  {subjects.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.name}
+                    </option>
+                  ))}
+                </SelectField>
+                <TextField
+                  label="Qué"
+                  value={exam.title}
+                  maxLength={TITLE_MAX}
+                  invalid={!!examTitleProblem}
+                  errorId="semester-exam-title-error"
+                  onChange={(e) => editExam({ title: e.target.value })}
+                />
+                <TextField
+                  label="Fecha"
+                  wide
+                  type="date"
+                  value={exam.date}
+                  min="2000-01-01"
+                  max={`${deadlineMaxYear(now)}-12-31`}
+                  invalid={!!examProblem}
+                  errorId="semester-exam-error"
+                  onChange={(e) => editExam({ date: e.target.value })}
+                />
+              </FieldRow>
               <Problem id="semester-exam-subject-error" text={examSubjectProblem} />
               <Problem id="semester-exam-title-error" text={examTitleProblem} />
               <Problem id="semester-exam-error" text={examProblem} />
-              <button
-                type="button"
-                className="btn"
-                style={{ width: "100%" }}
-                aria-disabled={examProblem || examTitleProblem ? true : undefined}
-                onClick={addExam}
-              >
-                Agregar
-              </button>
+              <Actions>
+                <button
+                  type="button"
+                  className="btn"
+                  aria-disabled={examProblem || examTitleProblem ? true : undefined}
+                  onClick={addExam}
+                >
+                  Agregar
+                </button>
+              </Actions>
             </>
           )}
         </>

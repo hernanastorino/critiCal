@@ -63,6 +63,7 @@ import {
 import { useModal } from "./modal.js";
 import type { PageId } from "./Settings.js";
 import { useToast } from "./Toast.js";
+import { FieldRow, TextField } from "./ui/field.js";
 import { useEditEscape } from "./useEditEscape.js";
 import { useSwipe } from "./useSwipe.js";
 
@@ -2137,7 +2138,6 @@ function MealCard({
         {kind && !past && (
           <>
             <form
-              className="row fields"
               onSubmit={(e) => {
                 e.preventDefault();
                 if (!at) return;
@@ -2157,22 +2157,23 @@ function MealCard({
                 choose({ start }, `${name} a las ${at}, solo ese día`);
               }}
             >
-              <label style={{ flex: 1 }}>
-                <span className="meta">Mover a</span>
-                <input
+              <FieldRow>
+                <TextField
+                  label="Mover a"
+                  name={`Mover ${name.toLowerCase()} a`}
                   type="time"
-                  aria-label={`Mover ${name.toLowerCase()} a`}
+                  className="time-field"
                   value={at}
-                  aria-invalid={moveError ? true : undefined}
+                  invalid={!!moveError}
                   onChange={(e) => {
                     setAt(e.target.value);
                     setMoveError(null);
                   }}
                 />
-              </label>
-              <button type="submit" className="btn small" disabled={!at}>
-                Mover
-              </button>
+                <button type="submit" className="btn small" disabled={!at}>
+                  Mover
+                </button>
+              </FieldRow>
             </form>
             {moveError && (
               <p className="meta" role="alert">

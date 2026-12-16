@@ -29,10 +29,10 @@ function editAndReload() {
   const first = mount();
   fireEvent.click(screen.getByRole("button", { name: /^Gym, / }));
   fireEvent.click(screen.getByRole("button", { name: "Editar" }));
-  fireEvent.change(screen.getByLabelText("Minutos por vez"), { target: { value: "45" } });
+  fireEvent.change(screen.getByLabelText("Por vez (min)"), { target: { value: "45" } });
   first.unmount();
   mount();
-  expect(screen.getByLabelText("Minutos por vez")).toHaveProperty("value", "45");
+  expect(screen.getByLabelText("Por vez (min)")).toHaveProperty("value", "45");
 }
 
 describe("una rutina eliminada con su formulario abierto", () => {
@@ -49,7 +49,7 @@ describe("una rutina eliminada con su formulario abierto", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Gym, / }));
     fireEvent.click(screen.getByRole("button", { name: "Eliminar…" }));
     fireEvent.click(screen.getByRole("button", { name: /^Eliminar de hoy en adelante/ }));
-    await waitFor(() => expect(screen.queryByLabelText("Minutos por vez")).toBeNull());
+    await waitFor(() => expect(screen.queryByLabelText("Por vez (min)")).toBeNull());
     expect(hasSettingsDrafts()).toBe(false);
     expect(settingsToRestore()).toBe(false);
     expect(screen.queryByRole("button", { name: /^Gym, / })).toBeNull();

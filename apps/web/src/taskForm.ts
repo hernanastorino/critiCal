@@ -31,7 +31,7 @@ export function detectedProblem(
   return { field: "min", fields: hoursProblem(min) ? ["min"] : ["estimate", "min"], text: low };
 }
 
-/** How many detected tasks «Volver todo lo detectado a estas horas» would change. */
+/** How many detected tasks «Aplicar a las evaluaciones que ya tengo» would change. */
 export function detectedToReset(data: AppData): number {
   return data.tasks.filter((t) => {
     const role = detectedRole(data, t);

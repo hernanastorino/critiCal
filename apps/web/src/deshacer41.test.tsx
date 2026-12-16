@@ -215,7 +215,7 @@ describe("la Bandeja deja una sola entrada con su rótulo", () => {
       </ToastProvider>,
     );
   const typeMinutes = () => {
-    fireEvent.change(screen.getByLabelText("O minutos desde casa para Reunión"), {
+    fireEvent.change(screen.getByLabelText("O desde casa (min) para Reunión"), {
       target: { value: "20" },
     });
   };

@@ -174,7 +174,7 @@ describe("1. Bandeja: Deshacer en vez de confirmar", () => {
     expect(parts(latest)).toEqual(before);
   });
 
-  it("Volver todo lo detectado a estas horas goes back exactly", () => {
+  it("Aplicar a las evaluaciones que ya tengo goes back exactly", () => {
     const ev: AppEvent = { ...classEvent("e1", "Parcial X"), calendarId: "icloud:p" };
     const task: AppTask = {
       id: "det",
@@ -201,7 +201,7 @@ describe("1. Bandeja: Deshacer en vez de confirmar", () => {
     });
     inside(<DetectedDefaults />, seed);
     const before = structuredClone(parts(latest));
-    click("Volver todo lo detectado a estas horas");
+    click("Aplicar a las evaluaciones que ya tengo");
     expect(latest?.tasks[0]?.estimateMinutes).not.toBe(90);
     undo();
     expect(parts(latest)).toEqual(before);

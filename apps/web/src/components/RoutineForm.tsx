@@ -7,9 +7,7 @@ import { useStore } from "../store.js";
 import { sameName, validRoutine } from "../subjects.js";
 import { slotNote } from "../taskForm.js";
 import {
-  describedBy,
   focusFirstInvalid,
-  Help,
   isFigure,
   isWhole,
   Problem,
@@ -18,6 +16,7 @@ import {
   useFocusInvalid,
 } from "./fields.js";
 import { hoursSummary, RoutineHours } from "./RoutineHours.js";
+import { Actions, FieldRow, TextField, type Unit } from "./ui/field.js";
 
 type Enter = React.KeyboardEventHandler<HTMLInputElement>;
 
@@ -98,26 +97,27 @@ function NameField({
   onEnter: Enter;
 }) {
   return (
-    <label className="field name-wide" style={{ flex: 2 }}>
-      <span>Rutina</span>
-      <input
-        value={name}
-        maxLength={NAME_MAX}
-        aria-invalid={problemId ? true : undefined}
-        aria-describedby={problemId}
-        // Direction-changing characters never show in the field (see `stripBidi`).
-        onChange={(e) => {
-          onChange(stripBidi(e.target.value));
-        }}
-        onKeyDown={onEnter}
-        placeholder="Gimnasio"
-      />
-    </label>
+    <TextField
+      label="Rutina"
+      grow={2}
+      className="name-wide"
+      value={name}
+      maxLength={NAME_MAX}
+      invalid={!!problemId}
+      errorId={problemId}
+      // Direction-changing characters never show in the field (see `stripBidi`).
+      onChange={(e) => {
+        onChange(stripBidi(e.target.value));
+      }}
+      onKeyDown={onEnter}
+      placeholder="Gimnasio"
+    />
   );
 }
 
 function FigureField({
   label,
+  unit,
   value,
   problem,
   id,
@@ -126,34 +126,30 @@ function FigureField({
   onEnter,
 }: {
   label: string;
+  unit: Unit;
   value: string;
   problem: string | null;
-  /** «times» or «minutes»: the ids of its error and its help. */
+  /** «times» or «minutes»: the id of its error. */
   id: string;
-  help: string;
+  /** Only when there is something the label cannot say (how the minutes are rounded). */
+  help?: string;
   onChange: Dispatch<string>;
   onEnter: Enter;
 }) {
   return (
-    <div style={{ flex: 1 }}>
-      <label className="field">
-        <span>{label}</span>
-        <input
-          inputMode="numeric"
-          value={value}
-          aria-invalid={problem ? true : undefined}
-          aria-describedby={describedBy(
-            problem ? `routine-${id}-error` : undefined,
-            `routine-${id}-help`,
-          )}
-          onKeyDown={onEnter}
-          onChange={(e) => {
-            onChange(e.target.value);
-          }}
-        />
-      </label>
-      <Help id={`routine-${id}-help`} text={help} />
-    </div>
+    <TextField
+      label={label}
+      unit={unit}
+      help={help}
+      inputMode="numeric"
+      value={value}
+      invalid={!!problem}
+      errorId={`routine-${id}-error`}
+      onKeyDown={onEnter}
+      onChange={(e) => {
+        onChange(e.target.value);
+      }}
+    />
   );
 }
 
@@ -186,18 +182,19 @@ function AddFooter({
   return (
     <>
       <Unsaved show={dirty} />
-      <button
-        type="button"
-        className={`btn${ready ? " primary" : ""}`}
-        style={{ width: "100%" }}
-        disabled={repeated}
-        aria-disabled={blocked ? true : undefined}
-        onClick={(e) => {
-          onAdd(e.currentTarget.parentElement);
-        }}
-      >
-        Agregar rutina
-      </button>
+      <Actions>
+        <button
+          type="button"
+          className={`btn${ready ? " primary" : ""}`}
+          disabled={repeated}
+          aria-disabled={blocked ? true : undefined}
+          onClick={(e) => {
+            onAdd(e.currentTarget.closest(".routine-form-view"));
+          }}
+        >
+          Agregar rutina
+        </button>
+      </Actions>
     </>
   );
 }
@@ -250,12 +247,12 @@ export function RoutineForm({
   const onEnter: Enter = (e) => {
     if (e.key !== "Enter") return;
     e.preventDefault();
-    add(e.currentTarget.closest(".fields")?.parentElement ?? null);
+    add(e.currentTarget.closest(".routine-form-view"));
   };
   return (
     <div className="routine-form-view">
       <BackHeader onBack={onBack} />
-      <div className="row fields top wrap-big">
+      <FieldRow top className="fields">
         <NameField
           name={name}
           problemId={status.problemId}
@@ -266,28 +263,29 @@ export function RoutineForm({
           onEnter={onEnter}
         />
         <FigureField
-          label="Veces/sem."
+          label="Veces"
+          unit="por semana"
           value={times}
           problem={problem.times}
           id="times"
-          help="Cuántas veces por semana la hacés."
           onChange={(v) => {
             setDraft({ ...draft, times: v });
           }}
           onEnter={onEnter}
         />
         <FigureField
-          label="Minutos"
+          label="Por vez"
+          unit="min"
           value={minutes}
           problem={problem.minutes}
           id="minutes"
-          help={rounding ?? "Lo que dura cada vez."}
+          help={rounding || undefined}
           onChange={(v) => {
             setDraft({ ...draft, minutes: v });
           }}
           onEnter={onEnter}
         />
-      </div>
+      </FieldRow>
       <RoutineHours
         form={hours}
         onChange={(v) => {

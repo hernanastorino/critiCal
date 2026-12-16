@@ -38,8 +38,8 @@ test("«Bajar el mínimo» cambia solo el mínimo, en minutos enteros", async ({
   await pasaElDobleToque(page);
   await abrirEditor(page, INFORME);
   // Las horas siguen siendo las de antes y el mínimo es un número redondo de minutos.
-  await expect(sheet(page).getByLabel("Horas estimadas")).toHaveValue("9");
-  const minimo = await sheet(page).getByLabel("Mínimo (horas)").inputValue();
+  await expect(sheet(page).getByLabel("Estimación (h)")).toHaveValue("9");
+  const minimo = await sheet(page).getByLabel("Mínimo (h)").inputValue();
   expect(Number.isInteger(Math.round(Number(minimo.replace(",", ".")) * 60))).toBe(true);
   expect(minimo).not.toMatch(/[.,]\d{4,}/);
 });
@@ -53,8 +53,8 @@ test("una entrega de 50 h sin mínimo no queda en 0 h al quedarme con el mínimo
   const hoja = sheet(page);
   await hoja.getByLabel("Materia o actividad").selectOption({ index: 1 });
   await hoja.getByPlaceholder("Parcial Física I").fill("Prueba X");
-  await hoja.getByLabel("Horas estimadas").fill("50");
-  await hoja.getByLabel("Mínimo (horas)").fill("0");
+  await hoja.getByLabel("Estimación (h)").fill("50");
+  await hoja.getByLabel("Mínimo (h)").fill("0");
   await hoja.getByRole("button", { name: /^Guardar/ }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
@@ -68,5 +68,5 @@ test("una entrega de 50 h sin mínimo no queda en 0 h al quedarme con el mínimo
   ).toHaveCount(0);
   await pasaElDobleToque(page);
   await abrirEditor(page, "Prueba X");
-  await expect(sheet(page).getByLabel("Horas estimadas")).toHaveValue("50");
+  await expect(sheet(page).getByLabel("Estimación (h)")).toHaveValue("50");
 });

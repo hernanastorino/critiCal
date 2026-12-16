@@ -241,7 +241,7 @@ describe("¿Dónde es?: «Usar» apagado dice por qué", () => {
         <Inbox />
       </StoreProvider>,
     );
-    fireEvent.change(screen.getByLabelText("O minutos desde casa para Inglés"), {
+    fireEvent.change(screen.getByLabelText("O desde casa (min) para Inglés"), {
       target: { value: "15" },
     });
     fireEvent.click(screen.getByLabelText("Guardar como lugar"));

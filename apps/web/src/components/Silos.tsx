@@ -202,11 +202,11 @@ export function Silos() {
                     {r.title}
                     {r.routine && <span className="meta"> · rutina</span>}
                   </span>
-                  <span className="meta" style={{ margin: 0 }}>
+                  <span className="meta flush">
                     <CountUp value={r.left} /> / <CountUp value={r.assigned} />
                   </span>
                   {r.routine && short.get(r.taskId) && (
-                    <span className="meta fit" style={{ gridColumn: "1 / -1", margin: 0 }}>
+                    <span className="meta fit flush" style={{ gridColumn: "1 / -1" }}>
                       {short.get(r.taskId)}
                     </span>
                   )}

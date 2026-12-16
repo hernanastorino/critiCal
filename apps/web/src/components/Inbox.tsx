@@ -62,6 +62,7 @@ import { type RoyAnim, RoyLine } from "./Roy.js";
 import { SubjectSearch } from "./SubjectSearch.js";
 import { editorDraft, TaskEditor } from "./TaskEditor.js";
 import { useToast } from "./Toast.js";
+import { FieldRow, TextField } from "./ui/field.js";
 import { useCheckIn } from "./useCheckIn.js";
 import { buzz, swipeAnswer } from "./useSwipe.js";
 import { PLAN_KEYS, useInboxAnswers, useUndoable } from "./useUndoable.js";
@@ -812,13 +813,7 @@ export function Inbox({
                     <button
                       key={u.id}
                       type="button"
-                      className={`chip${picked.includes(u.id) ? " on" : ""}`}
-                      style={{
-                        flex: "1 1 45%",
-                        height: "auto",
-                        minHeight: 36,
-                        padding: "6px 12px",
-                      }}
+                      className={`chip part-chip${picked.includes(u.id) ? " on" : ""}`}
                       aria-pressed={picked.includes(u.id)}
                       onClick={() => {
                         // A double tap on ✓ must not land on the part that appears under it.
@@ -1004,29 +999,27 @@ function WhereCard({
         label={`Lugar de ${item.event.title}`}
         onPick={(place) => dispatch({ type: "locate", text: item.text, placeId: place.id })}
       />
-      <div className="row fields">
-        <label className="field" style={{ flex: 1, marginBottom: 0 }}>
-          <span>O minutos desde casa</span>
-          <input
-            type="text"
-            inputMode="decimal"
-            value={minutes}
-            aria-label={`O minutos desde casa para ${item.event.title.slice(0, 40)}`}
-            onKeyDown={onEnter}
-            aria-invalid={minutes.trim() !== "" && !valid ? true : undefined}
-            aria-describedby={helpId}
-            onChange={(e) => setMinutes(e.target.value)}
-          />
-        </label>
+      <FieldRow>
+        <TextField
+          label="O desde casa"
+          unit="min"
+          name={`O desde casa (min) para ${item.event.title.slice(0, 40)}`}
+          type="text"
+          inputMode="decimal"
+          value={minutes}
+          onKeyDown={onEnter}
+          invalid={minutes.trim() !== "" && !valid}
+          describedBy={helpId}
+          onChange={(e) => setMinutes(e.target.value)}
+        />
         <button type="button" className="btn small" disabled={!canUse} onClick={use}>
           Usar
         </button>
-      </div>
+      </FieldRow>
       <p
-        className="meta"
+        className={minutes.trim() !== "" && !valid ? "meta problem" : "meta"}
         id={helpId}
         role={minutes.trim() !== "" && !valid ? "alert" : undefined}
-        style={minutes.trim() !== "" && !valid ? { color: "var(--critical)" } : undefined}
       >
         {minutes.trim() !== "" && !valid
           ? "Poné minutos de 0 a 1440, solo cifras (12,5 se guarda como 13)."
@@ -1042,29 +1035,21 @@ function WhereCard({
         <span>Guardar como lugar</span>
       </label>
       {save && (
-        <label className="field">
-          <span>Nombre del lugar</span>
-          <input
-            // Ticking «Guardar como lugar» goes straight to typing the name.
-            ref={(el) => el?.focus()}
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            onKeyDown={onEnter}
-            aria-invalid={taken || nameMissing ? true : undefined}
-            aria-describedby={taken || nameMissing ? takenId : undefined}
-            placeholder="Casa de Clara"
-          />
-          {taken && (
-            <span className="meta" id={takenId} role="alert" style={{ color: "var(--critical)" }}>
-              Ya tenés un lugar con ese nombre.
-            </span>
-          )}
-        </label>
+        <TextField
+          label="Nombre del lugar"
+          // Ticking «Guardar como lugar» goes straight to typing the name.
+          inputRef={(el) => el?.focus()}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          onKeyDown={onEnter}
+          invalid={taken || nameMissing}
+          errorId={takenId}
+          placeholder="Casa de Clara"
+        />
       )}
-      {nameMissing && (
-        // Outside the label: the field keeps its name.
-        <p className="meta" id={takenId} role="alert" style={{ color: "var(--critical)" }}>
-          Poné un nombre para el lugar.
+      {(taken || nameMissing) && (
+        <p className="meta problem" id={takenId} role="alert">
+          {taken ? "Ya tenés un lugar con ese nombre." : "Poné un nombre para el lugar."}
         </p>
       )}
       <button
@@ -1098,20 +1083,19 @@ function LateNightCard({ late }: { late: NonNullable<ReturnType<typeof lateNight
         Anoche «{late.event.title}» terminó a las {time(tz, late.event.end)}. Mientras tanto
         planifico como si hubieras dormido tus horas de siempre.
       </p>
-      <div className="row fields">
-        <label className="field" style={{ flex: 1, marginBottom: 0 }}>
-          <span>Me levanté a las</span>
-          <input
-            type="time"
-            value={wake}
-            aria-invalid={problem ? true : undefined}
-            aria-describedby={problem ? errorId : undefined}
-            onChange={(e) => {
-              setWake(e.target.value);
-              setProblem(null);
-            }}
-          />
-        </label>
+      <FieldRow>
+        <TextField
+          label="Me levanté a las"
+          type="time"
+          className="time-field"
+          value={wake}
+          invalid={!!problem}
+          errorId={errorId}
+          onChange={(e) => {
+            setWake(e.target.value);
+            setProblem(null);
+          }}
+        />
         <button
           type="button"
           className="btn small"
@@ -1133,7 +1117,7 @@ function LateNightCard({ late }: { late: NonNullable<ReturnType<typeof lateNight
         >
           Guardar hora
         </button>
-      </div>
+      </FieldRow>
       <Problem id={errorId} text={problem} />
     </div>
   );

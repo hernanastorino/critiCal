@@ -3,6 +3,7 @@ import { useSync } from "../Connected.js";
 import { geminiKey } from "../remote.js";
 import { Loading } from "./Loading.js";
 import { Section } from "./Section.js";
+import { Actions, FieldRow, TextField } from "./ui/field.js";
 
 const ERRORS: Record<string, string> = {
   invalid_key: "Gemini no aceptó esa clave. Revisá que esté completa.",
@@ -80,13 +81,13 @@ export function GeminiKey() {
         </a>
         . Queda guardada cifrada en el servidor y no se vuelve a mostrar.
       </p>
-      <div className="row">
-        <input
+      <FieldRow>
+        <TextField
+          label="Clave de Gemini"
           type="password"
           autoComplete="off"
           autoCapitalize="none"
           spellCheck={false}
-          aria-label="Clave de Gemini"
           placeholder={own ? "Cambiar por otra clave" : "Pegá tu clave"}
           value={key}
           onChange={(e) => setKey(e.target.value)}
@@ -99,19 +100,20 @@ export function GeminiKey() {
         >
           Guardar
         </button>
-      </div>
+      </FieldRow>
       {own !== false && (
-        <button
-          type="button"
-          className="btn"
-          style={{ width: "100%" }}
-          disabled={busy}
-          onClick={() => void run("clear_key")}
-        >
-          Quitar mi clave
-        </button>
+        <Actions>
+          <button
+            type="button"
+            className="btn"
+            disabled={busy}
+            onClick={() => void run("clear_key")}
+          >
+            Quitar mi clave
+          </button>
+        </Actions>
       )}
-      {error && <p className="meta">{error}</p>}
+      {error && <p className="meta problem">{error}</p>}
       {own === null && error && (
         <button type="button" className="btn small" onClick={() => void load()}>
           Volver a probar

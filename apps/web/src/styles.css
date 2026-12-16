@@ -185,7 +185,8 @@ select {
 }
 
 /* Hours the app proposes from the earlier ones: softer until the user types their own. */
-input.suggested {
+input.suggested,
+.field.suggested input {
   color: var(--ink-soft);
 }
 
@@ -2441,26 +2442,14 @@ input[type="datetime-local"] {
 
 /* «Puedo empezar» (§18.7): a choice and, for some, a date or a number of days. */
 .start-after {
-  border: 0;
-  padding: 0;
-  margin: var(--space-3) 0 0;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.start-after legend {
-  padding: 0;
-  margin-bottom: var(--space-1);
-  font-size: var(--text-s);
-  color: var(--ink-soft);
+  margin-top: var(--space-3);
 }
 
 .start-after .inline {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: var(--space-2);
+  margin-bottom: var(--space-3);
 }
 
 .start-after .inline input {
@@ -3050,6 +3039,33 @@ label.check {
    by a negative margin, so the fieldset adds the air (12 px at least from text to button). */
 .routine-hours {
   margin: var(--space-2) 0 var(--space-2);
+  border: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.routine-hours > legend {
+  padding: 0;
+}
+
+.routine-hours-note {
+  margin: 0 0 var(--space-1);
+}
+
+/* The day of a routine's own hours («Lu»), level with the boxes beside it. */
+.field-row > .hours-day {
+  min-width: 4.5rem;
+  padding-bottom: var(--space-5);
+}
+
+/* «No ese día» at the end of a row of hours: level with the boxes. */
+.field-row > .day-off {
+  margin-bottom: var(--space-3);
+}
+
+/* A routine's name keeps room for a word with large text. */
+.field-row > .field.name-wide {
+  min-width: 9rem;
 }
 
 .prefs > .title {
@@ -3099,7 +3115,7 @@ label.check {
 }
 
 /* «Soltar todo» closes the run, apart from the last block's own «Soltar». */
-.sheet .btn.run-release {
+.actions.run-release {
   margin-top: var(--space-5);
 }
 
@@ -3135,6 +3151,238 @@ label.check {
 /* Help for one field of a two-column grid: a full row under its pair, so the pair stays level. */
 .field-help-wide {
   grid-column: 1 / -1;
+}
+
+/* ---------- Forms: one system (SPEC §14) ----------
+   Every field of the app is a TextField or SelectField (components/ui/field.tsx, built on
+   Vercel's UI SDK). Label, box, unit and help line are drawn here once, by their data-slot,
+   so a change reaches every form; glass.css restyles the same parts for Liquid Glass. */
+
+/* The label, the box and the help line, one under the other with the same small gap. */
+.field[data-slot="field"] {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin-bottom: var(--space-3);
+}
+
+/* The help line hangs right under its box: one short line, smaller than the label. */
+.field [data-slot="field-description"] {
+  margin: 0;
+  font-size: var(--text-xs);
+  line-height: 1.35;
+  color: var(--ink-soft);
+}
+
+/* A quantity keeps its unit inside the box, at the right («3 h», «15 min»): the group is the
+   box, the input inside has none of its own. Tapping the unit focuses the input. */
+[data-slot="input-group"] {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  cursor: text;
+}
+
+[data-slot="input-group"] > input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  padding-right: var(--space-2);
+}
+
+/* One ring, the box's: the input's own would draw a second one inside it. */
+[data-slot="input-group"] > input:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+[data-slot="input-group"]:has(> input:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 0;
+  box-shadow: 0 0 0 4px var(--focus-halo);
+}
+
+[data-slot="input-group"]:has(> [aria-invalid="true"]) {
+  border-color: var(--critical);
+}
+
+.field-unit {
+  flex: none;
+  padding-right: var(--space-3);
+  font-size: var(--text-m);
+  color: var(--ink-soft);
+  white-space: nowrap;
+  user-select: none;
+}
+
+/* Fields side by side: the same gap everywhere, the boxes level at the bottom, and a second
+   line instead of squeezing when they do not fit (large text, a narrow phone). */
+.field-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
+  align-items: flex-end;
+}
+
+.field-row.top {
+  align-items: flex-start;
+}
+
+.field-row > .field {
+  flex: 1 1 0;
+  min-width: 6.5rem;
+}
+
+.field-row > .field.grow-2 {
+  flex-grow: 2;
+}
+
+.field-row > .field.grow-3 {
+  flex-grow: 3;
+}
+
+.field-row > .field.time-field {
+  flex: 1 1 9.5em;
+}
+
+.field-row > .field.wide-narrow {
+  flex: 1 1 100%;
+}
+
+@media (min-width: 480px) {
+  .field-row > .field.wide-narrow {
+    flex: 1 1 0;
+  }
+}
+
+/* A button at the end of a row of fields («Agregar») sits level with their boxes. */
+.field-row > .btn {
+  flex: none;
+  margin-bottom: var(--space-3);
+}
+
+/* The buttons that close a form: full width, one under the other, with air above and between. */
+.actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+}
+
+.actions:first-child {
+  margin-top: 0;
+}
+
+.actions > .btn,
+.actions > .row {
+  flex: none;
+  width: 100%;
+  margin-top: 0;
+  text-align: center;
+}
+
+.actions + .meta,
+.actions + .notice {
+  margin-top: var(--space-3);
+}
+
+/* «Cambios sin guardar» under a form, and a form's own error: one line each, the same place. */
+.unsaved {
+  margin: var(--space-1) 0 0;
+}
+
+.problem {
+  color: var(--critical);
+}
+
+/* A form's subtitle («Materias», «Parciales y entregas»): the same air above it everywhere. */
+.form-title {
+  margin-top: var(--space-5);
+}
+
+/* A short text inside a row or a button (a count, a unit): no margin of its own. */
+.meta.flush {
+  margin: 0;
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+/* The ▲▼ of a materia in «Materias y actividades»: at the right end of its row. */
+.activity-chevron {
+  margin-left: auto;
+}
+
+/* The text of a row that takes the room left by its boxes. */
+.grow {
+  flex: 1;
+  min-width: 0;
+}
+
+/* A small quantity in a row of its own (components/ui/field.tsx QuantityInput). */
+[data-slot="input-group"].quantity {
+  flex: none;
+  width: 6.5em;
+}
+
+/* A note that goes after everything else of its wrapping row. */
+.full-line.last {
+  order: 9;
+}
+
+/* The finished bar of «Primeros pasos». */
+.first-steps-bar > .full {
+  width: 100%;
+}
+
+/* A part to pick in the Bandeja: two per line, as tall as its name. */
+.chip.part-chip {
+  flex: 1 1 45%;
+  height: auto;
+  min-height: 36px;
+  padding: var(--space-2) var(--space-3);
+}
+
+/* A select in a row of its own (a calendar's role): as wide as its choice, not the row. */
+select.auto-width {
+  width: auto;
+}
+
+/* A field box without its own space below, when its row or sheet already gives it. */
+.field.flush {
+  margin-bottom: 0;
+}
+
+/* A check row with a field in it (a reminder's minutes): the row gives no padding of its own. */
+.check.flush {
+  padding: 0;
+}
+
+/* Inside a wrapping row: this one takes its own line (a note, an error, a name field). */
+.full-line {
+  flex: 1 1 100%;
+}
+
+/* «Entrega / Hábito» above a task's fields: the same air as between two fields. */
+.row.kind-toggle {
+  margin-bottom: var(--space-3);
+}
+
+/* «Partes (opcional)»: a group of fields with the gap of a field and no box of its own. */
+.field.parts {
+  border: 0;
+  padding: 0;
+  margin: var(--space-3) 0 0;
+  min-width: 0;
+}
+
+.field.parts > legend {
+  padding: 0;
 }
 
 /* One line per way of the bus trip; touching it opens the detail (SPEC §15). */

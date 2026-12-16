@@ -76,7 +76,7 @@ describe("los lugares: lo que se anotó como Baja y ya no pasa", () => {
   it("Enter confirma los minutos y el nombre; «abc» se marca y avisa", () => {
     localStorage.clear();
     render(inbox("Instituto Anglo"));
-    const field = screen.getByLabelText("O minutos desde casa para Inglés");
+    const field = screen.getByLabelText("O desde casa (min) para Inglés");
     fireEvent.change(field, { target: { value: "abc" } });
     expect(field.getAttribute("aria-invalid")).toBe("true");
     expect(screen.getByRole("alert").textContent).toMatch(/solo cifras/);
@@ -89,10 +89,10 @@ describe("los lugares: lo que se anotó como Baja y ya no pasa", () => {
     fireEvent.change(name, { target: { value: "casa" } });
     expect(name.getAttribute("aria-invalid")).toBe("true");
     fireEvent.keyDown(name, { key: "Enter" });
-    expect(screen.getByLabelText("O minutos desde casa para Inglés")).toBeTruthy();
+    expect(screen.getByLabelText("O desde casa (min) para Inglés")).toBeTruthy();
     fireEvent.change(name, { target: { value: "Instituto" } });
     fireEvent.keyDown(name, { key: "Enter" });
-    expect(screen.queryByLabelText("O minutos desde casa para Inglés")).toBeNull();
+    expect(screen.queryByLabelText("O desde casa (min) para Inglés")).toBeNull();
   });
 
   it("una dirección larguísima no se muestra entera", () => {

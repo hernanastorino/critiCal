@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { addDays, localParts, type StartAfter, zonedInstant } from "../engine.js";
 import { dayDate } from "../format.js";
+import { FieldRow, SelectField, TextField } from "./ui/field.js";
 
 type Mode = "inherit" | "now" | "date" | "in" | "before";
 
@@ -71,40 +72,42 @@ export function StartAfterField({
     (mode === "before" && count(days) === undefined) ||
     (mode === "date" && !date);
   return (
-    <fieldset className="field start-after">
-      <legend>{label}</legend>
-      <select
-        aria-label={label}
-        aria-invalid={invalid ? true : undefined}
-        aria-describedby={invalid ? describedBy : undefined}
-        value={mode}
-        onChange={(e) => {
-          const m = e.target.value as Mode;
-          setMode(m);
-          emit(m);
-        }}
-      >
-        {inherited !== undefined && (
-          <option value="inherit">Igual que la materia ({inherited})</option>
-        )}
-        <option value="now">Ya</option>
-        <option value="date">Desde una fecha</option>
-        <option value="in">Dentro de unos días</option>
-        <option value="before">Unos días antes de la entrega</option>
-      </select>
-      {mode === "date" && (
-        <input
-          type="date"
-          aria-label="Desde el día"
-          value={date}
-          min="2000-01-01"
-          aria-invalid={!date ? true : undefined}
+    <div className="start-after">
+      <FieldRow>
+        <SelectField
+          label={label}
+          grow={2}
+          invalid={invalid}
+          errorId={describedBy}
+          value={mode}
           onChange={(e) => {
-            setDate(e.target.value);
-            emit("date", e.target.value);
+            const m = e.target.value as Mode;
+            setMode(m);
+            emit(m);
           }}
-        />
-      )}
+        >
+          {inherited !== undefined && (
+            <option value="inherit">Igual que la materia ({inherited})</option>
+          )}
+          <option value="now">Ya</option>
+          <option value="date">Desde una fecha</option>
+          <option value="in">Dentro de unos días</option>
+          <option value="before">Unos días antes de la entrega</option>
+        </SelectField>
+        {mode === "date" && (
+          <TextField
+            label="Desde el día"
+            type="date"
+            value={date}
+            min="2000-01-01"
+            invalid={!date}
+            onChange={(e) => {
+              setDate(e.target.value);
+              emit("date", e.target.value);
+            }}
+          />
+        )}
+      </FieldRow>
       {mode === "in" && (
         <span className="inline">
           <span>Dentro de</span>
@@ -142,14 +145,10 @@ export function StartAfterField({
         </span>
       )}
       {bad && (
-        <p
-          className="meta"
-          role={summary ? undefined : "alert"}
-          style={{ width: "100%", margin: 0 }}
-        >
+        <p className="meta flush" role={summary ? undefined : "alert"}>
           {mode === "date" ? "Elegí un día." : "Poné un número entero de días, de 0 a 365."}
         </p>
       )}
-    </fieldset>
+    </div>
   );
 }

@@ -91,7 +91,7 @@ const wrap = (ui: React.ReactNode, at = NOW) =>
     </ToastProvider>,
   );
 
-describe("Horas para lo detectado", () => {
+describe("Tiempo por evaluación", () => {
   it("refuses a minimum above the hours instead of saving it clamped", () => {
     wrap(<DetectedDefaults />);
     const hoursField = screen.getAllByLabelText(/^Horas de /)[0] as HTMLElement;
@@ -106,9 +106,11 @@ describe("Horas para lo detectado", () => {
     expect(screen.queryByText("Horas guardadas")).toBeNull();
   });
 
-  it("answers «Volver todo lo detectado a estas horas»", () => {
+  it("answers «Aplicar a las evaluaciones que ya tengo»", () => {
     wrap(<DetectedDefaults />);
-    fireEvent.click(screen.getByRole("button", { name: "Volver todo lo detectado a estas horas" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Aplicar a las evaluaciones que ya tengo" }),
+    );
     expect(
       screen.getAllByText(/No hay nada detectado para cambiar|vuelven? a estas horas/).length,
     ).toBeGreaterThan(0);
@@ -180,12 +182,12 @@ describe("names, labels and small fixes", () => {
     wrap(<Routines />);
     fireEvent.click(screen.getByRole("button", { name: "Crear rutina nueva" }));
     fireEvent.change(screen.getByPlaceholderText("Gimnasio"), { target: { value: "Yoga" } });
-    fireEvent.change(screen.getByLabelText("Veces/sem."), { target: { value: "5" } });
-    fireEvent.change(screen.getByLabelText("Minutos"), { target: { value: "45" } });
+    fireEvent.change(screen.getByLabelText("Veces por semana"), { target: { value: "5" } });
+    fireEvent.change(screen.getByLabelText("Por vez (min)"), { target: { value: "45" } });
     fireEvent.click(screen.getByRole("button", { name: "Agregar rutina" }));
     fireEvent.click(screen.getByRole("button", { name: "Crear rutina nueva" }));
-    expect((screen.getByLabelText("Veces/sem.") as HTMLInputElement).value).toBe("3");
-    expect((screen.getByLabelText("Minutos") as HTMLInputElement).value).toBe("60");
+    expect((screen.getByLabelText("Veces por semana") as HTMLInputElement).value).toBe("3");
+    expect((screen.getByLabelText("Por vez (min)") as HTMLInputElement).value).toBe("60");
   });
 
   it("tells where a habit made in Silos is edited", () => {
@@ -210,20 +212,20 @@ describe("the silo form: all errors at once, impossible habits, no rutinas", () 
     editor();
     fireEvent.click(screen.getByText("Hábito semanal"));
     type(screen.getByPlaceholderText("Gimnasio"), "Maratón");
-    type(screen.getByLabelText("Veces/sem."), "14");
-    const minutes = screen.getByLabelText("Minutos");
+    type(screen.getByLabelText("Veces por semana"), "14");
+    const minutes = screen.getByLabelText("Por vez (min)");
     type(minutes, "1440");
     fireEvent.click(screen.getByText("Agregar rutina"));
     expect(screen.getByText(/Los minutos por sesión van de 1 a 360/)).toBeTruthy();
     expect(minutes.getAttribute("aria-invalid")).toBe("true");
     // The first wrong field gets the focus.
-    expect(document.activeElement).toBe(screen.getByLabelText("Veces/sem."));
+    expect(document.activeElement).toBe(screen.getByLabelText("Veces por semana"));
   });
 
   it("says an empty name and a minimum above the hours together", () => {
     editor();
-    type(screen.getByLabelText("Horas estimadas"), "10");
-    type(screen.getByLabelText("Mínimo (horas)"), "50");
+    type(screen.getByLabelText("Estimación (h)"), "10");
+    type(screen.getByLabelText("Mínimo (h)"), "50");
     save();
     expect(screen.getByText("Poné un nombre")).toBeTruthy();
     expect(screen.getByText(/mínimo no puede ser mayor/)).toBeTruthy();

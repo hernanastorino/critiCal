@@ -32,30 +32,30 @@ describe("Rutinas", () => {
 
   it("says every wrong field at once, not one by one", () => {
     renderRoutines();
-    fireEvent.change(screen.getByLabelText("Veces/sem."), { target: { value: "20" } });
-    fireEvent.change(screen.getByLabelText("Minutos"), { target: { value: "999" } });
+    fireEvent.change(screen.getByLabelText("Veces por semana"), { target: { value: "20" } });
+    fireEvent.change(screen.getByLabelText("Por vez (min)"), { target: { value: "999" } });
     expect(screen.getAllByRole("alert").map((a) => a.textContent)).toEqual([
       expect.stringMatching(/1 a 14/),
       expect.stringMatching(/1 a 360/),
     ]);
-    expect(screen.getByLabelText("Veces/sem.").getAttribute("aria-invalid")).toBe("true");
-    expect(screen.getByLabelText("Minutos").getAttribute("aria-invalid")).toBe("true");
+    expect(screen.getByLabelText("Veces por semana").getAttribute("aria-invalid")).toBe("true");
+    expect(screen.getByLabelText("Por vez (min)").getAttribute("aria-invalid")).toBe("true");
   });
 
   it("adds the routine with Enter from any of its fields", () => {
     renderRoutines();
     fireEvent.change(screen.getByLabelText("Rutina"), { target: { value: "Natación" } });
-    fireEvent.keyDown(screen.getByLabelText("Minutos"), { key: "Enter" });
+    fireEvent.keyDown(screen.getByLabelText("Por vez (min)"), { key: "Enter" });
     expect(latest?.activities.some((a) => a.name === "Natación")).toBe(true);
   });
 
   it("does not add with Enter while a field is wrong", () => {
     renderRoutines();
     fireEvent.change(screen.getByLabelText("Rutina"), { target: { value: "Natación" } });
-    fireEvent.change(screen.getByLabelText("Veces/sem."), { target: { value: "0" } });
-    fireEvent.keyDown(screen.getByLabelText("Veces/sem."), { key: "Enter" });
+    fireEvent.change(screen.getByLabelText("Veces por semana"), { target: { value: "0" } });
+    fireEvent.keyDown(screen.getByLabelText("Veces por semana"), { key: "Enter" });
     expect(latest?.activities.some((a) => a.name === "Natación")).toBe(false);
-    expect(document.activeElement).toBe(screen.getByLabelText("Veces/sem."));
+    expect(document.activeElement).toBe(screen.getByLabelText("Veces por semana"));
   });
 });
 
@@ -113,7 +113,7 @@ describe("Editar entrega: horas estimadas y partes", () => {
         <TaskEditor task={task()} onClose={() => {}} />
       </StoreProvider>,
     );
-    const hours = screen.getByLabelText("Horas estimadas") as HTMLInputElement;
+    const hours = screen.getByLabelText("Estimación (h)") as HTMLInputElement;
     expect(hours.disabled).toBe(true);
     expect(hours.value).toBe("10h");
     expect(screen.getByText("Total 10h, la suma de las partes.")).toBeTruthy();

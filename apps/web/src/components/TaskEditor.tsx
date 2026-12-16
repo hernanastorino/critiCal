@@ -43,6 +43,7 @@ import { emptyRoutineDraft, RoutineForm, useRoutineDraft } from "./RoutineForm.j
 import { hoursSummary, RoutineHours } from "./RoutineHours.js";
 import { describeStart, StartAfterField } from "./StartAfterField.js";
 import { useToast } from "./Toast.js";
+import { Actions, FieldRow, QuantityInput, SelectField, TextField } from "./ui/field.js";
 import { PLAN_KEYS, useUndoable } from "./useUndoable.js";
 
 const toLocalInput = (tz: string, t: number) => {
@@ -82,7 +83,7 @@ function FieldError({
   role?: "alert";
 }) {
   return text ? (
-    <p className="meta" id={id} role={role} style={{ color: "var(--critical)" }}>
+    <p className="meta problem" id={id} role={role}>
       {text}
     </p>
   ) : null;
@@ -144,8 +145,6 @@ export function TaskEditor({
 }) {
   const { data, now, dispatch } = useStore();
   const examId = useId();
-  const estimateId = useId();
-  const minimumId = useId();
   const toast = useToast();
   const answer = useUndoable();
   const tz = data.settings.timezone;
@@ -705,7 +704,7 @@ export function TaskEditor({
         </button>
         <h2>{task ? "Editar" : "Nueva"}</h2>
         {!task && (
-          <div className="row" style={{ marginBottom: 12 }}>
+          <div className="row kind-toggle">
             <button
               type="button"
               aria-pressed={kind === "deliverable"}
@@ -728,75 +727,58 @@ export function TaskEditor({
           <RoutineForm state={routineDraft} onAdded={done} />
         ) : (
           <>
-            <label className="field">
-              <span>Nombre</span>
-              <input
-                value={title}
-                aria-invalid={(tried && isBlank(title)) || titleLong ? true : undefined}
-                aria-describedby={
-                  (tried && isBlank(title)) || titleLong ? "title-error" : undefined
-                }
-                onChange={(e) => setTitle(e.target.value)}
-                onKeyDown={(e) => {
-                  // Enter saves, unless it only confirms an IME character.
-                  if (e.key !== "Enter" || e.nativeEvent.isComposing || e.keyCode === 229) return;
-                  e.preventDefault();
-                  save();
-                }}
-                placeholder={kind === "habit" ? "Leer 30 min" : "Parcial Física I"}
+            <TextField
+              label="Nombre"
+              value={title}
+              invalid={(tried && isBlank(title)) || titleLong}
+              errorId="title-error"
+              onChange={(e) => setTitle(e.target.value)}
+              onKeyDown={(e) => {
+                // Enter saves, unless it only confirms an IME character.
+                if (e.key !== "Enter" || e.nativeEvent.isComposing || e.keyCode === 229) return;
+                e.preventDefault();
+                save();
+              }}
+              placeholder={kind === "habit" ? "Leer 30 min" : "Parcial Física I"}
+            />
+            {((tried && isBlank(title)) || titleLong) && (
+              <FieldError
+                id="title-error"
+                text={titleLong ? `Como máximo ${TITLE_MAX} caracteres` : "Poné un nombre"}
+                role={alertRole}
               />
-              {((tried && isBlank(title)) || titleLong) && (
-                <span
-                  className="meta"
-                  id="title-error"
-                  role={alertRole}
-                  style={{ margin: 0, color: "var(--critical)" }}
-                >
-                  {titleLong ? `Como máximo ${TITLE_MAX} caracteres` : "Poné un nombre"}
-                </span>
+            )}
+            <SelectField
+              label="Materia o actividad"
+              value={activityId}
+              invalid={tried && activityMissing}
+              errorId="pick-error"
+              onChange={(e) => setActivityId(e.target.value)}
+            >
+              {activityMissing && (
+                <option value="" disabled>
+                  Elegí…
+                </option>
               )}
-            </label>
-            <label className="field">
-              <span>Materia o actividad</span>
-              <select
-                value={activityId}
-                aria-invalid={tried && activityMissing ? true : undefined}
-                aria-describedby={tried && activityMissing ? "pick-error" : undefined}
-                onChange={(e) => setActivityId(e.target.value)}
-              >
-                {activityMissing && (
-                  <option value="" disabled>
-                    Elegí…
-                  </option>
-                )}
-                {choices.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.name}
-                  </option>
-                ))}
-                <option value="new">+ Nueva…</option>
-              </select>
-            </label>
+              {choices.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                </option>
+              ))}
+              <option value="new">+ Nueva…</option>
+            </SelectField>
             {tried && activityMissing && (
               <FieldError id="pick-error" text="Elegí la materia" role={alertRole} />
             )}
             {activityId === "new" && (
-              <label className="field">
-                <span>Nombre de la materia</span>
-                <input
-                  value={newActivity}
-                  aria-invalid={
-                    newNameLong || (tried && (nameMissing || routineClash)) ? true : undefined
-                  }
-                  aria-describedby={
-                    newNameLong || (tried && (nameMissing || routineClash))
-                      ? "activity-error"
-                      : undefined
-                  }
-                  onChange={(e) => setNewActivity(e.target.value)}
-                  placeholder="Física I"
-                />
-              </label>
+              <TextField
+                label="Nombre de la materia"
+                value={newActivity}
+                invalid={newNameLong || (tried && (nameMissing || routineClash))}
+                errorId="activity-error"
+                onChange={(e) => setNewActivity(e.target.value)}
+                placeholder="Física I"
+              />
             )}
             {activityId === "new" && (newNameLong || (tried && (nameMissing || routineClash))) && (
               <FieldError
@@ -813,31 +795,28 @@ export function TaskEditor({
             )}
             {kind === "deliverable" ? (
               <>
-                <label className="field">
-                  <span>Fecha límite</span>
-                  <input
-                    type="datetime-local"
-                    aria-label="Fecha límite"
-                    value={deadline}
-                    min="2000-01-01T00:00"
-                    max={`${deadlineMaxYear(now)}-12-31T23:59`}
-                    aria-invalid={deadlineError ? true : undefined}
-                    aria-describedby={deadlineError ? "deadline-error" : undefined}
-                    onChange={(e) => {
-                      const v = e.target.value;
-                      setDeadline(v);
-                      setDeadlineUnreal(e.target.validity.badInput);
-                      // A year past the last one is said now, not only when saving (the layout
-                      // would jump under the finger then). Earlier years pass while it is typed.
-                      const year = Number(/^(\d{4,6})-/.exec(v)?.[1]);
-                      setDeadlineError(
-                        year > deadlineMaxYear(now)
-                          ? `Elegí una fecha entre el 1/1/2000 y el 31/12/${deadlineMaxYear(now)}.`
-                          : null,
-                      );
-                    }}
-                  />
-                </label>
+                <TextField
+                  label="Fecha límite"
+                  type="datetime-local"
+                  value={deadline}
+                  min="2000-01-01T00:00"
+                  max={`${deadlineMaxYear(now)}-12-31T23:59`}
+                  invalid={!!deadlineError}
+                  errorId="deadline-error"
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    setDeadline(v);
+                    setDeadlineUnreal(e.target.validity.badInput);
+                    // A year past the last one is said now, not only when saving (the layout
+                    // would jump under the finger then). Earlier years pass while it is typed.
+                    const year = Number(/^(\d{4,6})-/.exec(v)?.[1]);
+                    setDeadlineError(
+                      year > deadlineMaxYear(now)
+                        ? `Elegí una fecha entre el 1/1/2000 y el 31/12/${deadlineMaxYear(now)}.`
+                        : null,
+                    );
+                  }}
+                />
                 {deadlineError && (
                   <p className="meta" id="deadline-error" role={alertRole}>
                     {deadlineError}
@@ -866,12 +845,7 @@ export function TaskEditor({
                   summary={shown > 1}
                 />
                 {startWarning === AFTER_DUE && (
-                  <p
-                    className="meta"
-                    id="start-error"
-                    role={alertRole}
-                    style={{ color: "var(--critical)" }}
-                  >
+                  <p className="meta problem" id="start-error" role={alertRole}>
                     {startWarning}
                   </p>
                 )}
@@ -902,38 +876,30 @@ export function TaskEditor({
                     <span>El día anterior, solo esta materia</span>
                   </label>
                 )}
-                <div className="row">
-                  <label className="field" style={{ flex: 1 }} htmlFor={estimateId}>
-                    <span>Horas estimadas</span>
-                    <input
-                      id={estimateId}
-                      inputMode="text"
-                      value={units.length > 0 ? durationLabel(partsMinutes) : estimateIn}
-                      disabled={units.length > 0}
-                      className={suggested ? "suggested" : undefined}
-                      aria-invalid={estimateShown ? true : undefined}
-                      aria-describedby={estimateShown ? "estimate-error" : undefined}
-                      onChange={(e) => setEstimate(e.target.value)}
-                    />
-                  </label>
-                  <label className="field" style={{ flex: 1 }} htmlFor={minimumId}>
-                    <span>Mínimo (horas)</span>
-                    <input
-                      id={minimumId}
-                      inputMode="text"
-                      value={minimumIn}
-                      className={suggested ? "suggested" : undefined}
-                      aria-invalid={minimumShown ? true : undefined}
-                      aria-describedby={minimumShown ? "minimum-error" : undefined}
-                      onChange={(e) => setMinimum(e.target.value)}
-                    />
-                  </label>
-                </div>
-                {suggested && learned && (
-                  <p className="meta" style={{ margin: "var(--space-2) 0" }}>
-                    {learnedNote(learned, isExam)}
-                  </p>
-                )}
+                <FieldRow>
+                  <TextField
+                    label="Estimación"
+                    unit="h"
+                    inputMode="text"
+                    value={units.length > 0 ? durationLabel(partsMinutes) : estimateIn}
+                    disabled={units.length > 0}
+                    className={suggested ? "suggested" : undefined}
+                    invalid={!!estimateShown}
+                    errorId="estimate-error"
+                    onChange={(e) => setEstimate(e.target.value)}
+                  />
+                  <TextField
+                    label="Mínimo"
+                    unit="h"
+                    inputMode="text"
+                    value={minimumIn}
+                    className={suggested ? "suggested" : undefined}
+                    invalid={!!minimumShown}
+                    errorId="minimum-error"
+                    onChange={(e) => setMinimum(e.target.value)}
+                  />
+                </FieldRow>
+                {suggested && learned && <p className="meta">{learnedNote(learned, isExam)}</p>}
                 <FieldError id="estimate-error" text={estimateShown} role={alertRole} />
                 <FieldError id="minimum-error" text={minimumShown} role={alertRole} />
                 <button
@@ -944,14 +910,10 @@ export function TaskEditor({
                 >
                   Repartir tiempo
                 </button>
-                <fieldset
-                  className="field"
-                  style={{ border: 0, padding: 0, margin: "var(--space-3) 0 0", minWidth: 0 }}
-                >
-                  <legend style={{ padding: 0 }}>Partes (opcional)</legend>
-                  <span className="meta" style={{ margin: 0 }}>
-                    Lo que falta se mide por partes hechas. Con peso, si no llegás se pueden dejar
-                    afuera las que menos pesan.
+                <fieldset className="field parts">
+                  <legend>Partes (opcional)</legend>
+                  <span className="meta flush">
+                    Con peso, si no llegás quedan afuera las que menos pesan.
                   </span>
                   {units.map((u) => (
                     <div key={u.id} className="check">
@@ -961,12 +923,12 @@ export function TaskEditor({
                         {u.title}
                       </span>
                       <span>{u.estimateMinutes} min</span>
-                      <input
+                      <QuantityInput
+                        name={`Peso de ${u.title} en el examen (%)`}
+                        unit="%"
                         inputMode="numeric"
-                        aria-label={`Peso de ${u.title} en el examen (%)`}
-                        placeholder="peso %"
-                        style={{ width: 64 }}
-                        value={u.weight ?? ""}
+                        placeholder="peso"
+                        value={u.weight === undefined ? "" : String(u.weight)}
                         onChange={(e) => {
                           const n = Math.round(Number(e.target.value));
                           const weight =
@@ -986,15 +948,15 @@ export function TaskEditor({
                       </button>
                     </div>
                   ))}
-                  <div className="row" style={{ marginTop: 8 }}>
-                    <input
-                      ref={unitInput}
-                      aria-label="Nueva parte: nombre y minutos entre paréntesis"
+                  <FieldRow>
+                    <TextField
+                      label="Nueva parte"
+                      name="Nueva parte: nombre y minutos entre paréntesis"
+                      grow={3}
+                      inputRef={unitInput}
                       value={unitTitle}
-                      aria-invalid={unitError || partsError ? true : undefined}
-                      aria-describedby={
-                        unitError ? "unit-error" : partsError ? "parts-error" : undefined
-                      }
+                      invalid={!!(unitError || partsError)}
+                      errorId={unitError ? "unit-error" : "parts-error"}
                       onChange={(e) => {
                         setUnitTitle(e.target.value);
                         setUnitError(null);
@@ -1011,57 +973,45 @@ export function TaskEditor({
                     <button type="button" className="btn small" onClick={addUnit}>
                       Agregar
                     </button>
-                  </div>
+                  </FieldRow>
                   {partsSummary(partsMinutes) && (
-                    <p className="meta" id="parts-sum" role="status" style={{ margin: "8px 0 0" }}>
+                    <p className="meta flush" id="parts-sum" role="status">
                       {partsSummary(partsMinutes)}
                     </p>
                   )}
                   {partsError && !unitError && (
-                    <p
-                      className="meta"
-                      id="parts-error"
-                      role={alertRole}
-                      style={{ color: "var(--critical)" }}
-                    >
+                    <p className="meta problem" id="parts-error" role={alertRole}>
                       {partsError}
                     </p>
                   )}
                   {unitError && (
-                    <p
-                      className="meta"
-                      id="unit-error"
-                      role={alertRole}
-                      style={{ color: "var(--critical)" }}
-                    >
+                    <p className="meta problem" id="unit-error" role={alertRole}>
                       {unitError}
                     </p>
                   )}
                 </fieldset>
               </>
             ) : (
-              <div className="row">
-                <label className="field" style={{ flex: 1 }}>
-                  <span>Veces por semana</span>
-                  <input
-                    inputMode="numeric"
-                    value={sessions}
-                    aria-invalid={habit.times ? true : undefined}
-                    aria-describedby={habit.times ? "times-error" : undefined}
-                    onChange={(e) => setSessions(e.target.value)}
-                  />
-                </label>
-                <label className="field" style={{ flex: 1 }}>
-                  <span>Minutos por vez</span>
-                  <input
-                    inputMode="numeric"
-                    value={sessionMin}
-                    aria-invalid={habit.minutes ? true : undefined}
-                    aria-describedby={habit.minutes ? "session-error" : undefined}
-                    onChange={(e) => setSessionMin(e.target.value)}
-                  />
-                </label>
-              </div>
+              <FieldRow>
+                <TextField
+                  label="Veces"
+                  unit="por semana"
+                  inputMode="numeric"
+                  value={sessions}
+                  invalid={!!habit.times}
+                  errorId="times-error"
+                  onChange={(e) => setSessions(e.target.value)}
+                />
+                <TextField
+                  label="Por vez"
+                  unit="min"
+                  inputMode="numeric"
+                  value={sessionMin}
+                  invalid={!!habit.minutes}
+                  errorId="session-error"
+                  onChange={(e) => setSessionMin(e.target.value)}
+                />
+              </FieldRow>
             )}
             {kind === "habit" && (
               <>
@@ -1085,71 +1035,73 @@ export function TaskEditor({
                 />
               </>
             )}
-            <label className="field">
-              <span>Prioridad</span>
-              <select value={priority} onChange={(e) => setPriority(Number(e.target.value))}>
-                <option value={1}>Baja (se recorta primero)</option>
-                <option value={2}>Media</option>
-                <option value={3}>Alta</option>
-              </select>
-            </label>
-            {task?.sourceEventId && (
-              <button
-                type="button"
-                className="btn"
-                style={{ width: "100%" }}
-                onClick={() => {
-                  answer(
-                    "Vuelve a las horas por defecto",
-                    { type: "resetDetected", taskId: task.id },
-                    PLAN_KEYS,
-                    {
-                      tasks: [data.tasks.find((t) => t.id === task.id) ?? task],
-                    },
-                  );
-                  done();
-                }}
-              >
-                Volver a las horas por defecto
-              </button>
-            )}
+            <SelectField
+              label="Prioridad"
+              value={priority}
+              onChange={(e) => setPriority(Number(e.target.value))}
+            >
+              <option value={1}>Baja (se recorta primero)</option>
+              <option value={2}>Media</option>
+              <option value={3}>Alta</option>
+            </SelectField>
             {shown > 1 && (
-              <p className="meta" role="alert" style={{ color: "var(--critical)" }}>
+              <p className="meta problem" role="alert">
                 Hay {shown} campos para corregir: están marcados arriba.
               </p>
             )}
-            <div className="row">
-              {task && (
+            <Actions>
+              {task?.sourceEventId && (
                 <button
                   type="button"
-                  className="btn missed"
+                  className="btn"
                   onClick={() => {
-                    dispatch({ type: "saveTask", task: { ...task, status: "dropped" } });
-                    toast.show(`${clipName(task.title)} archivada`, {
-                      full: `${task.title} archivada`,
-                      undo: () =>
-                        dispatch({
-                          type: "unarchive",
-                          taskId: task.id,
-                          status: task.status === "done" ? "done" : "active",
-                        }),
-                    });
+                    answer(
+                      "Vuelve a las horas por defecto",
+                      { type: "resetDetected", taskId: task.id },
+                      PLAN_KEYS,
+                      {
+                        tasks: [data.tasks.find((t) => t.id === task.id) ?? task],
+                      },
+                    );
                     done();
                   }}
                 >
-                  Archivar
+                  Volver a las horas por defecto
                 </button>
               )}
-              <button
-                type="button"
-                className="btn primary"
-                aria-disabled={startBlocked || hoursBlocked ? true : undefined}
-                aria-busy={save.busy || undefined}
-                onClick={() => save()}
-              >
-                {save.busy ? "Guardando…" : "Guardar"}
-              </button>
-            </div>
+              <div className="row">
+                {task && (
+                  <button
+                    type="button"
+                    className="btn missed"
+                    onClick={() => {
+                      dispatch({ type: "saveTask", task: { ...task, status: "dropped" } });
+                      toast.show(`${clipName(task.title)} archivada`, {
+                        full: `${task.title} archivada`,
+                        undo: () =>
+                          dispatch({
+                            type: "unarchive",
+                            taskId: task.id,
+                            status: task.status === "done" ? "done" : "active",
+                          }),
+                      });
+                      done();
+                    }}
+                  >
+                    Archivar
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="btn primary"
+                  aria-disabled={startBlocked || hoursBlocked ? true : undefined}
+                  aria-busy={save.busy || undefined}
+                  onClick={() => save()}
+                >
+                  {save.busy ? "Guardando…" : "Guardar"}
+                </button>
+              </div>
+            </Actions>
           </>
         )}
       </div>

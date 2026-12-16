@@ -122,7 +122,7 @@ describe("el formulario muestra un solo número", () => {
         <TaskEditor task={task} onClose={vi.fn()} />
       </StoreProvider>,
     );
-    const field = screen.getByLabelText<HTMLInputElement>("Horas estimadas");
+    const field = screen.getByLabelText<HTMLInputElement>("Estimación (h)");
     expect(field.disabled).toBe(true);
     expect(field.value).toBe("4h30");
     expect(screen.getByText("Total 4h30, la suma de las partes.")).toBeTruthy();

@@ -9,7 +9,7 @@ test("una rutina no acepta más minutos que los que le faltan esta semana", asyn
   await openSettingsPage(page, "Rutinas");
   await sheet(page).getByRole("button", { name: /^Gym/ }).first().click();
   // El tope sale del aviso del campo: la hoja ya no dice «faltan» en minutos.
-  const campo = sheet(page).getByLabel("Le dediqué (minutos)");
+  const campo = sheet(page).getByLabel("Le dediqué (min)");
   await campo.fill("1440");
   await expect(campo).toHaveAttribute("aria-invalid", "true");
   const aviso = (await sheet(page).getByRole("alert").textContent()) ?? "";
@@ -20,7 +20,7 @@ test("una rutina no acepta más minutos que los que le faltan esta semana", asyn
   );
   await sheet(page).getByRole("button", { name: "Guardar avance" }).click({ force: true });
   await expect(toast(page)).toBeHidden();
-  await expect(sheet(page).getByLabel("Le dediqué (minutos)")).toBeVisible();
+  await expect(sheet(page).getByLabel("Le dediqué (min)")).toBeVisible();
 
   await campo.fill(String(tope));
   await expect(campo).not.toHaveAttribute("aria-invalid", "true");
@@ -30,6 +30,6 @@ test("una rutina no acepta más minutos que los que le faltan esta semana", asyn
   // Completa: ya no se ofrece registrar.
   await sheet(page).getByRole("button", { name: /^Gym/ }).first().click();
   await expect(sheet(page).getByText(/ya está completa/)).toBeVisible();
-  await expect(sheet(page).getByLabel("Le dediqué (minutos)")).toHaveCount(0);
+  await expect(sheet(page).getByLabel("Le dediqué (min)")).toHaveCount(0);
   await expect(sheet(page).getByRole("button", { name: "Guardar avance" })).toHaveCount(0);
 });

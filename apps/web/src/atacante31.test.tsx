@@ -52,7 +52,7 @@ describe("Lugares: «Cancelar»", () => {
 });
 
 describe("rutina pausada", () => {
-  it("no deja suelto el campo «Le dediqué (minutos)»", () => {
+  it("no deja suelto el campo «Le dediqué»", () => {
     render(
       <StoreProvider initial={start} persist={false} fixedNow={NOW}>
         <ToastProvider>
@@ -62,11 +62,11 @@ describe("rutina pausada", () => {
       </StoreProvider>,
     );
     fireEvent.click(screen.getByLabelText(/^Gym,/));
-    expect(screen.getByText("Le dediqué (minutos)")).toBeTruthy();
+    expect(screen.getByText("Le dediqué")).toBeTruthy();
     fireEvent.click(within(screen.getByRole("dialog", { name: "Gym" })).getByText("Pausar…"));
     fireEvent.click(screen.getByText("Hasta que lo reactive"));
     fireEvent.click(screen.getByLabelText(/^Gym,/));
-    expect(screen.queryByText("Le dediqué (minutos)")).toBeNull();
+    expect(screen.queryByText("Le dediqué")).toBeNull();
     expect(screen.queryByText("Registrar avance")).toBeNull();
   });
 });

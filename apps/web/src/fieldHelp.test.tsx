@@ -40,7 +40,8 @@ describe("ayuda bajo los campos", () => {
     expect(screen.getByLabelText("Margen").getAttribute("aria-describedby")).toBeNull();
   });
 
-  it("las reglas explican el margen y el máximo de materias", () => {
+  // Help is minimal (SPEC §14): the margin says what it adds to; the maximum says it all.
+  it("las reglas explican el margen, y el máximo de materias no repite su etiqueta", () => {
     render(
       <ToastProvider>
         <StoreProvider initial={emptyData} persist={false}>
@@ -49,6 +50,6 @@ describe("ayuda bajo los campos", () => {
       </ToastProvider>,
     );
     expect(described(screen.getByLabelText(/Margen antes de cada evento/))[0]).toMatch(/traslado/);
-    expect(described(screen.getByLabelText(/Máximo de materias/))[0]).toMatch(/materias/);
+    expect(screen.getByLabelText(/Máximo de materias/).getAttribute("aria-describedby")).toBeNull();
   });
 });

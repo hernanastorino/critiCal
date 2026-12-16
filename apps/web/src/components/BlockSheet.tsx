@@ -11,6 +11,7 @@ import { EventTrip, PlaceClash } from "./EventTrip.js";
 import { Marks } from "./icons.js";
 import { useModal } from "./modal.js";
 import { useToast } from "./Toast.js";
+import { Actions, RangeField } from "./ui/field.js";
 import { useCheckIn } from "./useCheckIn.js";
 import type { Item } from "./Week.js";
 
@@ -111,22 +112,23 @@ function BlockRun({
         </section>
       ))}
       {releasable.length > 1 && (
-        <button
-          type="button"
-          className="btn run-release"
-          style={{ width: "100%" }}
-          onClick={() => {
-            dispatch({ type: "unpinAll", blockIds: releasable.map((b) => b.id) });
-            toast.show(`Soltaste ${releasable.length} bloques · el plan los reacomodó`, {
-              undo: () => {
-                dispatch({ type: "undoPlan" });
-              },
-            });
-            onDone();
-          }}
-        >
-          Soltar todo
-        </button>
+        <Actions className="run-release">
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              dispatch({ type: "unpinAll", blockIds: releasable.map((b) => b.id) });
+              toast.show(`Soltaste ${releasable.length} bloques · el plan los reacomodó`, {
+                undo: () => {
+                  dispatch({ type: "undoPlan" });
+                },
+              });
+              onDone();
+            }}
+          >
+            Soltar todo
+          </button>
+        </Actions>
       )}
     </>
   );
@@ -145,15 +147,11 @@ function EventDetail({ item }: { item: Extract<Item, { kind: "event" }> }) {
         {!e.busy && " · no bloquea tiempo"}
       </p>
       {e.link ? (
-        <a
-          className="btn primary"
-          href={e.link}
-          target="_blank"
-          rel="noreferrer"
-          style={{ display: "block" }}
-        >
-          Abrir en {e.source === "icloud" ? "iCloud" : "Google Calendar"}
-        </a>
+        <Actions>
+          <a className="btn primary" href={e.link} target="_blank" rel="noreferrer">
+            Abrir en {e.source === "icloud" ? "iCloud" : "Google Calendar"}
+          </a>
+        </Actions>
       ) : (
         <p className="meta">
           {e.busy
@@ -256,17 +254,18 @@ export function CheckInForm({
         <>
           <p className="meta">Ya registrado: {answerText(answered)}</p>
           {/* The log only grows: a correction is a new answer, the old one stays in it. */}
-          <button
-            type="button"
-            className="btn"
-            style={{ width: "100%" }}
-            onClick={() => {
-              setUnits(declared);
-              setCorrecting(true);
-            }}
-          >
-            Corregir
-          </button>
+          <Actions>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => {
+                setUnits(declared);
+                setCorrecting(true);
+              }}
+            >
+              Corregir
+            </button>
+          </Actions>
         </>
       ) : !answered && block.start > now ? (
         <>
@@ -277,26 +276,25 @@ export function CheckInForm({
             <p className="meta">{skipLoss(length, dayMonth(tz, task.deadline))}</p>
           )}
           {isPinned(block) && (
-            <button
-              type="button"
-              className="btn"
-              style={{ width: "100%" }}
-              onClick={() => {
-                dispatch({ type: "unpin", blockId: block.id });
-                onDone();
-              }}
-            >
-              Soltar
-            </button>
+            <Actions>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => {
+                  dispatch({ type: "unpin", blockId: block.id });
+                  onDone();
+                }}
+              >
+                Soltar
+              </button>
+            </Actions>
           )}
         </>
       ) : (
         <>
           {pendingUnits.length > 0 && (
-            <div style={{ marginBottom: 14 }}>
-              <div className="section-title" style={{ margin: "4px 0" }}>
-                ¿Qué llegaste a hacer?
-              </div>
+            <div>
+              <div className="section-title">¿Qué llegaste a hacer?</div>
               {pendingUnits.map((u) => (
                 <label key={u.id} className="check">
                   <input
@@ -308,48 +306,46 @@ export function CheckInForm({
                       )
                     }
                   />
-                  {u.title}{" "}
-                  <span className="meta" style={{ margin: 0, whiteSpace: "nowrap" }}>
-                    {hours(u.estimateMinutes)}
-                  </span>
+                  {u.title} <span className="meta flush nowrap">{hours(u.estimateMinutes)}</span>
                 </label>
               ))}
             </div>
           )}
           {partial ? (
             <>
-              <label className="field">
-                <span>¿Cuánto del bloque usaste? {percent} %</span>
-                <input
-                  type="range"
-                  min={10}
-                  max={90}
-                  step={10}
-                  value={percent}
-                  onChange={(e) => setPercent(Number(e.target.value))}
-                />
-              </label>
-              <div className="row">
-                <button type="button" className="btn" onClick={() => setPartial(false)}>
-                  Volver
-                </button>
-                <button type="button" className="btn primary" onClick={() => send("partial")}>
-                  Guardar parcial
-                </button>
-              </div>
+              <RangeField
+                label={`¿Cuánto del bloque usaste? ${percent} %`}
+                min={10}
+                max={90}
+                step={10}
+                value={percent}
+                onChange={(e) => setPercent(Number(e.target.value))}
+              />
+              <Actions>
+                <div className="row">
+                  <button type="button" className="btn" onClick={() => setPartial(false)}>
+                    Volver
+                  </button>
+                  <button type="button" className="btn primary" onClick={() => send("partial")}>
+                    Guardar parcial
+                  </button>
+                </div>
+              </Actions>
             </>
           ) : (
-            <div className="row">
-              <button type="button" className="btn done" onClick={() => send("done")}>
-                <Marks.done /> Hecho
-              </button>
-              <button type="button" className="btn" onClick={() => setPartial(true)}>
-                <Marks.partial /> Parcial
-              </button>
-              <button type="button" className="btn missed" onClick={() => send("missed")}>
-                <Marks.missed /> No
-              </button>
-            </div>
+            <Actions>
+              <div className="row">
+                <button type="button" className="btn done" onClick={() => send("done")}>
+                  <Marks.done /> Hecho
+                </button>
+                <button type="button" className="btn" onClick={() => setPartial(true)}>
+                  <Marks.partial /> Parcial
+                </button>
+                <button type="button" className="btn missed" onClick={() => send("missed")}>
+                  <Marks.missed /> No
+                </button>
+              </div>
+            </Actions>
           )}
         </>
       )}

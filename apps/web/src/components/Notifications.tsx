@@ -1,10 +1,11 @@
 import { useEffect, useId, useState } from "react";
 import { useSync } from "../Connected.js";
 import { hhmmToMinutes, minutesToHhmm } from "../format.js";
-import { CRITICAL, NOTIFY_DEFAULTS, type NotificationPrefs } from "../model.js";
+import { NOTIFY_DEFAULTS, type NotificationPrefs } from "../model.js";
 import { disablePush, enablePush, type PushState, pushState } from "../push.js";
 import { useStore } from "../store.js";
 import { Section } from "./Section.js";
+import { Actions, TextField } from "./ui/field.js";
 
 const STATE_TEXT: Record<Exclude<PushState, "on" | "off">, string> = {
   unsupported: "Este navegador no permite notificaciones.",
@@ -59,22 +60,19 @@ export function Notifications() {
       ) : state && state !== "on" && state !== "off" ? (
         <p className="meta">{STATE_TEXT[state]}</p>
       ) : (
-        <button
-          type="button"
-          className={`btn${state === "on" ? "" : " primary"}`}
-          style={{ width: "100%" }}
-          disabled={busy || state === null}
-          onClick={() => void toggle()}
-        >
-          {state === "on" ? "Desactivar en este dispositivo" : "Activar en este dispositivo"}
-        </button>
+        <Actions>
+          <button
+            type="button"
+            className={`btn${state === "on" ? "" : " primary"}`}
+            disabled={busy || state === null}
+            onClick={() => void toggle()}
+          >
+            {state === "on" ? "Desactivar en este dispositivo" : "Activar en este dispositivo"}
+          </button>
+        </Actions>
       )}
-      {error && (
-        <p className="meta" style={{ color: CRITICAL }}>
-          {error}
-        </p>
-      )}
-      <div className="check" style={{ padding: 0 }}>
+      {error && <p className="meta problem">{error}</p>}
+      <div className="check flush">
         {/* The whole line is the label: its box is the 44 px touch target of the checkbox. */}
         <label className="check" htmlFor="notif-critical" style={{ flex: 1 }}>
           <input
@@ -89,7 +87,7 @@ export function Notifications() {
         <select
           aria-label="Minutos antes"
           disabled={!sync}
-          style={{ width: "auto" }}
+          className="auto-width"
           value={prefs.leadMinutes}
           onChange={(e) => save({ leadMinutes: Number(e.target.value) })}
         >
@@ -124,17 +122,14 @@ export function Notifications() {
           Planificación semanal del domingo
         </span>
       </label>
-      <div className="check">
-        <span style={{ flex: 1 }}>Hora del recordatorio</span>
-        <input
-          type="time"
-          aria-label="Hora del recordatorio"
-          disabled={!sync || !prefs.sunday}
-          style={{ width: "auto" }}
-          value={minutesToHhmm(prefs.sundayAt)}
-          onChange={(e) => save({ sundayAt: hhmmToMinutes(e.target.value) })}
-        />
-      </div>
+      <TextField
+        label="Hora del recordatorio"
+        type="time"
+        className="time-field"
+        disabled={!sync || !prefs.sunday}
+        value={minutesToHhmm(prefs.sundayAt)}
+        onChange={(e) => save({ sundayAt: hhmmToMinutes(e.target.value) })}
+      />
     </Section>
   );
 }
