@@ -109,6 +109,10 @@ export function Silos() {
           )}
         </div>
         <span className="name">{p.task.title}</span>
+        {/* The amount in large type beside the capsule: drawn only by Liquid Glass (glass.css). */}
+        <span className="silo-left" aria-hidden="true">
+          {hours(p.remainingMinutes)}
+        </span>
         <span className={`due${overdue ? " overdue" : ""}`}>
           {overdue ? `Venció · ${due}` : due}
         </span>

@@ -276,10 +276,10 @@
   color: rgb(255 255 255);
 }
 
-/* The screen titles grow to the mockup's size; only they use --text-2xl, and the week's
-   range keeps its own clamp. */
+/* The screen titles grow to the mockup's size (34 px); only they use --text-2xl, and the
+   week's range keeps its own clamp. */
 :root[data-ui="glass"] .header {
-  --text-2xl: var(--text-3xl);
+  --text-2xl: min(2.125rem, 48px);
 }
 
 /* A lone tool in a header is a glass circle (mockup .ib on .g). */
@@ -468,7 +468,8 @@
 
 :root[data-ui="glass"] .section-title {
   font-size: var(--text-s);
-  letter-spacing: 0.03em;
+  letter-spacing: 0;
+  text-transform: none;
   margin-inline: var(--space-4);
 }
 
@@ -682,28 +683,19 @@
     inset 0 0 0 1px var(--lg-edge);
 }
 
-/* ---------- Silos: each one a card around its capsule ---------- */
+/* ---------- Silos: two cards a row, the capsule on the left of the words (mockup .silo) ---------- */
 
-:root[data-ui="glass"] .silo {
-  padding: var(--space-3) var(--space-2) var(--space-4);
-  border-radius: var(--radius-card);
-  background: var(--lg-card);
-  transition: transform var(--dur-spring) var(--spring);
+:root[data-ui="glass"] .silos {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr));
+  gap: var(--space-3);
 }
 
-:root[data-ui="glass"] .silo:active {
-  transform: scale(0.97);
-}
-
-:root[data-ui="glass"] .silo:has(.tank.critical) {
-  box-shadow: inset 0 0 0 2px var(--critical);
-}
-
+/* The capsule: a pale tint of its colour, filled solid; the amount is beside it, in words. */
 :root[data-ui="glass"] .tank {
-  width: 48px;
-  height: 160px;
+  width: 34px;
+  height: 128px;
   border-radius: var(--radius-pill);
-  background: var(--lg-field);
+  background: color-mix(in srgb, var(--c) 16%, var(--lg-card));
   box-shadow: none;
 }
 
@@ -712,19 +704,165 @@
   box-shadow: none;
 }
 
+:root[data-ui="glass"] .tank .total,
+:root[data-ui="glass"] .tank .left {
+  display: none;
+}
+
 :root[data-ui="glass"] .fill {
   border-radius: var(--radius-pill);
   background: var(--c);
 }
 
+:root[data-ui="glass"] .silo {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr);
+  grid-auto-rows: min-content;
+  align-content: start;
+  justify-items: start;
+  gap: var(--space-1) var(--space-3);
+  min-height: 176px;
+  padding: 14px;
+  border-radius: var(--radius-card);
+  background: var(--lg-card);
+  text-align: left;
+  transition: transform var(--dur-spring) var(--spring);
+}
+
+:root[data-ui="glass"] .silo:active {
+  transform: scale(0.97);
+}
+
+:root[data-ui="glass"] .silo > .tank {
+  grid-column: 1;
+  grid-row: 1 / span 6;
+}
+
+:root[data-ui="glass"] .silo > :not(.tank) {
+  grid-column: 2;
+}
+
+:root[data-ui="glass"] .silo .name {
+  font-size: min(0.9375rem, 22px);
+  font-weight: 700;
+  text-align: left;
+}
+
+:root[data-ui="glass"] .silo .due {
+  font-size: var(--text-xs);
+}
+
+:root[data-ui="glass"] .silo .due.fit {
+  order: 1;
+}
+
+:root[data-ui="glass"] .silo-left {
+  display: block;
+  order: 2;
+  margin-top: var(--space-2);
+  font-size: min(1.375rem, 30px);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+:root[data-ui="glass"] .silo .due:not(.fit) {
+  order: 3;
+}
+
+/* «Nueva»: an empty card with a dashed edge, the plus in the middle. */
+:root[data-ui="glass"] .silo:has(> .add-tank) {
+  grid-template-columns: minmax(0, 1fr);
+  place-content: center;
+  justify-items: center;
+  background: transparent;
+  box-shadow: inset 0 0 0 2px var(--line);
+  color: var(--ink-soft);
+}
+
+:root[data-ui="glass"] .silo:has(> .add-tank) > * {
+  grid-column: 1;
+}
+
+:root[data-ui="glass"] .silo:has(> .add-tank) .name {
+  font-weight: 600;
+}
+
+/* A silo running out gets a red ring, as on the mockup. */
+:root[data-ui="glass"] .silo:has(.tank.critical) {
+  box-shadow: inset 0 0 0 2px var(--critical);
+}
+
 :root[data-ui="glass"] .add-tank {
-  width: 48px;
-  height: 160px;
-  border-radius: var(--radius-pill);
+  width: auto;
+  height: auto;
+  border: 0;
+  line-height: 1;
 }
 
 :root[data-ui="glass"] .past-silos .tank {
-  height: 120px;
+  height: 96px;
+}
+
+/* ---------- Bandeja: answers beside what they answer (labels: .section-title above) ---------- */
+
+/* The options: title and line on the left, «Elegir» on the right, with no drawing. */
+:root[data-ui="glass"] .card:has(> .roy-line + .btn) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: var(--space-3);
+  align-items: center;
+}
+
+:root[data-ui="glass"] .card:has(> .roy-line + .btn) > .btn {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  margin: 0;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+/* «¿Cómo te fue?»: the three answers are round buttons on the right of the block. */
+:root[data-ui="glass"] .card.swipeable {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: var(--space-3);
+  align-items: center;
+}
+
+:root[data-ui="glass"] .card.swipeable > * {
+  grid-column: 1 / -1;
+}
+
+:root[data-ui="glass"] .card.swipeable > .title,
+:root[data-ui="glass"] .card.swipeable > .meta {
+  grid-column: 1;
+  margin-bottom: 0;
+}
+
+:root[data-ui="glass"] .card.swipeable > .row:has(> .btn.done) {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  gap: 6px;
+  margin: 0;
+}
+
+:root[data-ui="glass"] .card.swipeable > .row:has(> .btn.done) > .btn {
+  flex: none;
+  width: 40px;
+  min-width: 40px;
+  height: 40px;
+  min-height: 40px;
+  padding: 0;
+  border-radius: var(--radius-round);
+}
+
+:root[data-ui="glass"] .card .roy-line .roy-slot {
+  display: none;
+}
+
+:root[data-ui="glass"] .card .roy-line .meta {
+  margin: 0;
 }
 
 /* ---------- Notices (toasts): glass capsules ---------- */

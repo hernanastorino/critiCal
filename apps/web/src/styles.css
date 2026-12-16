@@ -1343,6 +1343,11 @@ input[type="radio"]:disabled {
   color: var(--ink-soft);
 }
 
+/* The amount beside the capsule: drawn only by the Liquid Glass look (glass.css). */
+.silo-left {
+  display: none;
+}
+
 .add-tank {
   width: 64px;
   height: 200px;
