@@ -339,7 +339,7 @@
   display: none;
 }
 
-:root[data-ui="glass"] .week-nav h1.range {
+:root[data-ui="glass"] .week-nav .range {
   width: auto;
   min-width: 92px;
   padding-inline: 2px;
