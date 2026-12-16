@@ -33,6 +33,10 @@ export function loadingText(
     : `${base}…`;
 }
 
+/** The kinds' animations, read by key without a computed property (`LOADING_ANIM`). */
+const ANIM_BY_KIND = new Map(Object.entries(LOADING_ANIM) as [LoadingKind, RoyAnim][]);
+const animOf = (kind: LoadingKind): RoyAnim => ANIM_BY_KIND.get(kind) ?? "cascada";
+
 /** Roy in the shape of the wait; with Liquid Glass, the mockup's six swaying bars. */
 function Mascot({
   kind,
@@ -46,12 +50,12 @@ function Mascot({
   glass: boolean;
 }) {
   if (glass) return <RoyBars />;
-  if (!inline) return <Roy anim={LOADING_ANIM[kind]} size={168} maxWidth={240} />;
+  if (!inline) return <Roy anim={animOf(kind)} size={168} maxWidth={240} />;
   // Next to a line of text only wide shapes read: the ladder goes on its side, and
   // the accordion (tall and thin) gives way to it.
   return (
     <Roy
-      anim={kind === "ai" ? "cascada" : LOADING_ANIM[kind]}
+      anim={kind === "ai" ? "cascada" : animOf(kind)}
       size={large ? 60 : 30}
       maxWidth={large ? 208 : 104}
       flat
