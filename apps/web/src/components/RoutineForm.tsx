@@ -132,7 +132,7 @@ function FigureField({
   /** «times» or «minutes»: the id of its error. */
   id: string;
   /** Only when there is something the label cannot say (how the minutes are rounded). */
-  help?: string;
+  help?: string | null;
   onChange: Dispatch<string>;
   onEnter: Enter;
 }) {
