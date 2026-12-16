@@ -57,12 +57,12 @@ const hojasClasicas = (page: Page): Promise<string[]> =>
 /** Tarjetas, grupos de Ajustes y silos: radio de vidrio (los calendarios tienen el suyo). */
 const tarjetasClasicas = (page: Page): Promise<string[]> =>
   page.evaluate(() =>
-    [...document.querySelectorAll(".card:not(.prefs), .settings-group, .silo, .checkins")]
+    [...document.querySelectorAll(".card:not(.prefs), .settings-group, .silo")]
       .filter((el) => {
         const r = el.getBoundingClientRect();
         const oculta = getComputedStyle(el).visibility === "hidden";
-        // Los «¿Cómo te fue?» son filas de una sola tarjeta: la redonda es .checkins.
-        const fila = el.parentElement?.classList.contains("checkins");
+        // Los «¿Cómo te fue?» son filas de una sola tarjeta: solo la primera tiene el radio arriba.
+        const fila = el.matches(".swipeable + .swipeable");
         return r.width > 0 && r.height > 0 && !oculta && !el.closest(".calendars") && !fila;
       })
       .map((el) => ({ el, radio: Number.parseFloat(getComputedStyle(el).borderTopLeftRadius) }))
@@ -159,12 +159,11 @@ test.describe("Liquid Glass", () => {
   test("la barra de arriba entra entera y Bandeja tiene su engranaje", async ({ page }) => {
     await conVidrio(page);
     await openDemo(page);
-    const derecha = await page.evaluate(() => {
-      const el = document.querySelector(".week-tools");
-      if (!el) throw new Error("no hay herramientas");
-      return Math.round(window.innerWidth - el.getBoundingClientRect().right);
-    });
-    expect(derecha).toBeGreaterThanOrEqual(0);
+    const caja = await page.locator(".week-tools").boundingBox();
+    expect(caja).not.toBeNull();
+    expect(Math.round((caja?.x ?? 0) + (caja?.width ?? 0))).toBeLessThanOrEqual(
+      page.viewportSize()?.width ?? 0,
+    );
     await goTab(page, "Bandeja");
     await page.locator(".screen .header").getByRole("button", { name: "Ajustes" }).click();
     await expect(sheet(page)).toBeVisible();

@@ -839,6 +839,13 @@
   grid-template-columns: minmax(0, 1fr) auto;
   column-gap: var(--space-3);
   align-items: center;
+  margin-block: 0;
+  border-radius: 0;
+  padding: var(--space-3) var(--space-4) var(--space-3) calc(var(--space-4) + 16px);
+  background:
+    linear-gradient(var(--c, var(--ink-soft)), var(--c, var(--ink-soft))) var(--space-4) 50% / 6px
+    calc(100% - 2 * var(--space-3)) no-repeat,
+    var(--lg-card);
 }
 
 :root[data-ui="glass"] .card.swipeable > * {
@@ -868,26 +875,21 @@
   border-radius: var(--radius-round);
 }
 
-:root[data-ui="glass"] .checkins {
-  margin-bottom: var(--space-3);
-  border-radius: var(--radius-card);
-  background: var(--lg-card);
-  overflow: hidden;
-}
-
-/* «¿Cómo te fue?» is one card (mockup): each block a row with its colour bar, a hairline
-   between rows. */
-:root[data-ui="glass"] .checkins > .card.swipeable {
-  margin: 0;
-  border-radius: 0;
-  padding: var(--space-3) var(--space-4) var(--space-3) calc(var(--space-4) + 16px);
-  background:
-    linear-gradient(var(--c, var(--ink-soft)), var(--c, var(--ink-soft))) var(--space-4) 50% / 6px
-    calc(100% - 2 * var(--space-3)) no-repeat;
-}
-
-:root[data-ui="glass"] .checkins > .card.swipeable + .card.swipeable {
+/* «¿Cómo te fue?» also reads as one card (mockup): the rows touch, each with its colour bar,
+   a hairline between them, and only the ends of the run are rounded. */
+:root[data-ui="glass"] .swipeable + .swipeable {
   border-top: 1px solid var(--line);
+}
+
+:root[data-ui="glass"] .swipeable:not(.swipeable + .swipeable) {
+  border-top-left-radius: var(--radius-card);
+  border-top-right-radius: var(--radius-card);
+}
+
+:root[data-ui="glass"] .swipeable:not(:has(+ .swipeable)) {
+  margin-bottom: var(--space-3);
+  border-bottom-left-radius: var(--radius-card);
+  border-bottom-right-radius: var(--radius-card);
 }
 
 :root[data-ui="glass"] .card .roy-line .roy-slot {

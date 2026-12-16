@@ -797,98 +797,92 @@ export function Inbox({
         ))}
 
         {pending.length > 0 && <div className="section-title">¿Cómo te fue?</div>}
-        {/* One card for all of them in Liquid Glass; in Clásica the wrapper is not drawn. */}
-        {pending.length > 0 && (
-          <div className="checkins">
-            {pending.map((b) => (
-              <div
-                key={b.id}
-                className="card swipeable"
-                data-block-id={b.id}
-                style={{ ["--c" as string]: colorOf(b) }}
-                {...swipeAnswer((status) => quick(b, status))}
-              >
+        {pending.map((b) => (
+          <div
+            key={b.id}
+            className="card swipeable"
+            data-block-id={b.id}
+            style={{ ["--c" as string]: colorOf(b) }}
+            {...swipeAnswer((status) => quick(b, status))}
+          >
+            <button
+              type="button"
+              className="title"
+              onClick={() => setOpen(b)}
+              style={{ textAlign: "left" }}
+            >
+              {titleOf(b)} ›
+            </button>
+            <p className="meta">
+              {dayAndTime(tz, b.start)} – {time(tz, b.end)} · {hours((b.end - b.start) / MINUTE)}
+            </p>
+            {choosing === b.id ? (
+              <>
+                <div className="row" style={{ flexWrap: "wrap" }}>
+                  {pendingParts(b).map((u) => (
+                    <button
+                      key={u.id}
+                      type="button"
+                      className={`chip part-chip${picked.includes(u.id) ? " on" : ""}`}
+                      aria-pressed={picked.includes(u.id)}
+                      onClick={() => {
+                        // A double tap on ✓ must not land on the part that appears under it.
+                        if (justAnswered()) return;
+                        setPicked(
+                          picked.includes(u.id)
+                            ? picked.filter((x) => x !== u.id)
+                            : [...picked, u.id],
+                        );
+                      }}
+                    >
+                      {u.title}
+                    </button>
+                  ))}
+                </div>
+                <div className="row">
+                  <button type="button" className="btn" onClick={() => setChoosing(null)}>
+                    Volver
+                  </button>
+                  <button
+                    type="button"
+                    className="btn primary"
+                    disabled={picked.length === 0}
+                    onClick={() => confirmParts(b)}
+                  >
+                    Anotar hecho
+                  </button>
+                </div>
+              </>
+            ) : (
+              <div className="row">
                 <button
                   type="button"
-                  className="title"
-                  onClick={() => setOpen(b)}
-                  style={{ textAlign: "left" }}
+                  className="btn done"
+                  aria-label={`Hecho: ${titleOf(b)}, ${dayAndTime(tz, b.start)}`}
+                  onClick={() => quick(b, "done")}
                 >
-                  {titleOf(b)} ›
+                  <Marks.done />
                 </button>
-                <p className="meta">
-                  {dayAndTime(tz, b.start)} – {time(tz, b.end)} ·{" "}
-                  {hours((b.end - b.start) / MINUTE)}
-                </p>
-                {choosing === b.id ? (
-                  <>
-                    <div className="row" style={{ flexWrap: "wrap" }}>
-                      {pendingParts(b).map((u) => (
-                        <button
-                          key={u.id}
-                          type="button"
-                          className={`chip part-chip${picked.includes(u.id) ? " on" : ""}`}
-                          aria-pressed={picked.includes(u.id)}
-                          onClick={() => {
-                            // A double tap on ✓ must not land on the part that appears under it.
-                            if (justAnswered()) return;
-                            setPicked(
-                              picked.includes(u.id)
-                                ? picked.filter((x) => x !== u.id)
-                                : [...picked, u.id],
-                            );
-                          }}
-                        >
-                          {u.title}
-                        </button>
-                      ))}
-                    </div>
-                    <div className="row">
-                      <button type="button" className="btn" onClick={() => setChoosing(null)}>
-                        Volver
-                      </button>
-                      <button
-                        type="button"
-                        className="btn primary"
-                        disabled={picked.length === 0}
-                        onClick={() => confirmParts(b)}
-                      >
-                        Anotar hecho
-                      </button>
-                    </div>
-                  </>
-                ) : (
-                  <div className="row">
-                    <button
-                      type="button"
-                      className="btn done"
-                      aria-label={`Hecho: ${titleOf(b)}, ${dayAndTime(tz, b.start)}`}
-                      onClick={() => quick(b, "done")}
-                    >
-                      <Marks.done />
-                    </button>
-                    <button
-                      type="button"
-                      className="btn"
-                      aria-label={`Hice una parte: ${titleOf(b)}, ${dayAndTime(tz, b.start)}`}
-                      onClick={() => setOpen(b)}
-                    >
-                      <Marks.partial />
-                    </button>
-                    <button
-                      type="button"
-                      className="btn missed"
-                      aria-label={`No hecho: ${titleOf(b)}, ${dayAndTime(tz, b.start)}`}
-                      onClick={() => quick(b, "missed")}
-                    >
-                      <Marks.missed />
-                    </button>
-                  </div>
-                )}
+                <button
+                  type="button"
+                  className="btn"
+                  aria-label={`Hice una parte: ${titleOf(b)}, ${dayAndTime(tz, b.start)}`}
+                  onClick={() => setOpen(b)}
+                >
+                  <Marks.partial />
+                </button>
+                <button
+                  type="button"
+                  className="btn missed"
+                  aria-label={`No hecho: ${titleOf(b)}, ${dayAndTime(tz, b.start)}`}
+                  onClick={() => quick(b, "missed")}
+                >
+                  <Marks.missed />
+                </button>
               </div>
-            ))}
+            )}
           </div>
-        )}
+        ))}
       </div>
       {editing && (
         <TaskEditor
