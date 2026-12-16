@@ -1,6 +1,6 @@
 import { type CSSProperties, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useSync } from "../Connected.js";
-import { isTentative, visibleEvents } from "../calendars.js";
+import { isTentative, normalize, visibleEvents } from "../calendars.js";
 import { dropTarget, keyboardLanding, nearestFree } from "../drag.js";
 import {
   addDays,
@@ -44,6 +44,7 @@ import {
 } from "../planning.js";
 import { blockRuns } from "../runs.js";
 import { useStore } from "../store.js";
+import { subjectFor } from "../subjects.js";
 import { BlockSheet } from "./BlockSheet.js";
 import { SyncDot } from "./Calendars.js";
 import { EventTrip, PlaceClash } from "./EventTrip.js";
@@ -1494,7 +1495,17 @@ export function Week({
                             : `, sigue el ${weekdayShort(tz, zonedInstant(tz, d, 720))}`
                         }${isTentative(item.event) ? ", tentativo" : ""}`}
                         className={`pill fixed${item.event.busy ? "" : " free"}${isTentative(item.event) ? " tentative" : ""}${past ? " past" : ""}${bubble?.item.id === item.id ? " selected" : ""}`}
-                        style={style}
+                        style={{
+                          ...style,
+                          ["--fc" as string]: (
+                            subjectFor(data, item.event.title) ??
+                            data.activities.find(
+                              (a) =>
+                                a.academic &&
+                                normalize(item.event.title).includes(normalize(a.name)),
+                            )
+                          )?.color,
+                        }}
                         onClick={(e) => openBubble(e, item)}
                       >
                         <PillLabel title={item.event.title} review={false} slept={false} />
