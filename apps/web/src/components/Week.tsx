@@ -192,7 +192,9 @@ const clock = (m: number) => {
 
 /** The first word of a title, drawn inside a tall block in the Liquid Glass look (glass.css). */
 export function shortTitle(title: string): string {
-  return title.trim().split(/[\s(]/)[0] ?? "";
+  // A long word keeps its first four letters, as the mockup writes «Prog» or «Lab».
+  const word = title.trim().split(/[\s(]/)[0] ?? "";
+  return word.length > 8 ? word.slice(0, 4) : word;
 }
 
 /** The week view: the plan and the calendar day by day, with drag-and-drop to pin blocks. */
