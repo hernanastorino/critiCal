@@ -1,6 +1,6 @@
 import { type CSSProperties, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useSync } from "../Connected.js";
-import { isTentative, visibleEvents } from "../calendars.js";
+import { isTentative, normalize, visibleEvents } from "../calendars.js";
 import { dropTarget, keyboardLanding, nearestFree } from "../drag.js";
 import {
   addDays,
@@ -1497,7 +1497,14 @@ export function Week({
                         className={`pill fixed${item.event.busy ? "" : " free"}${isTentative(item.event) ? " tentative" : ""}${past ? " past" : ""}${bubble?.item.id === item.id ? " selected" : ""}`}
                         style={{
                           ...style,
-                          ["--fc" as string]: subjectFor(data, item.event.title)?.color,
+                          ["--fc" as string]: (
+                            subjectFor(data, item.event.title) ??
+                            data.activities.find(
+                              (a) =>
+                                a.academic &&
+                                normalize(item.event.title).includes(normalize(a.name)),
+                            )
+                          )?.color,
                         }}
                         onClick={(e) => openBubble(e, item)}
                       >
