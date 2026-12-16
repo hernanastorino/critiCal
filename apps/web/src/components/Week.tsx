@@ -197,6 +197,29 @@ export function shortTitle(title: string): string {
   return word.length > 8 ? word.slice(0, 4) : word;
 }
 
+/** Where the hours fall, for the hour lines of the Liquid Glass look (glass.css). */
+function hourLines(startMin: number, span: number): CSSProperties {
+  return {
+    "--hour": `${(60 / span) * 100}%`,
+    "--hour-at": `${(((60 - (startMin % 60)) % 60) / 60) * 100}%`,
+  } as CSSProperties;
+}
+
+/** A day's column; today's is tinted in the Liquid Glass look. */
+function dayClass(d: string, today: string): string {
+  return d === today ? "day today" : "day";
+}
+
+/** A tall block's short name (glass.css draws it); none on a block to review or slept through. */
+function PillLabel({ title, review, slept }: { title: string; review?: boolean; slept: boolean }) {
+  if (review || slept) return null;
+  return (
+    <span className="pill-label" aria-hidden="true">
+      {shortTitle(title)}
+    </span>
+  );
+}
+
 /** The week view: the plan and the calendar day by day, with drag-and-drop to pin blocks. */
 export function Week({
   day,
@@ -1264,13 +1287,7 @@ export function Week({
         aria-busy={!weekReady || undefined}
         className={`week${weekReady ? "" : " unloaded"}${critical ? " critical-mode" : ""}${editing ? " editing" : ""}${drag?.active ? " dragging-on" : ""}`}
         data-testid="week"
-        // Where the hours fall, for the hour lines of the Liquid Glass look (glass.css).
-        style={
-          {
-            "--hour": `${(60 / span) * 100}%`,
-            "--hour-at": `${(((60 - (startMin % 60)) % 60) / 60) * 100}%`,
-          } as CSSProperties
-        }
+        style={hourLines(startMin, span)}
       >
         <div />
         {dates.map((d) => {
@@ -1314,7 +1331,7 @@ export function Week({
           const lane = dayLanes(d);
           const gaps = dayGaps(d, lane);
           return (
-            <div key={d} className={`day${d === today ? " today" : ""}`} data-date={d}>
+            <div key={d} className={dayClass(d, today)} data-date={d}>
               {inReadingOrder([
                 trips.map((t) => {
                   const style = position(d, t);
@@ -1480,9 +1497,7 @@ export function Week({
                         style={style}
                         onClick={(e) => openBubble(e, item)}
                       >
-                        <span className="pill-label" aria-hidden="true">
-                          {shortTitle(item.event.title)}
-                        </span>
+                        <PillLabel title={item.event.title} review={false} slept={false} />
                       </button>
                     );
                   }
@@ -1596,11 +1611,7 @@ export function Week({
                           dormías
                         </span>
                       )}
-                      {!b.review && !sleptIds.has(b.id) && (
-                        <span className="pill-label" aria-hidden="true">
-                          {shortTitle(titleOf(b))}
-                        </span>
-                      )}
+                      <PillLabel title={titleOf(b)} review={b.review} slept={sleptIds.has(b.id)} />
                       {b.review && !sleptIds.has(b.id) && (
                         <span className="rev-ic" data-testid="rev-ic">
                           <RepeatIcon />
