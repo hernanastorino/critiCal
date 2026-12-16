@@ -169,6 +169,32 @@ test.describe("Liquid Glass", () => {
     await expect(sheet(page)).toBeVisible();
   });
 
+  test("en Ajustes el título queda en la fila de la ✕ y el buscador flota al bajar", async ({
+    page,
+  }) => {
+    await conVidrio(page);
+    await openDemo(page);
+    await page.getByRole("button", { name: "Ajustes" }).first().click();
+    const hoja = sheet(page);
+    const titulo = hoja.getByRole("heading", { name: "Ajustes", level: 2 });
+    const cerrar = hoja.getByRole("button", { name: "Cerrar" });
+    const buscador = hoja.getByRole("search");
+    const centro = async (l: typeof titulo) => {
+      const b = await l.boundingBox();
+      return (b?.y ?? 0) + (b?.height ?? 0) / 2;
+    };
+    expect(Math.abs((await centro(titulo)) - (await centro(cerrar)))).toBeLessThanOrEqual(4);
+    await hoja.evaluate((el) => {
+      el.scrollTop = 400;
+    });
+    await expect(titulo).toBeInViewport();
+    expect(Math.abs((await centro(titulo)) - (await centro(cerrar)))).toBeLessThanOrEqual(4);
+    const t = await titulo.boundingBox();
+    const b = await buscador.boundingBox();
+    expect(b?.y ?? 0).toBeGreaterThanOrEqual((t?.y ?? 0) + (t?.height ?? 0) - 1);
+    await expect(buscador).toBeInViewport();
+  });
+
   test("con más contraste, el vidrio se vuelve opaco", async ({ page }) => {
     await page.emulateMedia({ colorScheme: "light", contrast: "more" });
     await conVidrio(page);
