@@ -188,6 +188,34 @@ test.describe("Liquid Glass", () => {
     expect(largo?.width ?? 0).toBeLessThanOrEqual(1);
   });
 
+  test("Ajustes se cierra con la ✕ apenas se abre, todas las veces", async ({ page }) => {
+    await conVidrio(page);
+    await openDemo(page);
+    const engranaje = page.getByRole("button", { name: "Ajustes" }).first();
+    for (let vez = 0; vez < 3; vez++) {
+      await engranaje.click();
+      const cerrar = sheet(page).getByRole("button", { name: "Cerrar" });
+      const caja = await cerrar.boundingBox();
+      expect(caja).not.toBeNull();
+      const x = (caja?.x ?? 0) + (caja?.width ?? 0) / 2;
+      const y = (caja?.y ?? 0) + (caja?.height ?? 0) / 2;
+      // Its middle, and 4 px past the left of its box, are the ✕'s and not the title's.
+      for (const [px, py] of [
+        [x, y],
+        [(caja?.x ?? 0) - 4, y],
+      ] as const) {
+        const tocado = await page.evaluate(
+          ([a, b]) => document.elementFromPoint(a, b)?.closest(".sheet-close") != null,
+          [px, py] as const,
+        );
+        expect(tocado, `toque en ${Math.round(px)},${Math.round(py)}`).toBe(true);
+      }
+      // Right away, with no wait after opening.
+      await page.mouse.click(x, y);
+      await expect(sheet(page)).toBeHidden();
+    }
+  });
+
   test("en Ajustes el título queda en la fila de la ✕ y el buscador flota al bajar", async ({
     page,
   }) => {
