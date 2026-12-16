@@ -190,6 +190,11 @@ const clock = (m: number) => {
   return m % 60 === 0 ? `${h}` : `${h}:${String(m % 60).padStart(2, "0")}`;
 };
 
+/** The first word of a title, drawn inside a tall block in the Liquid Glass look (glass.css). */
+export function shortTitle(title: string): string {
+  return title.trim().split(/[\s(]/)[0] ?? "";
+}
+
 /** The week view: the plan and the calendar day by day, with drag-and-drop to pin blocks. */
 export function Week({
   day,
@@ -1257,6 +1262,13 @@ export function Week({
         aria-busy={!weekReady || undefined}
         className={`week${weekReady ? "" : " unloaded"}${critical ? " critical-mode" : ""}${editing ? " editing" : ""}${drag?.active ? " dragging-on" : ""}`}
         data-testid="week"
+        // Where the hours fall, for the hour lines of the Liquid Glass look (glass.css).
+        style={
+          {
+            "--hour": `${(60 / span) * 100}%`,
+            "--hour-at": `${(((60 - (startMin % 60)) % 60) / 60) * 100}%`,
+          } as CSSProperties
+        }
       >
         <div />
         {dates.map((d) => {
@@ -1465,7 +1477,11 @@ export function Week({
                         className={`pill fixed${item.event.busy ? "" : " free"}${isTentative(item.event) ? " tentative" : ""}${past ? " past" : ""}${bubble?.item.id === item.id ? " selected" : ""}`}
                         style={style}
                         onClick={(e) => openBubble(e, item)}
-                      />
+                      >
+                        <span className="pill-label" aria-hidden="true">
+                          {shortTitle(item.event.title)}
+                        </span>
+                      </button>
                     );
                   }
                   const b = item.block;
@@ -1576,6 +1592,11 @@ export function Week({
                       {sleptIds.has(b.id) && (
                         <span className="slept-label" aria-hidden="true">
                           dormías
+                        </span>
+                      )}
+                      {!b.review && !sleptIds.has(b.id) && (
+                        <span className="pill-label" aria-hidden="true">
+                          {shortTitle(titleOf(b))}
                         </span>
                       )}
                       {b.review && !sleptIds.has(b.id) && (

@@ -570,6 +570,11 @@ textarea[aria-invalid="true"] {
   opacity: 0.4;
 }
 
+/* A block's short name: drawn only by the Liquid Glass look (glass.css). */
+.pill-label {
+  display: none;
+}
+
 /* «Dormías»: no hecho, con una marca mínima. */
 .pill.planned.slept .slept-label {
   position: absolute;

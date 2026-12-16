@@ -496,10 +496,20 @@
 
 /* ---------- Week ---------- */
 
+/* No line down each day; a faint line across every hour instead, as on the mockup. */
 :root[data-ui="glass"] .day::before {
-  width: 1px;
-  margin-left: 0;
-  background: var(--line);
+  content: none;
+}
+
+:root[data-ui="glass"] .day {
+  --hl: color-mix(in srgb, var(--line) 70%, transparent);
+
+  background-image: linear-gradient(
+    transparent var(--hour-at, 0%),
+    var(--hl) var(--hour-at, 0%) calc(var(--hour-at, 0%) + 1px),
+    transparent calc(var(--hour-at, 0%) + 1px)
+  );
+  background-size: 100% var(--hour, 100%);
 }
 
 /* Nothing floats over the week's corner any more: no room kept for it. */
@@ -573,9 +583,9 @@
 }
 
 :root[data-ui="glass"] .pill.fixed {
-  width: 60%;
-  background: color-mix(in srgb, var(--ink) 8%, transparent);
-  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ink) 30%, transparent);
+  width: 78%;
+  background: color-mix(in srgb, var(--ink) 22%, var(--lg-card));
+  box-shadow: none;
 }
 
 :root[data-ui="glass"] .pill.fixed.free {
@@ -584,7 +594,49 @@
 }
 
 :root[data-ui="glass"] .pill.meal {
-  width: 60%;
+  width: 78%;
+  background: rgb(244 193 93 / 55%);
+  box-shadow: none;
+}
+
+/* A meal on top of something fixed: dashed and striped (mockup .blk.over). */
+:root[data-ui="glass"] .pill.meal.over {
+  outline: 2px dashed var(--warn);
+  outline-offset: -1px;
+  background-image: repeating-linear-gradient(
+    135deg,
+    rgb(255 255 255 / 35%) 0 4px,
+    transparent 4px 8px
+  );
+}
+
+/* Each tall block shows its short name in white (mockup .blk); a fixed one in ink. */
+:root[data-ui="glass"] .pill.planned,
+:root[data-ui="glass"] .pill.fixed {
+  container-type: size;
+}
+
+:root[data-ui="glass"] .pill-label {
+  padding-top: 5px;
+  font-size: min(0.625rem, 14px);
+  font-weight: 700;
+  line-height: 1.1;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: clip;
+  color: rgb(255 255 255);
+  pointer-events: none;
+}
+
+:root[data-ui="glass"] .pill.fixed .pill-label {
+  color: var(--ink);
+}
+
+@container (min-height: 34px) {
+  :root[data-ui="glass"] .pill-label {
+    display: block;
+  }
 }
 
 :root[data-ui="glass"] .pill.past {
