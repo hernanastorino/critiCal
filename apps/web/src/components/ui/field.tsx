@@ -16,14 +16,14 @@ import type { ComponentProps, ReactNode, Ref } from "react";
 export type Unit = "h" | "min" | "%" | "km" | "por semana" | "temas";
 
 /** How a unit is read out: «Estudio semanal (h)» stays the field's name for VoiceOver. */
-const SPOKEN: Record<Unit, string> = {
-  h: "(h)",
-  min: "(min)",
-  "%": "(%)",
-  km: "(km)",
-  "por semana": "por semana",
-  temas: "(temas)",
-};
+const SPOKEN = new Map<Unit, string>([
+  ["h", "(h)"],
+  ["min", "(min)"],
+  ["%", "(%)"],
+  ["km", "(km)"],
+  ["por semana", "por semana"],
+  ["temas", "(temas)"],
+]);
 
 type Common = {
   /** What the field is, short: the unit goes in `unit`, never in the label. */
@@ -62,7 +62,7 @@ const ids = (...list: (string | false | undefined)[]) =>
   list.filter(Boolean).join(" ") || undefined;
 
 const boxClass = ({ grow, wide, className }: Pick<Common, "grow" | "wide" | "className">) =>
-  ["field", grow && grow > 1 ? `grow-${grow}` : "", wide ? "wide-narrow" : "", className ?? ""]
+  ["field", grow && grow > 1 ? `grow-${grow}` : "", wide ? "wide-narrow" : "", className]
     .filter(Boolean)
     .join(" ");
 
@@ -71,7 +71,7 @@ function Label({ label, unit }: { label: ReactNode; unit?: Unit }) {
   return (
     <FieldLabel>
       {label}
-      {unit && <span className="sr-only"> {SPOKEN[unit]}</span>}
+      {unit && <span className="sr-only"> {SPOKEN.get(unit)}</span>}
     </FieldLabel>
   );
 }
@@ -222,10 +222,7 @@ export function FieldRow({
   ...div
 }: { children: ReactNode; top?: boolean } & ComponentProps<"div">) {
   return (
-    <div
-      {...div}
-      className={["field-row", top ? "top" : "", className ?? ""].filter(Boolean).join(" ")}
-    >
+    <div {...div} className={["field-row", top ? "top" : "", className].filter(Boolean).join(" ")}>
       {children}
     </div>
   );

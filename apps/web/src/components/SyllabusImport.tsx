@@ -205,7 +205,7 @@ export function SyllabusImport() {
               aria-label="Programa en PDF"
               disabled={busy}
               onChange={(e) => {
-                const f = e.target.files?.[0];
+                const [f] = e.target.files ?? [];
                 e.target.value = "";
                 if (f) void read(f);
               }}

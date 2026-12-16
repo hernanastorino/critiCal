@@ -113,9 +113,9 @@ describe("Editar entrega: horas estimadas y partes", () => {
         <TaskEditor task={task()} onClose={() => {}} />
       </StoreProvider>,
     );
-    const hours = screen.getByLabelText("Estimación (h)") as HTMLInputElement;
-    expect(hours.disabled).toBe(true);
-    expect(hours.value).toBe("10h");
+    const hours = screen.getByLabelText("Estimación (h)");
+    expect(hours).toHaveProperty("disabled", true);
+    expect(hours).toHaveProperty("value", "10h");
     expect(screen.getByText("Total 10h, la suma de las partes.")).toBeTruthy();
   });
 });

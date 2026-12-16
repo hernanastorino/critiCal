@@ -16,6 +16,17 @@ export function WidgetSetup() {
   const inFlight = useRef(false);
   if (!sync) return null;
 
+  // Without a clipboard (an old browser) the access throws too, and lands in the same error.
+  const copy = async (text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setState("idle");
+      toast.show("Script copiado");
+    } catch {
+      setState("error");
+    }
+  };
+
   const run = async (action: "create" | "revoke") => {
     if (inFlight.current) return;
     inFlight.current = true;
@@ -62,19 +73,7 @@ export function WidgetSetup() {
       )}
       <Actions>
         {script ? (
-          <button
-            type="button"
-            className="btn primary"
-            onClick={() =>
-              void navigator.clipboard
-                ?.writeText(script)
-                .then(() => {
-                  setState("idle");
-                  toast.show("Script copiado");
-                })
-                .catch(() => setState("error"))
-            }
-          >
+          <button type="button" className="btn primary" onClick={() => void copy(script)}>
             Copiar script
           </button>
         ) : (

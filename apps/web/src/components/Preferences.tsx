@@ -281,13 +281,13 @@ export function WeekSettings() {
           type="button"
           className="btn primary"
           // «Guardar para L M M J V» reads as loose letters: VoiceOver gets the day names.
-          aria-label={`Guardar para ${days.length === 7 ? "todos los días" : days.map((d) => DAY_NAMES[d]).join(", ")}`}
+          aria-label={`Guardar para ${days.length === 7 ? "todos los días" : days.map((d) => DAY_NAMES.at(d)).join(", ")}`}
           onClick={(e) => {
             save();
             askFocus(e.currentTarget);
           }}
         >
-          {`Guardar para ${days.length === 7 ? "todos los días" : days.map((d) => DAYS_SHORT[d]).join(" ")}`}
+          {`Guardar para ${days.length === 7 ? "todos los días" : days.map((d) => DAYS_SHORT.at(d)).join(" ")}`}
         </button>
       </Actions>
     </Section>
@@ -528,10 +528,12 @@ export function DetectedDefaults() {
       { tasks: data.tasks.filter((t) => t.sourceEventId) },
     );
   };
+  const formByKind = new Map(Object.entries(form));
   return (
     <Section>
       <p className="meta">Lo que te planifico para cada evaluación nueva de tus calendarios.</p>
       {KINDS.map(({ kind, label }) => {
+        const values = formByKind.get(kind);
         const problem = problems[kind];
         const set = (key: "estimate" | "min", value: string) =>
           setForm({ ...form, [kind]: { ...form[kind], [key]: value } as never });
@@ -545,7 +547,7 @@ export function DetectedDefaults() {
                 name={`Horas de ${label}`}
                 unit="h"
                 inputMode="text"
-                value={form[kind]?.estimate}
+                value={values?.estimate}
                 invalid={bad("estimate")}
                 errorId={`detected-${kind}`}
                 onChange={(e) => set("estimate", e.target.value)}
@@ -555,7 +557,7 @@ export function DetectedDefaults() {
                 name={`Mínimo de ${label}`}
                 unit="h"
                 inputMode="text"
-                value={form[kind]?.min}
+                value={values?.min}
                 invalid={bad("min")}
                 errorId={`detected-${kind}`}
                 onChange={(e) => set("min", e.target.value)}

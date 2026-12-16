@@ -1,30 +1,42 @@
 // One form system for the whole app (SPEC §14, «Formularios: un solo sistema»): every field is
 // components/ui/field.tsx, units live inside the box, and spacing comes from the stylesheet.
 // These checks read the source, so a screen that drifts back to hand-made fields fails here.
-import { readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-const src = import.meta.dirname;
-const components = join(src, "components");
-const sources = [
-  ...readdirSync(components)
-    .filter((f) => f.endsWith(".tsx") && !f.includes(".test."))
-    .map((f) => join(components, f)),
-  join(src, "App.tsx"),
-].map((path) => ({ path, text: readFileSync(path, "utf8") }));
-const css = readFileSync(join(src, "styles.css"), "utf8");
-const glass = readFileSync(join(src, "glass.css"), "utf8");
+const raw = (files: Record<string, string>) => Object.entries(files);
+const sources = raw({
+  ...import.meta.glob<string>("./components/*.tsx", {
+    query: "?raw",
+    import: "default",
+    eager: true,
+  }),
+  ...import.meta.glob<string>("./App.tsx", { query: "?raw", import: "default", eager: true }),
+}).filter(([path]) => !path.includes(".test."));
+// Fixed paths inside the repo, not user input. Vitest empties a `?raw` stylesheet, so read it.
+// eslint-disable-next-line security/detect-non-literal-fs-filename
+const css = readFileSync(join(import.meta.dirname, "styles.css"), "utf8");
+// eslint-disable-next-line security/detect-non-literal-fs-filename
+const glass = readFileSync(join(import.meta.dirname, "glass.css"), "utf8");
+const field = raw(
+  import.meta.glob<string>("./components/ui/field.tsx", {
+    query: "?raw",
+    import: "default",
+    eager: true,
+  }),
+)
+  .map(([, text]) => text)
+  .join("");
 
 /** Every match of `re` in the sources, as «file: text». */
 const found = (re: RegExp) =>
-  sources.flatMap(({ path, text }) =>
-    [...text.matchAll(re)].map((m) => `${path.slice(src.length + 1)}: ${m[0]}`),
-  );
+  sources.flatMap(([path, text]) => [...text.matchAll(re)].map((m) => `${path}: ${m.at(0)}`));
 
 describe("one form system", () => {
   it("the fields are built on Vercel's UI SDK", () => {
-    const field = readFileSync(join(components, "ui", "field.tsx"), "utf8");
+    expect(sources.length).toBeGreaterThan(20);
+    expect(sources.every(([, text]) => text.includes("export"))).toBe(true);
     expect(field).toContain('from "@ui-sdk/react/field"');
     expect(field).toContain('from "@ui-sdk/react/input"');
   });

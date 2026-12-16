@@ -181,10 +181,11 @@ export function WeeklyPlan({
             className="btn primary"
             onClick={() => {
               // Planned: from now on silos and widget show this week.
-              if (data.settings.weekPlannedFor !== dates[0])
+              const monday = dates.at(0);
+              if (monday && data.settings.weekPlannedFor !== monday)
                 dispatch({
                   type: "settings",
-                  settings: { ...data.settings, weekPlannedFor: dates[0] },
+                  settings: { ...data.settings, weekPlannedFor: monday },
                 });
               onDone();
             }}

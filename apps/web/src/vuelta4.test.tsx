@@ -186,8 +186,8 @@ describe("names, labels and small fixes", () => {
     fireEvent.change(screen.getByLabelText("Por vez (min)"), { target: { value: "45" } });
     fireEvent.click(screen.getByRole("button", { name: "Agregar rutina" }));
     fireEvent.click(screen.getByRole("button", { name: "Crear rutina nueva" }));
-    expect((screen.getByLabelText("Veces por semana") as HTMLInputElement).value).toBe("3");
-    expect((screen.getByLabelText("Por vez (min)") as HTMLInputElement).value).toBe("60");
+    expect(screen.getByLabelText("Veces por semana")).toHaveProperty("value", "3");
+    expect(screen.getByLabelText("Por vez (min)")).toHaveProperty("value", "60");
   });
 
   it("tells where a habit made in Silos is edited", () => {
