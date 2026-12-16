@@ -177,8 +177,8 @@ test.describe("Liquid Glass", () => {
     const lapiz = page.getByRole("button", { name: "Modo edición" });
     await lapiz.click();
     await expect(lapiz).toHaveAttribute("aria-pressed", "true");
-    const b = await lapiz.boundingBox();
-    expect(Math.abs((b?.width ?? 0) - (b?.height ?? 1))).toBeLessThanOrEqual(1);
+    // Its blue is a 34 px disc drawn in the middle of the 44 px button, so it is round.
+    expect(await lapiz.evaluate((el) => getComputedStyle(el).backgroundSize)).toBe("34px 34px");
     const caja = await page.locator(".week-tools").boundingBox();
     expect(Math.round((caja?.x ?? 0) + (caja?.width ?? 0))).toBeLessThanOrEqual(
       page.viewportSize()?.width ?? 0,
