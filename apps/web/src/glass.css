@@ -881,15 +881,15 @@
   border-top: 1px solid var(--line);
 }
 
-:root[data-ui="glass"] .swipeable:not(.swipeable + .swipeable) {
-  border-top-left-radius: var(--radius-card);
-  border-top-right-radius: var(--radius-card);
-}
-
 :root[data-ui="glass"] .swipeable:not(:has(+ .swipeable)) {
   margin-bottom: var(--space-3);
   border-bottom-left-radius: var(--radius-card);
   border-bottom-right-radius: var(--radius-card);
+}
+
+:root[data-ui="glass"] .swipeable:not(.swipeable + .swipeable) {
+  border-top-left-radius: var(--radius-card);
+  border-top-right-radius: var(--radius-card);
 }
 
 :root[data-ui="glass"] .card .roy-line .roy-slot {
@@ -980,10 +980,10 @@
 }
 
 /* A blur on the strip would sample only the sheet, not what is behind it, and show as a band;
-   so the strip fills in as the sheet scrolls, over its first 24 px. */
-/* Like iOS's scroll edge: the strip ends in a 24 px fade instead of a hard edge level with
-   the close button, so what scrolls up melts under it and there is room below the ✕. The
-   longer strip takes its extra length back from the flow, so nothing moves at rest. */
+   so the strip fills in as the sheet scrolls, over its first 24 px. Like iOS's scroll edge,
+   it ends in a 24 px fade instead of a hard edge level with the close button, so what scrolls
+   up melts under it and there is room below the ✕. The longer strip takes its extra length
+   back from the flow, so nothing moves at rest. */
 @supports (animation-timeline: scroll()) {
   :root[data-ui="glass"] .sheet::before {
     height: 70px;
