@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
 import { Roy, type RoyAnim } from "./Roy.js";
+import { RoyBars } from "./RoyBars.js";
+import { useUi } from "./useUi.js";
 
 /** What is being waited for: each has its own words, and later its own animation. */
 export type LoadingKind = "sync" | "ai" | "travel" | "generic";
@@ -31,6 +33,32 @@ export function loadingText(
     : `${base}…`;
 }
 
+/** Roy in the shape of the wait; with Liquid Glass, the mockup's six swaying bars. */
+function Mascot({
+  kind,
+  inline,
+  large,
+  glass,
+}: {
+  kind: LoadingKind;
+  inline?: boolean;
+  large?: boolean;
+  glass: boolean;
+}) {
+  if (glass) return <RoyBars />;
+  if (!inline) return <Roy anim={LOADING_ANIM[kind]} size={168} maxWidth={240} />;
+  // Next to a line of text only wide shapes read: the ladder goes on its side, and
+  // the accordion (tall and thin) gives way to it.
+  return (
+    <Roy
+      anim={kind === "ai" ? "cascada" : LOADING_ANIM[kind]}
+      size={large ? 60 : 30}
+      maxWidth={large ? 208 : 104}
+      flat
+    />
+  );
+}
+
 /**
  * The one way to say "wait a moment" (SPEC §14): says what is happening, and how far
  * along when that is known. Every caller names a `kind`, so the animation drawn here
@@ -56,25 +84,14 @@ export function Loading({
   large?: boolean;
 }) {
   const text = loadingText(kind, label, progress);
+  const glass = useUi() === "glass";
   return (
     <div
       className={`loading${inline ? " inline" : ""}${inline && large ? " large" : ""}`}
       data-kind={kind}
       role="status"
     >
-      {mascot ??
-        (inline ? (
-          // Next to a line of text only wide shapes read: the ladder goes on its side, and
-          // the accordion (tall and thin) gives way to it.
-          <Roy
-            anim={kind === "ai" ? "cascada" : LOADING_ANIM[kind]}
-            size={large ? 60 : 30}
-            maxWidth={large ? 208 : 104}
-            flat
-          />
-        ) : (
-          <Roy anim={LOADING_ANIM[kind]} size={168} maxWidth={240} />
-        ))}
+      {mascot ?? <Mascot kind={kind} inline={inline} large={large} glass={glass} />}
       <span className="loading-text">{text}</span>
       {progress && progress.total > 0 && (
         <progress

@@ -1300,7 +1300,7 @@ export function Week({
           const lane = dayLanes(d);
           const gaps = dayGaps(d, lane);
           return (
-            <div key={d} className="day" data-date={d}>
+            <div key={d} className={`day${d === today ? " today" : ""}`} data-date={d}>
               {inReadingOrder([
                 trips.map((t) => {
                   const style = position(d, t);

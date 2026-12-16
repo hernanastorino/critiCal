@@ -60,6 +60,7 @@
   --radius-toast: 24px;
   --radius-pane: 22px;
   --radius-icon: 9px;
+  --radius-roy: 4px;
 
   /* The mockup's spring: a little more bounce than the classic one. */
   --spring: cubic-bezier(0.32, 1.28, 0.5, 1);
@@ -275,7 +276,13 @@
   color: rgb(255 255 255);
 }
 
-/* The header's tools are glass circles (mockup .ib on .g). */
+/* The screen titles grow to the mockup's size; only they use --text-2xl, and the week's
+   range keeps its own clamp. */
+:root[data-ui="glass"] .header {
+  --text-2xl: var(--text-3xl);
+}
+
+/* A lone tool in a header is a glass circle (mockup .ib on .g). */
 :root[data-ui="glass"] .header .icon-btn:not(.placeholder) {
   background: var(--lg);
   -webkit-backdrop-filter: var(--lg-blur);
@@ -291,14 +298,57 @@
   color: rgb(255 255 255);
 }
 
-/* The screen titles grow to the mockup's size; only they use --text-2xl, and the week's
-   range keeps its own clamp. */
-:root[data-ui="glass"] .header {
-  --text-2xl: var(--text-3xl);
+/* The week's bar is two capsules of glass, as in the mockup: the range between its arrows on
+   the left, every tool in one capsule on the right. */
+:root[data-ui="glass"] .header:has(.week-nav) {
+  justify-content: space-between;
 }
 
-:root[data-ui="glass"] .header .range.current,
-:root[data-ui="glass"] .day-head.today b {
+:root[data-ui="glass"] .week-nav,
+:root[data-ui="glass"] .week-tools {
+  flex: none;
+  min-height: 48px;
+  padding: 0 2px;
+  gap: 0;
+  border-radius: var(--radius-pill);
+  background: var(--lg);
+  -webkit-backdrop-filter: var(--lg-blur);
+  backdrop-filter: var(--lg-blur);
+  box-shadow:
+    var(--lg-light),
+    var(--lg-shadow),
+    inset 0 0 0 1px var(--lg-edge);
+}
+
+:root[data-ui="glass"] .header .week-tools .icon-btn {
+  width: 44px;
+}
+
+/* Inside a capsule the buttons are plain: the capsule is the glass. */
+:root[data-ui="glass"] .header .week-nav .icon-btn,
+:root[data-ui="glass"] .header .week-tools .icon-btn:not(.active) {
+  margin: 0;
+  background: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
+}
+
+/* Undo shows only when there is something to undo; the capsule grows to hold it. */
+:root[data-ui="glass"] .header .week-tools .icon-btn.placeholder {
+  display: none;
+}
+
+:root[data-ui="glass"] .week-nav h1.range {
+  width: auto;
+  min-width: 92px;
+  padding-inline: 2px;
+  font-size: min(1.0625rem, 26px);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+:root[data-ui="glass"] .header .range.current {
   color: var(--critical-ink);
 }
 
@@ -347,10 +397,17 @@
   border-radius: var(--radius-pill);
 }
 
-/* The round button of the week: glass, like the bar it sits over. */
+/* The week's round button sits beside the bar, the same height, as the mockup's round button
+   does; the bar makes room for it only on the week. */
+:root[data-ui="glass"] body:has(.fab) .tabs {
+  right: calc(16px + 62px + 10px);
+}
+
 :root[data-ui="glass"] .fab {
-  width: 52px;
-  height: 52px;
+  right: 16px;
+  bottom: var(--tab-gap);
+  width: 62px;
+  height: 62px;
   color: var(--ink);
   background: var(--lg);
   -webkit-backdrop-filter: var(--lg-blur);
@@ -369,6 +426,15 @@
 :root[data-ui="glass"] .fab.on {
   background: var(--critical-fill);
   color: rgb(255 255 255);
+}
+
+/* With the round button down in the bar's row, notices take the full width above it. */
+:root[data-ui="glass"] .snacks {
+  right: 16px;
+}
+
+:root[data-ui="glass"] .snacks.stacked > [role="status"] {
+  padding-right: 0;
 }
 
 /* ---------- Cards and lists ---------- */
@@ -434,6 +500,61 @@
   width: 1px;
   margin-left: 0;
   background: var(--line);
+}
+
+/* Nothing floats over the week's corner any more: no room kept for it. */
+:root[data-ui="glass"] .week {
+  padding-bottom: var(--space-3);
+}
+
+/* The days' row is a capsule of glass (mockup .dayrow), drawn behind the names. */
+:root[data-ui="glass"] .week::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 var(--space-2);
+  grid-row: 1;
+  grid-column: 1 / -1;
+  border-radius: var(--radius-pane);
+  background: var(--lg);
+  -webkit-backdrop-filter: var(--lg-blur);
+  backdrop-filter: var(--lg-blur);
+  box-shadow:
+    var(--lg-light),
+    var(--lg-shadow),
+    inset 0 0 0 1px var(--lg-edge);
+  pointer-events: none;
+}
+
+:root[data-ui="glass"] .day-head {
+  position: relative;
+  padding: 5px 0;
+  margin-bottom: var(--space-2);
+  font-weight: 600;
+}
+
+/* The date in a circle; today's filled red, as on the mockup. */
+:root[data-ui="glass"] .day-head b {
+  width: 28px;
+  height: 28px;
+  margin: 1px auto 0;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-round);
+}
+
+:root[data-ui="glass"] .day-head.today {
+  color: var(--critical-ink);
+}
+
+:root[data-ui="glass"] .day-head.today b {
+  background: var(--critical-fill);
+  color: rgb(255 255 255);
+}
+
+/* Today's column, tinted blue from top to bottom. */
+:root[data-ui="glass"] .day.today {
+  border-radius: var(--radius-l);
+  background: rgb(47 107 255 / 6%);
 }
 
 :root[data-ui="glass"] .day-head.marked {
@@ -798,6 +919,138 @@
 /* The slider draws its own track; the field grey would show as a box around it. */
 :root[data-ui="glass"] .rep-track [type="range"] {
   background-color: transparent;
+}
+
+/* ---------- Waits: Roy as the mockup draws him, and the week while it loads ---------- */
+
+:root[data-ui="glass"] .roy-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 40px;
+  padding-top: 6px;
+}
+
+:root[data-ui="glass"] .roy-bars i {
+  width: 11px;
+  height: 30px;
+  border-radius: var(--radius-roy);
+  background: rgb(255 79 139);
+  animation: glass-sway 0.6s ease-in-out infinite alternate;
+}
+
+:root[data-ui="glass"] .roy-bars i:nth-child(2) {
+  background: rgb(255 138 31);
+  animation-delay: 80ms;
+}
+
+:root[data-ui="glass"] .roy-bars i:nth-child(3) {
+  background: rgb(244 193 93);
+  animation-delay: 160ms;
+}
+
+:root[data-ui="glass"] .roy-bars i:nth-child(4) {
+  background: rgb(31 185 133);
+  animation-delay: 240ms;
+}
+
+:root[data-ui="glass"] .roy-bars i:nth-child(5) {
+  background: rgb(47 107 255);
+  animation-delay: 320ms;
+}
+
+:root[data-ui="glass"] .roy-bars i:nth-child(6) {
+  background: rgb(122 92 255);
+  animation-delay: 400ms;
+}
+
+/* Next to a line of text, the mockup's own size. */
+:root[data-ui="glass"] .loading.inline .roy-bars {
+  gap: 2px;
+  height: 28px;
+}
+
+:root[data-ui="glass"] .loading.inline .roy-bars i {
+  width: 8px;
+  height: 22px;
+}
+
+@keyframes glass-sway {
+  from {
+    transform: translateY(0) rotate(-6deg);
+  }
+
+  to {
+    transform: translateY(-5px) rotate(6deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-ui="glass"] .roy-bars i {
+    animation: none;
+  }
+}
+
+/* The first load: the icon, Roy and the words in the middle, never under the status bar, over
+   the shape of the week to come (its days' capsule and its columns). */
+:root[data-ui="glass"] .login:has(> .week-skeleton) {
+  justify-content: safe center;
+  gap: var(--space-2);
+  padding-top: calc(var(--safe-t) + var(--space-5));
+}
+
+:root[data-ui="glass"] .login:has(> .week-skeleton) > img {
+  width: 88px;
+  height: 88px;
+  border-radius: var(--radius-xl);
+  box-shadow: var(--lg-shadow);
+}
+
+:root[data-ui="glass"] .week-skeleton {
+  max-width: 480px;
+  padding: var(--space-4) 0 0;
+}
+
+:root[data-ui="glass"] .week-skeleton .skeleton-days {
+  justify-content: space-around;
+  gap: 0;
+  padding: var(--space-2) var(--space-1);
+  border-radius: var(--radius-pane);
+  background: var(--lg);
+  -webkit-backdrop-filter: var(--lg-blur);
+  backdrop-filter: var(--lg-blur);
+  box-shadow:
+    var(--lg-light),
+    var(--lg-shadow),
+    inset 0 0 0 1px var(--lg-edge);
+}
+
+:root[data-ui="glass"] .week-skeleton .skeleton-day {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-round);
+  background: var(--lg-field);
+}
+
+/* The list of cards is the classic look's; the glass week shows its columns instead. */
+:root[data-ui="glass"] .week-skeleton > .skeleton {
+  display: none;
+}
+
+:root[data-ui="glass"] .week-skeleton::after {
+  content: "";
+  height: 200px;
+  background:
+    linear-gradient(
+      90deg,
+      transparent calc(50% - 0.5px),
+      var(--line) calc(50% - 0.5px) calc(50% + 0.5px),
+      transparent calc(50% + 0.5px)
+    )
+    0 0 / calc(100% / 7) 100%;
+  -webkit-mask-image: linear-gradient(rgb(0 0 0), transparent);
+  mask-image: linear-gradient(rgb(0 0 0), transparent);
 }
 
 /* ---------- Login and the skip link ---------- */
