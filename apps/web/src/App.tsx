@@ -139,7 +139,9 @@ export function Shell({
                 setSettingsActivity(id);
                 setSettings(page);
               }}
-              onSettings={() => setSettings(true)}
+              onSettings={() => {
+                setSettings(true);
+              }}
             />
           )}
         </main>
