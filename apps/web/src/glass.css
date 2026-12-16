@@ -1015,11 +1015,9 @@
   color: var(--ink);
 }
 
-/* Like an iOS sheet's bar: the title sits on the ✕'s row and stays there while the sheet
-   scrolls, over the strip, instead of going up under the ✕. Only the fixed titles: a task's
-   or a subject's name can be long, and those keep their own lines and scroll away. */
-:root[data-ui="glass"] .settings-list > h2,
-:root[data-ui="glass"] .sheet:not(.rep-picker) > h2:not([style]) {
+/* Like an iOS sheet's bar: in Ajustes the title («Ajustes», its first child) sits on the ✕'s
+   row and stays there while the sheet scrolls, over the strip, instead of going up under it. */
+:root[data-ui="glass"] .settings-list > :first-child {
   position: sticky;
   top: 8px;
   z-index: 4;
