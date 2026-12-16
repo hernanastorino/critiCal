@@ -1348,3 +1348,8 @@
 :root[data-ui="glass"] .skip-link {
   border-radius: var(--radius-pill);
 }
+
+/* Fixed classes take a soft tint of their subject's colour. */
+:root[data-ui="glass"] .pill.fixed[style*="--fc"] {
+  background: color-mix(in srgb, var(--fc) 32%, var(--lg-card));
+}
