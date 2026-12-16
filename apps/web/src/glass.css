@@ -1292,3 +1292,17 @@
 :root[data-ui="glass"] .skip-link {
   border-radius: var(--radius-pill);
 }
+
+/* MUESTRA (no se publica): clases fijas con el color de su materia. */
+:root[data-ui="glass"][data-fijos="solido"] .pill.fixed[style*="--fc"] {
+  background: var(--fc);
+}
+
+:root[data-ui="glass"][data-fijos="solido"] .pill.fixed[style*="--fc"] .pill-label {
+  color: rgb(255 255 255);
+}
+
+:root[data-ui="glass"][data-fijos="suave"] .pill.fixed[style*="--fc"] {
+  background: color-mix(in srgb, var(--fc) 32%, var(--lg-card));
+  box-shadow: inset 3px 0 0 var(--fc);
+}

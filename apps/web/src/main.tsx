@@ -8,6 +8,13 @@ import { registerWorker } from "./registerWorker.js";
 // First: the UI SDK's cascade layer, so every rule of ours wins over its few defaults.
 import "@ui-sdk/core/layer.css";
 import "./styles.css";
+
+// MUESTRA (no se publica): ?fijos=solido | suave pinta las clases fijas con su materia.
+{
+  const f = new URLSearchParams(location.search).get("fijos");
+  if (f) document.documentElement.dataset.fijos = f;
+}
+
 // After styles.css: the Liquid Glass look only adds rules under html[data-ui="glass"].
 import "./glass.css";
 import { applyUi } from "./ui.js";

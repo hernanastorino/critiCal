@@ -44,6 +44,7 @@ import {
 } from "../planning.js";
 import { blockRuns } from "../runs.js";
 import { useStore } from "../store.js";
+import { subjectFor } from "../subjects.js";
 import { BlockSheet } from "./BlockSheet.js";
 import { SyncDot } from "./Calendars.js";
 import { EventTrip, PlaceClash } from "./EventTrip.js";
@@ -1494,7 +1495,10 @@ export function Week({
                             : `, sigue el ${weekdayShort(tz, zonedInstant(tz, d, 720))}`
                         }${isTentative(item.event) ? ", tentativo" : ""}`}
                         className={`pill fixed${item.event.busy ? "" : " free"}${isTentative(item.event) ? " tentative" : ""}${past ? " past" : ""}${bubble?.item.id === item.id ? " selected" : ""}`}
-                        style={style}
+                        style={{
+                          ...style,
+                          ["--fc" as string]: subjectFor(data, item.event.title)?.color,
+                        }}
                         onClick={(e) => openBubble(e, item)}
                       >
                         <PillLabel title={item.event.title} review={false} slept={false} />
