@@ -1,0 +1,758 @@
+/* Liquid Glass (SPEC §19): the look of docs/mockups/liquid-glass.html, chosen per device in
+   Ajustes › Apariencia. Every rule here hangs from html[data-ui="glass"] (glassScope.test.ts),
+   so with the switch off the app is exactly the classic one of styles.css. Tokens first:
+   most of the classic rules follow them; then only what changes shape or material. */
+
+/* Safari still needs the prefixed backdrop-filter, so both are written. */
+/* stylelint-disable property-no-vendor-prefix */
+
+:root[data-ui="glass"] {
+  /* The mockup's palette. Fills stay vivid; text uses the *-ink variants (AA, SPEC §14). */
+  --bg: rgb(242 243 247);
+  --surface: rgb(255 255 255);
+  --glass: rgb(120 120 128 / 12%);
+  --glass-strong: rgb(120 120 128 / 30%);
+  --line: rgb(60 60 67 / 12%);
+  --ink: rgb(28 28 30);
+  --ink-soft: rgb(108 108 112);
+  --critical: rgb(255 59 48);
+  --warn: rgb(255 138 31);
+  --ok: rgb(31 185 133);
+  --critical-ink: rgb(196 34 26);
+  --warn-ink: rgb(168 79 0);
+  --ok-ink: rgb(15 122 86);
+  --link-ink: rgb(31 90 230);
+  --focus: rgb(31 90 230);
+
+  /* The blue of actions, and the deeper red behind white text (5.4:1). */
+  --accent: rgb(47 107 255);
+  --accent-ink: rgb(31 90 230);
+  --accent-soft: rgb(47 107 255 / 12%);
+  --critical-fill: rgb(215 0 21);
+
+  /* Materials: .g (bars, buttons) and .g2 (sheets, menus) of the mockup. */
+  --lg: rgb(255 255 255 / 58%);
+  --lg-strong: rgb(255 255 255 / 62%);
+  --lg-edge: rgb(255 255 255 / 75%);
+  --lg-light: inset 0 1px 0 rgb(255 255 255 / 90%);
+  --lg-shadow: 0 6px 20px rgb(20 30 60 / 10%);
+  --lg-shadow-strong: 0 10px 36px rgb(20 30 60 / 16%);
+  --lg-blur: blur(22px) saturate(180%);
+  --lg-blur-strong: blur(26px) saturate(180%);
+
+  /* What sits on a sheet of glass: a lighter pane (mockup .inner), and the fields' grey. */
+  --lg-pane: rgb(255 255 255 / 70%);
+  --lg-field: rgb(120 120 128 / 12%);
+  --lg-card: rgb(255 255 255);
+  --lg-scrim: rgb(20 24 40 / 28%);
+
+  /* Shapes of the mockup: cards 26, sheets 40, the bar 31, fields 14, notices 24, panes 22. */
+  --radius-card: 26px;
+  --radius-sheet: 40px;
+  --radius-bar: 31px;
+  --radius-tab: 27px;
+  --radius-field: 14px;
+  --radius-toast: 24px;
+  --radius-pane: 22px;
+  --radius-icon: 9px;
+
+  /* The mockup's spring: a little more bounce than the classic one. */
+  --spring: cubic-bezier(0.32, 1.28, 0.5, 1);
+  --ease: cubic-bezier(0.25, 0.8, 0.25, 1);
+
+  /* The floating bar is 62 tall over a gap of at least 12 (a little less than the safe area on
+     an iPhone). The classic rules clear «--tab-h + --safe-b»: that sum is bar plus gap. */
+  --tab-gap: max(12px, calc(var(--safe-b) - 6px));
+  --tab-h: calc(62px + var(--tab-gap) - var(--safe-b));
+
+  background: var(--bg);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-ui="glass"] {
+    /* Dark glass (SPEC §19, decision 3): smoked panes over a near-black page. */
+    --bg: rgb(11 12 16);
+    --surface: rgb(28 29 35);
+    --glass: rgb(150 150 165 / 16%);
+    --glass-strong: rgb(150 150 165 / 32%);
+    --line: rgb(235 235 245 / 12%);
+    --ink: rgb(242 242 247);
+    --ink-soft: rgb(161 161 170);
+    --critical-ink: rgb(255 105 97);
+    --warn-ink: rgb(255 166 77);
+    --ok-ink: rgb(58 210 159);
+    --link-ink: rgb(122 168 255);
+    --focus: rgb(122 168 255);
+    --focus-halo: rgb(11 12 16);
+    --accent-ink: rgb(122 168 255);
+    --accent-soft: rgb(90 140 255 / 22%);
+    --lg: rgb(38 40 50 / 58%);
+    --lg-strong: rgb(34 36 46 / 66%);
+    --lg-edge: rgb(255 255 255 / 12%);
+    --lg-light: inset 0 1px 0 rgb(255 255 255 / 10%);
+    --lg-shadow: 0 6px 20px rgb(0 0 0 / 45%);
+    --lg-shadow-strong: 0 10px 36px rgb(0 0 0 / 55%);
+    --lg-pane: rgb(255 255 255 / 7%);
+    --lg-field: rgb(150 150 165 / 18%);
+    --lg-card: rgb(28 29 35);
+    --lg-scrim: rgb(0 0 0 / 50%);
+  }
+}
+
+/* «Reducir transparencia» and «Aumentar contraste» (SPEC §19): the same shapes, solid. */
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  :root[data-ui="glass"] {
+    --lg: var(--surface);
+    --lg-strong: var(--surface);
+    --lg-pane: var(--bg);
+    --lg-edge: var(--line);
+    --lg-blur: none;
+    --lg-blur-strong: none;
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root[data-ui="glass"] {
+    --line: rgb(60 60 67 / 36%);
+    --ink-soft: rgb(58 58 60);
+    --lg-field: rgb(120 120 128 / 20%);
+    --lg-edge: rgb(60 60 67 / 40%);
+  }
+}
+
+@media (prefers-contrast: more) and (prefers-color-scheme: dark) {
+  :root[data-ui="glass"] {
+    --line: rgb(235 235 245 / 40%);
+    --ink-soft: rgb(209 209 214);
+    --lg-edge: rgb(235 235 245 / 45%);
+  }
+}
+
+:root[data-ui="glass"] body {
+  background: var(--bg);
+}
+
+/* ---------- Fields ---------- */
+
+:root[data-ui="glass"] input,
+:root[data-ui="glass"] select,
+:root[data-ui="glass"] textarea {
+  background-color: var(--lg-field);
+  border-color: transparent;
+  border-radius: var(--radius-field);
+}
+
+:root[data-ui="glass"] [aria-invalid="true"] {
+  border-color: var(--critical-ink);
+}
+
+:root[data-ui="glass"] [type="checkbox"],
+:root[data-ui="glass"] [type="radio"] {
+  border-radius: var(--radius-round);
+  background-color: var(--surface);
+  border-color: color-mix(in srgb, var(--ink) 30%, transparent);
+}
+
+:root[data-ui="glass"] [type="checkbox"]:checked {
+  border-color: var(--accent);
+  background-color: var(--accent);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 7.4l2.6 2.6L11 4.4'/%3E%3C/svg%3E");
+}
+
+:root[data-ui="glass"] [type="radio"]:checked {
+  border-color: var(--accent);
+  background-image: radial-gradient(circle, var(--accent) 5px, transparent 5.5px);
+}
+
+:root[data-ui="glass"] .check.part [type="checkbox"]:checked {
+  border-color: var(--ok);
+  background-color: var(--ok);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 7.4l2.6 2.6L11 4.4'/%3E%3C/svg%3E");
+}
+
+/* An on/off setting is a switch (mockup .sw): the knob is drawn with a gradient, so it
+   needs no pseudo-element (an input has none in every browser). */
+:root[data-ui="glass"] [type="checkbox"][role="switch"],
+:root[data-ui="glass"] [type="checkbox"][role="switch"]:checked {
+  width: 51px;
+  height: 31px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background-color: rgb(120 120 128 / 25%);
+  background-image: radial-gradient(
+    circle at center,
+    rgb(255 255 255) 12.5px,
+    rgb(0 0 0 / 12%) 13px,
+    transparent 14.5px
+  );
+  background-size: 31px 31px;
+  background-repeat: no-repeat;
+  background-position: left center;
+  transition:
+    background-color 0.25s,
+    background-position var(--dur-spring) var(--spring);
+}
+
+:root[data-ui="glass"] [type="checkbox"][role="switch"]:checked {
+  background-color: var(--ok);
+  background-position: right center;
+}
+
+/* ---------- Buttons ---------- */
+
+:root[data-ui="glass"] .btn {
+  border-radius: var(--radius-pill);
+  background: var(--lg-field);
+  padding-inline: var(--space-4);
+  transition:
+    transform var(--dur-spring) var(--spring),
+    background-color 0.2s,
+    opacity 0.2s;
+}
+
+:root[data-ui="glass"] .btn:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+:root[data-ui="glass"] .btn.primary {
+  background: var(--accent);
+  color: rgb(255 255 255);
+}
+
+:root[data-ui="glass"] .btn.done {
+  background: color-mix(in srgb, var(--ok) 16%, transparent);
+  color: var(--ok-ink);
+}
+
+:root[data-ui="glass"] .btn.missed {
+  background: color-mix(in srgb, var(--critical) 12%, transparent);
+  color: var(--critical-ink);
+}
+
+:root[data-ui="glass"] .btn.danger {
+  color: var(--critical-ink);
+}
+
+:root[data-ui="glass"] .chip {
+  border-radius: var(--radius-pill);
+  background: var(--lg-field);
+}
+
+:root[data-ui="glass"] .chip.on {
+  background: var(--accent);
+  color: rgb(255 255 255);
+}
+
+:root[data-ui="glass"] .tag {
+  background: var(--lg-field);
+}
+
+:root[data-ui="glass"] .tag.critical,
+:root[data-ui="glass"] .badge,
+:root[data-ui="glass"] .snack.alert {
+  background: var(--critical-fill);
+  color: rgb(255 255 255);
+}
+
+:root[data-ui="glass"] .tag.warn {
+  background: color-mix(in srgb, var(--warn) 22%, transparent);
+  color: var(--warn-ink);
+}
+
+:root[data-ui="glass"] .icon-btn {
+  color: var(--ink);
+}
+
+:root[data-ui="glass"] .icon-btn.active {
+  background: var(--accent);
+  color: rgb(255 255 255);
+}
+
+/* The header's tools are glass circles (mockup .ib on .g). */
+:root[data-ui="glass"] .header .icon-btn:not(.placeholder) {
+  background: var(--lg);
+  -webkit-backdrop-filter: var(--lg-blur);
+  backdrop-filter: var(--lg-blur);
+  box-shadow:
+    var(--lg-light),
+    0 2px 10px rgb(20 30 60 / 8%),
+    inset 0 0 0 1px var(--lg-edge);
+}
+
+:root[data-ui="glass"] .header .icon-btn.active {
+  background: var(--accent);
+  color: rgb(255 255 255);
+}
+
+/* The screen titles grow to the mockup's size; only they use --text-2xl, and the week's
+   range keeps its own clamp. */
+:root[data-ui="glass"] .header {
+  --text-2xl: var(--text-3xl);
+}
+
+:root[data-ui="glass"] .header .range.current,
+:root[data-ui="glass"] .day-head.today b {
+  color: var(--critical-ink);
+}
+
+/* ---------- Tab bar: a floating capsule of glass (SPEC §19, decision 1) ---------- */
+
+:root[data-ui="glass"] .tabs {
+  left: 16px;
+  right: 16px;
+  bottom: var(--tab-gap);
+  height: 62px;
+  padding: 4px;
+  gap: 2px;
+  border: 0;
+  border-radius: var(--radius-bar);
+  background: var(--lg);
+  -webkit-backdrop-filter: var(--lg-blur);
+  backdrop-filter: var(--lg-blur);
+  box-shadow:
+    var(--lg-light),
+    var(--lg-shadow),
+    inset 0 0 0 1px var(--lg-edge);
+}
+
+:root[data-ui="glass"] .tabs button {
+  height: 54px;
+  border-radius: var(--radius-tab);
+  gap: var(--space-0);
+  font-weight: 600;
+  color: var(--ink);
+  transition:
+    background-color 0.25s,
+    color 0.25s,
+    transform var(--dur-spring) var(--spring);
+}
+
+:root[data-ui="glass"] .tabs button:active {
+  transform: scale(0.94);
+}
+
+:root[data-ui="glass"] .tabs [aria-current="page"] {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+:root[data-ui="glass"] .badge {
+  border-radius: var(--radius-pill);
+}
+
+/* The round button of the week: glass, like the bar it sits over. */
+:root[data-ui="glass"] .fab {
+  width: 52px;
+  height: 52px;
+  color: var(--ink);
+  background: var(--lg);
+  -webkit-backdrop-filter: var(--lg-blur);
+  backdrop-filter: var(--lg-blur);
+  box-shadow:
+    var(--lg-light),
+    var(--lg-shadow),
+    inset 0 0 0 1px var(--lg-edge);
+  transition: transform var(--dur-spring) var(--spring);
+}
+
+:root[data-ui="glass"] .fab:active {
+  transform: scale(0.9);
+}
+
+:root[data-ui="glass"] .fab.on {
+  background: var(--critical-fill);
+  color: rgb(255 255 255);
+}
+
+/* ---------- Cards and lists ---------- */
+
+:root[data-ui="glass"] .card {
+  background: var(--lg-card);
+  border-radius: var(--radius-card);
+  padding: var(--space-4);
+  margin-bottom: var(--space-3);
+}
+
+:root[data-ui="glass"] .card.prefs {
+  background: none;
+  border-radius: 0;
+  padding: 0;
+  margin: 0;
+}
+
+/* A card on a sheet of glass: a lighter pane, no outline (mockup .inner). */
+:root[data-ui="glass"] .sheet .card:not(.prefs) {
+  background: var(--lg-pane);
+  border: 0;
+  border-radius: var(--radius-pane);
+}
+
+:root[data-ui="glass"] .sheet .calendars .card {
+  background: none;
+  border-radius: 0;
+  padding: 0;
+}
+
+:root[data-ui="glass"] .section-title {
+  font-size: var(--text-s);
+  letter-spacing: 0.03em;
+  margin-inline: var(--space-4);
+}
+
+:root[data-ui="glass"] .notice {
+  border-radius: var(--radius-pane);
+  border: 0;
+  background: color-mix(in srgb, var(--warn) 14%, var(--lg-card));
+}
+
+:root[data-ui="glass"] .notice.critical,
+:root[data-ui="glass"] .notice.error {
+  background: color-mix(in srgb, var(--critical) 10%, var(--lg-card));
+}
+
+:root[data-ui="glass"] .suggestions,
+:root[data-ui="glass"] .fold > summary {
+  border-radius: var(--radius-field);
+  background: var(--lg-field);
+}
+
+:root[data-ui="glass"] .first-steps-bar,
+:root[data-ui="glass"] .pvd .track {
+  background: var(--lg-field);
+}
+
+/* ---------- Week ---------- */
+
+:root[data-ui="glass"] .day::before {
+  width: 1px;
+  margin-left: 0;
+  background: var(--line);
+}
+
+:root[data-ui="glass"] .day-head.marked {
+  background: var(--accent-soft);
+  border-radius: var(--radius-m);
+}
+
+/* Blocks are wider tiles with soft corners, like the mockup's. */
+:root[data-ui="glass"] .pill {
+  border-radius: var(--radius-m);
+}
+
+:root[data-ui="glass"] .pill.planned {
+  width: 78%;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 35%);
+}
+
+:root[data-ui="glass"] .pill.fixed {
+  width: 60%;
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ink) 30%, transparent);
+}
+
+:root[data-ui="glass"] .pill.fixed.free {
+  width: 22%;
+  box-shadow: none;
+}
+
+:root[data-ui="glass"] .pill.meal {
+  width: 60%;
+}
+
+:root[data-ui="glass"] .pill.past {
+  opacity: 0.38;
+}
+
+:root[data-ui="glass"] .pill.planned.critical {
+  box-shadow:
+    0 0 0 2px var(--bg),
+    0 0 0 4px var(--critical);
+}
+
+:root[data-ui="glass"] .pill.selected {
+  box-shadow:
+    0 0 0 2px var(--bg),
+    0 0 0 4px var(--accent),
+    0 4px 14px rgb(20 30 60 / 25%);
+}
+
+:root[data-ui="glass"] .pill.ghost {
+  outline-color: var(--accent);
+}
+
+:root[data-ui="glass"] .week.editing .pill.movable {
+  box-shadow:
+    inset 0 0 0 2px rgb(255 255 255 / 60%),
+    0 2px 8px rgb(20 30 60 / 18%);
+}
+
+:root[data-ui="glass"] .now-line,
+:root[data-ui="glass"] .now-line::before {
+  background: var(--critical);
+}
+
+:root[data-ui="glass"] .loupe {
+  border-radius: var(--radius-toast);
+  background: var(--lg-strong);
+  -webkit-backdrop-filter: var(--lg-blur-strong);
+  backdrop-filter: var(--lg-blur-strong);
+  box-shadow:
+    var(--lg-light),
+    var(--lg-shadow-strong),
+    inset 0 0 0 1px var(--lg-edge);
+}
+
+/* ---------- Silos: each one a card around its capsule ---------- */
+
+:root[data-ui="glass"] .silo {
+  padding: var(--space-3) var(--space-2) var(--space-4);
+  border-radius: var(--radius-card);
+  background: var(--lg-card);
+  transition: transform var(--dur-spring) var(--spring);
+}
+
+:root[data-ui="glass"] .silo:active {
+  transform: scale(0.97);
+}
+
+:root[data-ui="glass"] .silo:has(.tank.critical) {
+  box-shadow: inset 0 0 0 2px var(--critical);
+}
+
+:root[data-ui="glass"] .tank {
+  width: 48px;
+  height: 160px;
+  border-radius: var(--radius-pill);
+  background: var(--lg-field);
+  box-shadow: none;
+}
+
+:root[data-ui="glass"] .tank.critical,
+:root[data-ui="glass"] .tank.warn {
+  box-shadow: none;
+}
+
+:root[data-ui="glass"] .fill {
+  border-radius: var(--radius-pill);
+  background: var(--c);
+}
+
+:root[data-ui="glass"] .add-tank {
+  width: 48px;
+  height: 160px;
+  border-radius: var(--radius-pill);
+}
+
+:root[data-ui="glass"] .past-silos .tank {
+  height: 120px;
+}
+
+/* ---------- Notices (toasts): glass capsules ---------- */
+
+:root[data-ui="glass"] .snack {
+  border-radius: var(--radius-toast);
+  background: var(--lg-strong);
+  -webkit-backdrop-filter: var(--lg-blur-strong);
+  backdrop-filter: var(--lg-blur-strong);
+  box-shadow:
+    var(--lg-light),
+    var(--lg-shadow-strong),
+    inset 0 0 0 1px var(--lg-edge);
+}
+
+:root[data-ui="glass"] .snack.alert {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: var(--lg-shadow-strong);
+}
+
+:root[data-ui="glass"] .snack-btn {
+  border-radius: var(--radius-pill);
+  color: var(--accent-ink);
+  background: rgb(120 120 128 / 16%);
+}
+
+:root[data-ui="glass"] .snack.alert .snack-btn {
+  color: rgb(255 255 255);
+  background: rgb(255 255 255 / 22%);
+}
+
+/* ---------- Popovers, sheets and menus ---------- */
+
+:root[data-ui="glass"] .scrim.dim {
+  background: var(--lg-scrim);
+}
+
+:root[data-ui="glass"] .bubble-card {
+  border-radius: var(--radius-toast);
+  background: var(--lg-strong);
+  -webkit-backdrop-filter: var(--lg-blur-strong);
+  backdrop-filter: var(--lg-blur-strong);
+  box-shadow:
+    var(--lg-light),
+    var(--lg-shadow-strong),
+    inset 0 0 0 1px var(--lg-edge);
+}
+
+/* A sheet floats 8 px from the edges, all corners round (mockup #sheet). */
+:root[data-ui="glass"] .sheet {
+  left: 8px;
+  right: 8px;
+  bottom: 8px;
+  border-radius: var(--radius-sheet);
+  padding-inline: var(--space-5);
+  background: var(--lg-strong);
+  -webkit-backdrop-filter: var(--lg-blur-strong);
+  backdrop-filter: var(--lg-blur-strong);
+  box-shadow:
+    var(--lg-light),
+    var(--lg-shadow-strong),
+    inset 0 0 0 1px var(--lg-edge);
+}
+
+/* The grabber's strip is glass too: what scrolls under it blurs instead of showing. */
+:root[data-ui="glass"] .sheet::before {
+  margin: 0 calc(var(--space-5) * -1);
+  border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
+
+  --grab: color-mix(in srgb, var(--ink) 26%, var(--lg-card));
+
+  background:
+    radial-gradient(circle, var(--grab) 2.5px, transparent 3px) calc(50% - 17px) 10px / 6px 6px
+    no-repeat,
+    radial-gradient(circle, var(--grab) 2.5px, transparent 3px) calc(50% + 17px) 10px / 6px 6px
+    no-repeat,
+    linear-gradient(var(--grab), var(--grab)) center 10.5px / 34px 5px no-repeat,
+    var(--lg-strong);
+  -webkit-backdrop-filter: var(--lg-blur-strong);
+  backdrop-filter: var(--lg-blur-strong);
+}
+
+:root[data-ui="glass"] .sheet-close {
+  margin-right: calc(var(--space-3) * -1 - 6px);
+  background-color: rgb(120 120 128 / 16%);
+  color: var(--ink);
+}
+
+:root[data-ui="glass"] .action-group {
+  border-radius: var(--radius-card);
+  background: var(--lg-strong);
+  -webkit-backdrop-filter: var(--lg-blur-strong);
+  backdrop-filter: var(--lg-blur-strong);
+  box-shadow:
+    var(--lg-light),
+    var(--lg-shadow-strong),
+    inset 0 0 0 1px var(--lg-edge);
+}
+
+:root[data-ui="glass"] .action {
+  background: transparent;
+  color: var(--accent-ink);
+}
+
+:root[data-ui="glass"] .action.danger {
+  color: var(--critical-ink);
+}
+
+:root[data-ui="glass"] .action.cancel {
+  border-radius: var(--radius-card);
+  background: var(--lg-card);
+}
+
+/* ---------- Ajustes: grouped lists of the mockup ---------- */
+
+:root[data-ui="glass"] .settings-group {
+  border: 0;
+  border-radius: var(--radius-card);
+  background: var(--lg-pane);
+  margin-bottom: var(--space-4);
+}
+
+:root[data-ui="glass"] .settings-row {
+  min-height: 50px;
+  position: relative;
+  padding: var(--space-1) var(--space-4) var(--space-1) var(--space-3);
+}
+
+/* The hairline starts at the label, as in iOS: drawn, not masked with the page colour. */
+:root[data-ui="glass"] .settings-row + .settings-row {
+  box-shadow: none;
+}
+
+:root[data-ui="glass"] .settings-row + .settings-row::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 54px;
+  height: 1px;
+  background: var(--line);
+  pointer-events: none;
+}
+
+/* Each icon on a coloured tile (mockup .ic); the colours keep 3:1 with the white sign. */
+:root[data-ui="glass"] .settings-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-icon);
+  background: var(--tile, rgb(47 107 255));
+  color: rgb(255 255 255);
+}
+
+:root[data-ui="glass"] .settings-group:nth-of-type(6n + 2) {
+  --tile: rgb(224 106 0);
+}
+
+:root[data-ui="glass"] .settings-group:nth-of-type(6n + 3) {
+  --tile: rgb(22 149 106);
+}
+
+:root[data-ui="glass"] .settings-group:nth-of-type(6n + 4) {
+  --tile: rgb(88 86 214);
+}
+
+:root[data-ui="glass"] .settings-group:nth-of-type(6n + 5) {
+  --tile: rgb(161 79 214);
+}
+
+:root[data-ui="glass"] .settings-group:nth-of-type(6n) {
+  --tile: rgb(108 108 112);
+}
+
+:root[data-ui="glass"] .settings-row.danger .settings-icon {
+  background: var(--critical-fill);
+}
+
+:root[data-ui="glass"] .settings-back {
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+
+:root[data-ui="glass"] .settings-row:focus-visible,
+:root[data-ui="glass"] .settings-back:focus-visible {
+  outline-color: var(--focus);
+}
+
+:root[data-ui="glass"] .settings-search {
+  border-radius: var(--radius-pill);
+  background: var(--lg-field);
+}
+
+/* ---------- Repartir tiempo ---------- */
+
+:root[data-ui="glass"] .rep-time {
+  border-radius: var(--radius-field);
+  background: var(--lg-field);
+}
+
+/* ---------- Login and the skip link ---------- */
+
+:root[data-ui="glass"] .login .btn.primary,
+:root[data-ui="glass"] .dev-login .btn.primary {
+  background: var(--accent);
+  color: rgb(255 255 255);
+}
+
+:root[data-ui="glass"] .skip-link {
+  border-radius: var(--radius-pill);
+}

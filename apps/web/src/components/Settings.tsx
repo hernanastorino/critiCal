@@ -23,6 +23,7 @@ import type { SyncResult } from "../remote.js";
 import { useStore } from "../store.js";
 import { ATTRIBUTION } from "../transit.js";
 import { Account } from "./Account.js";
+import { Appearance, useUi } from "./Appearance.js";
 import { Archived } from "./Archived.js";
 import { Backup } from "./Backup.js";
 import { Calendars, describe, healthy } from "./Calendars.js";
@@ -65,6 +66,7 @@ export type PageId =
   | "ai"
   | "invites"
   | "backup"
+  | "appearance"
   | "about"
   | "demo"
   | "account";
@@ -102,6 +104,7 @@ const KEYWORDS: Record<PageId, string> = {
   ai: "ia gemini clave google ai studio",
   invites: "invitaciones invitar email amigos acceso",
   backup: "respaldo descargar cargar exportar importar json copia",
+  appearance: "apariencia liquid glass vidrio clasica legacy diseno estilo tema interfaz ui",
   about:
     "acerca de politica de privacidad datos legal atribucion fuente datos abiertos stm mtop intendencia montevideo teoricos horarios omnibus",
   demo: "demo de pruebas datos armados casos reiniciar ejemplo",
@@ -493,6 +496,7 @@ export function Settings({
   );
 
   const testDemo = !sync && isTestDemo();
+  const ui = useUi();
   const groups: { label: string; pages: (Page | false)[] }[] = [
     {
       label: "Planificar",
@@ -586,6 +590,18 @@ export function Settings({
           content: <WidgetSetup />,
         },
         !!sync && { id: "ai", title: "Tu IA (Gemini)", icon: I.spark, content: <GeminiKey /> },
+      ],
+    },
+    {
+      label: "Apariencia",
+      pages: [
+        {
+          id: "appearance",
+          title: "Apariencia",
+          icon: I.look,
+          value: ui === "glass" ? "Liquid Glass" : "Clásica",
+          content: <Appearance />,
+        },
       ],
     },
     {

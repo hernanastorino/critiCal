@@ -566,7 +566,7 @@ Pedidos del usuario del 2026-11-06. Lo que dice «a decidir» se resuelve pregun
 - **Pruebas**: `respaldoVuelve.test.ts` (200 cuentas al azar, con filas en los bordes de la base, exportar → importar sin error; fecha fija y real), `bajas51Guardado.test.tsx` y el pgTAP `backup_roundtrip.test.sql`.
 - **Proveedores externos** (ORS en HeiGIT, Nominatim): URLs en `api.heigit.org/openrouteservice`; error corto `<proveedor>_<estado>` o `<proveedor>_bad_body` sin el cuerpo; un 410 es `provider_gone:<nombre>` y salta en Better Stack (también en las caminatas del ómnibus, que siguen con la estimación). Pruebas en `travel.test.ts` y `transit.test.ts`.
 
-## 19. Rediseño Liquid Glass (en curso, empezado en diciembre de 2026)
+## 19. Rediseño Liquid Glass (detrás de un interruptor, diciembre de 2026)
 
 Pedido del usuario: llevar la app entera a una estética **Liquid Glass**, con vidrio translúcido y desenfoque, como en las apps de iPhone. Seguimiento en [`TODO.md`](TODO.md).
 
@@ -588,12 +588,9 @@ Pedido del usuario: llevar la app entera a una estética **Liquid Glass**, con v
   1. **Barra de pestañas**: de vidrio y flotante, como en la maqueta. Reemplaza la regla anterior del §14 («pegada al borde de abajo, como está»). Sigue respetando la safe area de abajo, las zonas táctiles de 44 pt y los avisos con letra grande, que van sobre ella.
   2. **Paleta**: la de la maqueta (azul `#2f6bff`, rojo `#ff3b30`, verde `#1fb985`, naranja `#ff8a1f`, tintas y fondo de arriba) reemplaza a `--critical`, `--warn`, `--ok` y compañía como rellenos. El contraste AA del §14 sigue: para texto se derivan variantes `*-ink` de esos tonos que pasen 4,5:1 sobre el vidrio claro y el oscuro.
   3. **Modo oscuro**: también con vidrio (vidrio oscuro translúcido, no el oscuro opaco de hoy, que deja la barra sin transparencia). Hay que diseñarlo, porque la maqueta es solo clara: mismos materiales `.g`/`.g2` con base oscura, y la paleta ajustada para que pase AA.
+- **Interruptor (pedido del usuario, 2026-12-15)**: el vidrio no reemplaza a la apariencia de siempre, se elige. **Ajustes › Apariencia** tiene un interruptor «Usar Liquid Glass»; la fila muestra «Clásica» o «Liquid Glass». Arranca en **Clásica** (la que estaba en producción), cambia al instante en toda la app y se guarda **en el dispositivo** (`localStorage`, clave `critical.ui`), como el tamaño de letra: es cómo se ve esa pantalla, no un dato de la cuenta, así que no hace falta migración. Otra pestaña abierta cambia con ella.
+  - Cómo está hecho: `ui.ts` pone `data-ui="glass"` en `<html>` antes del primer render (`main.tsx`) y `glass.css`, cargado después de `styles.css`, cuelga **todas** sus reglas de `:root[data-ui="glass"]`. Sin el atributo, la app es exactamente la clásica; `glassScope.test.ts` controla que ninguna regla se escape y que los radios salgan de tokens. Los tokens del vidrio (paleta, materiales `--lg*`, radios `--radius-card` 26, `--radius-sheet` 40, `--radius-bar` 31, `--radius-field` 14, `--radius-toast` 24) viven en ese mismo bloque, en claro y en oscuro, con el respaldo opaco para «reducir transparencia» y «más contraste».
+  - Qué cambia con el vidrio: barra de pestañas flotante de vidrio; botón redondo, herramientas del encabezado, avisos, burbujas de bloque, hojas (flotan a 8 px de los bordes, con las cuatro esquinas redondas) y menús de acción de vidrio; tarjetas blancas de radio 26; cada silo en su tarjeta, con la cápsula de la maqueta; Ajustes como lista agrupada con íconos en cuadraditos de color; botones en cápsula y acción principal en azul; campos grises sin borde; casillas redondas y el interruptor de iOS. El comportamiento, los textos y la disposición de cada pantalla son los mismos en las dos apariencias.
+  - `e2e/liquid-glass.spec.ts` recorre cada pantalla y formulario de `pantallas.ts` con el vidrio prendido, en claro y en oscuro: sin desborde, sin piezas con la forma clásica y con los botones de 44.
 - **A decidir**: textos o flujos nuevos que aparezcan en la maqueta y no estén en este SPEC, uno por uno, antes de implementarlos.
-- **Plan de trabajo**: un PR por paso, cada uno con su ciclo de validación (§17).
-  1. Este registro: maqueta en `docs/mockups/` y esta sección (rama `claude/spec-liquid-glass`).
-  2. **Base visual**: tokens de vidrio (claro y oscuro) y la paleta nueva con sus variantes `*-ink` en `styles.css`, con los respaldos de arriba; sin cambiar todavía la forma de ninguna pantalla.
-  3. **Barra de pestañas** flotante de vidrio.
-  4. **Semana** (`Week.tsx`).
-  5. **Silos** (`Silos.tsx`).
-  6. **Bandeja** (`Inbox.tsx`).
-  7. **Ajustes y hojas** (`Settings.tsx`, `BlockSheet.tsx`, `ActionSheet.tsx`, `TaskEditor.tsx` y demás).
+- **Plan de trabajo** (cambiado el 2026-12-15: el usuario pidió todo junto, detrás del interruptor): 1. el registro (#403); 2. la apariencia completa con el interruptor, en un PR. Lo que quede por pulir pantalla por pantalla va en PRs chicos sobre `glass.css`.
