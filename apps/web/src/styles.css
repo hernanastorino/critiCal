@@ -3407,11 +3407,6 @@ select.auto-width {
   margin-bottom: var(--space-1);
 }
 
-/* The «¿Cómo te fue?» group: one card in Liquid Glass (glass.css); here, not drawn. */
-.checkins {
-  display: contents;
-}
-
 /* A card that answers to a sideways swipe: vertical scrolling stays the browser's. */
 .card.swipeable {
   touch-action: pan-y;
