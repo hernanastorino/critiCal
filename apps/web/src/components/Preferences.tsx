@@ -434,7 +434,9 @@ export function RuleSettings() {
   );
   return (
     <Section>
-      <div className="grid2">
+      {/* One under the other: two of the three carry a help line, and side by side the boxes
+          would not line up. */}
+      <div>
         {field("maxActivities", "Máximo de materias por día")}
         {field("margin", "Margen antes de cada evento", {
           unit: "min",
