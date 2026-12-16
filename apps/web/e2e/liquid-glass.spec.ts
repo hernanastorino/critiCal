@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { IPHONE_375, openDemo, openSettingsPage, sheet } from "./helpers";
+import { goTab, IPHONE_375, openDemo, openSettingsPage, sheet } from "./helpers";
 import { FORMULARIOS, PANTALLAS } from "./pantallas";
 
 // Liquid Glass (SPEC §19): un interruptor en Ajustes › Apariencia cambia toda la app entre la
@@ -57,11 +57,13 @@ const hojasClasicas = (page: Page): Promise<string[]> =>
 /** Tarjetas, grupos de Ajustes y silos: radio de vidrio (los calendarios tienen el suyo). */
 const tarjetasClasicas = (page: Page): Promise<string[]> =>
   page.evaluate(() =>
-    [...document.querySelectorAll(".card:not(.prefs), .settings-group, .silo")]
+    [...document.querySelectorAll(".card:not(.prefs), .settings-group, .silo, .checkins")]
       .filter((el) => {
         const r = el.getBoundingClientRect();
         const oculta = getComputedStyle(el).visibility === "hidden";
-        return r.width > 0 && r.height > 0 && !oculta && !el.closest(".calendars");
+        // Los «¿Cómo te fue?» son filas de una sola tarjeta: la redonda es .checkins.
+        const fila = el.parentElement?.classList.contains("checkins");
+        return r.width > 0 && r.height > 0 && !oculta && !el.closest(".calendars") && !fila;
       })
       .map((el) => ({ el, radio: Number.parseFloat(getComputedStyle(el).borderTopLeftRadius) }))
       .filter(({ radio }) => radio < 20)
@@ -153,6 +155,20 @@ test.describe("Liquid Glass", () => {
       }
     });
   }
+
+  test("la barra de arriba entra entera y Bandeja tiene su engranaje", async ({ page }) => {
+    await conVidrio(page);
+    await openDemo(page);
+    const derecha = await page.evaluate(() => {
+      const el = document.querySelector(".week-tools");
+      if (!el) throw new Error("no hay herramientas");
+      return Math.round(window.innerWidth - el.getBoundingClientRect().right);
+    });
+    expect(derecha).toBeGreaterThanOrEqual(0);
+    await goTab(page, "Bandeja");
+    await page.locator(".screen .header").getByRole("button", { name: "Ajustes" }).click();
+    await expect(sheet(page)).toBeVisible();
+  });
 
   test("con más contraste, el vidrio se vuelve opaco", async ({ page }) => {
     await page.emulateMedia({ colorScheme: "light", contrast: "more" });
