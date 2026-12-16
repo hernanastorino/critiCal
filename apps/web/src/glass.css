@@ -46,6 +46,10 @@
   --lg-card: rgb(255 255 255);
   --lg-scrim: rgb(20 24 40 / 28%);
 
+  /* The sheet's grabber strip adds no colour of its own: it only blurs what scrolls under it,
+     so at rest it reads as the same sheet and not as a lighter band. */
+  --lg-strip: transparent;
+
   /* Shapes of the mockup: cards 26, sheets 40, the bar 31, fields 14, notices 24, panes 22. */
   --radius-card: 26px;
   --radius-sheet: 40px;
@@ -108,6 +112,7 @@
     --lg-edge: var(--line);
     --lg-blur: none;
     --lg-blur-strong: none;
+    --lg-strip: var(--surface);
   }
 }
 
@@ -623,7 +628,7 @@
     radial-gradient(circle, var(--grab) 2.5px, transparent 3px) calc(50% + 17px) 10px / 6px 6px
     no-repeat,
     linear-gradient(var(--grab), var(--grab)) center 10.5px / 34px 5px no-repeat,
-    var(--lg-strong);
+    var(--lg-strip);
   -webkit-backdrop-filter: var(--lg-blur-strong);
   backdrop-filter: var(--lg-blur-strong);
 }
@@ -699,23 +704,24 @@
   color: rgb(255 255 255);
 }
 
-:root[data-ui="glass"] .settings-group:nth-of-type(6n + 2) {
+/* One colour per row, as in the mockup: the first row of each list keeps blue. */
+:root[data-ui="glass"] .settings-group > :nth-child(6n + 2) {
   --tile: rgb(224 106 0);
 }
 
-:root[data-ui="glass"] .settings-group:nth-of-type(6n + 3) {
+:root[data-ui="glass"] .settings-group > :nth-child(6n + 3) {
   --tile: rgb(22 149 106);
 }
 
-:root[data-ui="glass"] .settings-group:nth-of-type(6n + 4) {
+:root[data-ui="glass"] .settings-group > :nth-child(6n + 4) {
   --tile: rgb(88 86 214);
 }
 
-:root[data-ui="glass"] .settings-group:nth-of-type(6n + 5) {
+:root[data-ui="glass"] .settings-group > :nth-child(6n + 5) {
   --tile: rgb(161 79 214);
 }
 
-:root[data-ui="glass"] .settings-group:nth-of-type(6n) {
+:root[data-ui="glass"] .settings-group > :nth-child(6n) {
   --tile: rgb(108 108 112);
 }
 
