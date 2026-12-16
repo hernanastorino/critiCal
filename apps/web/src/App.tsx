@@ -11,6 +11,7 @@ import { type PageId, Settings } from "./components/Settings.js";
 import { Silos } from "./components/Silos.js";
 import { editorDraft } from "./components/TaskEditor.js";
 import { ToastProvider, useToast } from "./components/Toast.js";
+import { TextField } from "./components/ui/field.js";
 import { Week } from "./components/Week.js";
 import { WeeklyPlan } from "./components/WeeklyPlan.js";
 import { demoKind, isTestDemo, setDemoKind } from "./demoPruebas.js";
@@ -230,26 +231,22 @@ export function DevLogin({ client }: { client: SupabaseClient }) {
       }}
     >
       <p className="meta">Solo en desarrollo: cuenta de prueba local</p>
-      <label className="field">
-        <span>Email</span>
-        <input
-          type="email"
-          autoComplete="username"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          required
-        />
-      </label>
-      <label className="field">
-        <span>Contraseña</span>
-        <input
-          type="password"
-          autoComplete="current-password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          required
-        />
-      </label>
+      <TextField
+        label="Email"
+        type="email"
+        autoComplete="username"
+        value={email}
+        onChange={(e) => setEmail(e.target.value)}
+        required
+      />
+      <TextField
+        label="Contraseña"
+        type="password"
+        autoComplete="current-password"
+        value={password}
+        onChange={(e) => setPassword(e.target.value)}
+        required
+      />
       {error && (
         <p className="meta" role="alert">
           {error}

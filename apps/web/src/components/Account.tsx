@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
 import { useSync } from "../Connected.js";
-import { CRITICAL } from "../model.js";
 import { closeAccount } from "../remote.js";
 import { useStore } from "../store.js";
 import { useBusRoutes } from "../useBusRoutes.js";
 import { downloadJson } from "./Backup.js";
 import { Section } from "./Section.js";
+import { Actions, TextField } from "./ui/field.js";
 
 /** What has to be typed to delete the account. */
 export const CONFIRM_WORD = "BORRAR";
@@ -96,43 +96,39 @@ export function Account({ onDeleted }: { onDeleted?: () => void }) {
       {owner ? (
         <>
           <p className="meta">{ERRORS.owner_cannot_delete}</p>
-          <button
-            type="button"
-            className="btn"
-            disabled={busy}
-            style={{ width: "100%" }}
-            onClick={() => void run("revoke")}
-          >
-            {busy ? "Revocando…" : "Revocar todo"}
-          </button>
+          <Actions>
+            <button
+              type="button"
+              className="btn"
+              disabled={busy}
+              onClick={() => void run("revoke")}
+            >
+              {busy ? "Revocando…" : "Revocar todo"}
+            </button>
+          </Actions>
         </>
       ) : (
         <>
-          <label className="field">
-            <span>Escribí {CONFIRM_WORD} para confirmar</span>
-            <input
-              value={typed}
-              autoCapitalize="characters"
-              autoComplete="off"
-              onChange={(e) => setTyped(e.target.value)}
-            />
-          </label>
-          <button
-            type="button"
-            className="btn"
-            disabled={busy || typed.trim().toUpperCase() !== CONFIRM_WORD}
-            style={{ width: "100%", color: CRITICAL }}
-            onClick={() => void run("delete")}
-          >
-            {busy ? "Borrando…" : "Borrar mi cuenta"}
-          </button>
+          <TextField
+            label={`Escribí ${CONFIRM_WORD} para confirmar`}
+            value={typed}
+            autoCapitalize="characters"
+            autoComplete="off"
+            onChange={(e) => setTyped(e.target.value)}
+          />
+          <Actions>
+            <button
+              type="button"
+              className="btn danger"
+              disabled={busy || typed.trim().toUpperCase() !== CONFIRM_WORD}
+              onClick={() => void run("delete")}
+            >
+              {busy ? "Borrando…" : "Borrar mi cuenta"}
+            </button>
+          </Actions>
         </>
       )}
-      {message && (
-        <p className="meta" style={message.error ? { color: CRITICAL } : undefined}>
-          {message.text}
-        </p>
-      )}
+      {message && <p className={message.error ? "meta problem" : "meta"}>{message.text}</p>}
     </Section>
   );
 }

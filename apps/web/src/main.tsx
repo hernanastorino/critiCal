@@ -5,6 +5,8 @@ import { ErrorBoundary } from "./components/ErrorBoundary.js";
 import { watchRootFontSize } from "./fontCap.js";
 import { startMonitoring } from "./monitoring.js";
 import { registerWorker } from "./registerWorker.js";
+// First: the UI SDK's cascade layer, so every rule of ours wins over its few defaults.
+import "@ui-sdk/core/layer.css";
 import "./styles.css";
 // After styles.css: the Liquid Glass look only adds rules under html[data-ui="glass"].
 import "./glass.css";

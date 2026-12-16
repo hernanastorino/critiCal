@@ -43,7 +43,7 @@ describe("1. Estudio semanal inválido", () => {
       </StoreProvider>,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Física I/ }));
-    const field = screen.getByLabelText("Estudio semanal (h), además de las evaluaciones");
+    const field = screen.getByLabelText("Estudio semanal (h)");
     fireEvent.change(field, { target: { value: v } });
     expect(field.getAttribute("aria-invalid")).toBe("true");
     const ids = (field.getAttribute("aria-describedby") ?? "").split(" ");

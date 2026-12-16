@@ -1,10 +1,10 @@
 import { useRef, useState } from "react";
 import { useSync } from "../Connected.js";
-import { CRITICAL } from "../model.js";
 import { widgetToken } from "../remote.js";
 import { widgetScript } from "../widget-script.js";
 import { Section } from "./Section.js";
 import { useToast } from "./Toast.js";
+import { Actions } from "./ui/field.js";
 
 /** Scriptable widget: a personal token and the script to paste in Scriptable. */
 export function WidgetSetup() {
@@ -15,6 +15,17 @@ export function WidgetSetup() {
   // One token request at a time: a revoke racing a create could leave either outcome.
   const inFlight = useRef(false);
   if (!sync) return null;
+
+  // Without a clipboard (an old browser) the access throws too, and lands in the same error.
+  const copy = async (text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setState("idle");
+      toast.show("Script copiado");
+    } catch {
+      setState("error");
+    }
+  };
 
   const run = async (action: "create" | "revoke") => {
     if (inFlight.current) return;
@@ -51,59 +62,41 @@ export function WidgetSetup() {
         Si ya lo tenías pegado, generá el script de nuevo y pegalo para ver lo nuevo (la Bandeja y
         el aviso de datos viejos).
       </p>
-      {script ? (
-        <>
-          <textarea
-            readOnly
-            value={script}
-            rows={6}
-            aria-label="Script del widget"
-            style={{ width: "100%", fontFamily: "monospace", fontSize: 11 }}
-          />
-          <div className="row">
-            <button
-              type="button"
-              className="btn primary"
-              onClick={() =>
-                void navigator.clipboard
-                  ?.writeText(script)
-                  .then(() => {
-                    setState("idle");
-                    toast.show("Script copiado");
-                  })
-                  .catch(() => setState("error"))
-              }
-            >
-              Copiar script
-            </button>
-          </div>
-        </>
-      ) : (
+      {script && (
+        <textarea
+          readOnly
+          value={script}
+          rows={6}
+          aria-label="Script del widget"
+          style={{ fontFamily: "monospace", fontSize: 11 }}
+        />
+      )}
+      <Actions>
+        {script ? (
+          <button type="button" className="btn primary" onClick={() => void copy(script)}>
+            Copiar script
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="btn"
+            disabled={state === "busy"}
+            onClick={() => void run("create")}
+          >
+            Generar script
+          </button>
+        )}
+        {/* Always available: after a reload the script is gone but the token may live on. */}
         <button
           type="button"
           className="btn"
-          style={{ width: "100%" }}
           disabled={state === "busy"}
-          onClick={() => void run("create")}
+          onClick={() => void run("revoke")}
         >
-          Generar script
+          Desactivar el widget
         </button>
-      )}
-      {/* Always available: after a reload the script is gone but the token may live on. */}
-      <button
-        type="button"
-        className="btn"
-        style={{ width: "100%" }}
-        disabled={state === "busy"}
-        onClick={() => void run("revoke")}
-      >
-        Desactivar el widget
-      </button>
-      {state === "error" && (
-        <p className="meta" style={{ color: CRITICAL }}>
-          No se pudo. Probá de nuevo.
-        </p>
-      )}
+      </Actions>
+      {state === "error" && <p className="meta problem">No se pudo. Probá de nuevo.</p>}
     </Section>
   );
 }

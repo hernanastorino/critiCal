@@ -123,12 +123,13 @@ describe("6 y 7. Horas de «Nueva»", () => {
         </StoreProvider>
       </ToastProvider>,
     );
-    const estimate = screen.getByLabelText<HTMLInputElement>("Horas estimadas");
-    const minimum = screen.getByLabelText<HTMLInputElement>("Mínimo (horas)");
+    const estimate = screen.getByLabelText<HTMLInputElement>("Estimación (h)");
+    const minimum = screen.getByLabelText<HTMLInputElement>("Mínimo (h)");
     expect([estimate.value, minimum.value]).toEqual(["13", "11,5"]);
-    expect(estimate.className).toBe("suggested");
+    // The field's box carries «suggested» (the input itself has no class of its own).
+    expect(estimate.closest(".field")?.classList.contains("suggested")).toBe(true);
     fireEvent.change(minimum, { target: { value: "10" } });
-    expect(minimum.className).toBe("");
+    expect(minimum.closest(".field")?.classList.contains("suggested")).toBe(false);
   }, 30_000);
 });
 

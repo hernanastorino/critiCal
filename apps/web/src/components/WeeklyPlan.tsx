@@ -8,6 +8,7 @@ import { weekPlan, weekToPlan } from "../week-review.js";
 import { weekTypeLine } from "../weekType.js";
 import { Marks } from "./icons.js";
 import { useModal } from "./modal.js";
+import { Actions } from "./ui/field.js";
 
 /** The summary of the week blames only what falls due in it, not before nor in a later week. */
 function dueIn(
@@ -128,7 +129,7 @@ export function WeeklyPlan({
                     .toUpperCase()}
                 </span>
               </span>
-              <span className="meta week-hours" style={{ margin: 0 }}>
+              <span className="meta week-hours flush">
                 {d.holiday ? "feriado" : hours(d.minutes)}
               </span>
             </div>
@@ -168,28 +169,30 @@ export function WeeklyPlan({
           ))
         )}
 
-        {inboxCount > 0 && (
-          // The same total as the badge of the Bandeja tab.
-          <button type="button" className="btn" style={{ width: "100%" }} onClick={onInbox}>
-            Ver la Bandeja ({inboxCount})
+        <Actions>
+          {inboxCount > 0 && (
+            // The same total as the badge of the Bandeja tab.
+            <button type="button" className="btn" onClick={onInbox}>
+              Ver la Bandeja ({inboxCount})
+            </button>
+          )}
+          <button
+            type="button"
+            className="btn primary"
+            onClick={() => {
+              // Planned: from now on silos and widget show this week.
+              const monday = dates.at(0);
+              if (monday && data.settings.weekPlannedFor !== monday)
+                dispatch({
+                  type: "settings",
+                  settings: { ...data.settings, weekPlannedFor: monday },
+                });
+              onDone();
+            }}
+          >
+            Cerrar resumen
           </button>
-        )}
-        <button
-          type="button"
-          className="btn primary"
-          style={{ width: "100%" }}
-          onClick={() => {
-            // Planned: from now on silos and widget show this week.
-            if (data.settings.weekPlannedFor !== dates[0])
-              dispatch({
-                type: "settings",
-                settings: { ...data.settings, weekPlannedFor: dates[0] },
-              });
-            onDone();
-          }}
-        >
-          Cerrar resumen
-        </button>
+        </Actions>
       </div>
     </>
   );

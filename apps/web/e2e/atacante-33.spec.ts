@@ -55,11 +55,11 @@ test("Escape en el detalle de una entrega con minutos escritos pregunta antes de
   await goTab(page, "Silos");
   await page.locator(`.silo[data-task="informe-fis"]`).click();
   const hoja = sheet(page);
-  await hoja.getByLabel("Le dediqué (minutos)").fill("90");
+  await hoja.getByLabel("Le dediqué (min)").fill("90");
   await page.keyboard.press("Escape");
   await expect(page.getByRole("alertdialog", { name: "¿Descartar los cambios?" })).toBeVisible();
   await page.getByRole("button", { name: "Seguir editando" }).click();
-  await expect(hoja.getByLabel("Le dediqué (minutos)")).toHaveValue("90");
+  await expect(hoja.getByLabel("Le dediqué (min)")).toHaveValue("90");
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Descartar" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -132,9 +132,9 @@ test("«Guardar avance» deja el campo de minutos vacío al volver a abrir", asy
   await openDemo(page, MONDAY);
   await goTab(page, "Silos");
   await page.locator(`.silo[data-task="tp-prog"]`).click();
-  await sheet(page).getByLabel("Le dediqué (minutos)").fill("30");
+  await sheet(page).getByLabel("Le dediqué (min)").fill("30");
   await sheet(page).getByRole("button", { name: "Guardar avance" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.locator(`.silo[data-task="tp-prog"]`).click();
-  await expect(sheet(page).getByLabel("Le dediqué (minutos)")).toHaveValue("");
+  await expect(sheet(page).getByLabel("Le dediqué (min)")).toHaveValue("");
 });

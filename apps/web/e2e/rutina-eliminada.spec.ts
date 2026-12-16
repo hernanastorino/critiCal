@@ -22,24 +22,24 @@ test("eliminar una rutina con un borrador guardado no deja formulario ni la desh
     .getByRole("button", { name: /^Gym, / })
     .click();
   await sheet(page).getByRole("button", { name: "Editar" }).click();
-  await sheet(page).getByLabel("Minutos por vez").fill("45");
+  await sheet(page).getByLabel("Por vez (min)").fill("45");
 
   // Recargar trae el formulario con el borrador, y la X de Ajustes pregunta como siempre.
   await reload(page);
-  await expect(sheet(page).getByLabel("Minutos por vez")).toHaveValue("45");
+  await expect(sheet(page).getByLabel("Por vez (min)")).toHaveValue("45");
   await page.getByRole("button", { name: "Cerrar", exact: true }).last().click();
   await expect(page.getByRole("alertdialog", { name: "¿Descartar los cambios?" })).toBeVisible();
 
   // Descartar vuelve a la rutina como estaba, sin formulario pegado.
   await page.getByRole("button", { name: "Descartar" }).click();
-  await expect(sheet(page).getByLabel("Minutos por vez")).toHaveCount(0);
+  await expect(sheet(page).getByLabel("Por vez (min)")).toHaveCount(0);
   await sheet(page)
     .getByRole("button", { name: /^Gym, / })
     .click();
   await sheet(page).getByRole("button", { name: "Eliminar…" }).click();
   await page.getByRole("button", { name: /^Eliminar de hoy en adelante/ }).click();
   await expect(page.getByText(/Gym eliminada/)).toBeVisible();
-  await expect(sheet(page).getByLabel("Minutos por vez")).toHaveCount(0);
+  await expect(sheet(page).getByLabel("Por vez (min)")).toHaveCount(0);
   await expect(sheet(page).getByRole("button", { name: /^Gym, / })).toHaveCount(0);
 });
 
@@ -54,9 +54,9 @@ test("eliminar la rutina con el formulario restaurado lo cierra y no la recrea",
     .getByRole("button", { name: /^Gym, / })
     .click();
   await sheet(page).getByRole("button", { name: "Editar" }).click();
-  await sheet(page).getByLabel("Minutos por vez").fill("45");
+  await sheet(page).getByLabel("Por vez (min)").fill("45");
   await reload(page);
-  await expect(sheet(page).getByLabel("Minutos por vez")).toHaveValue("45");
+  await expect(sheet(page).getByLabel("Por vez (min)")).toHaveValue("45");
   // Detalle y formulario no conviven: el formulario restaurado cubre la lista.
   await expect(sheet(page).getByRole("button", { name: "Eliminar…" })).toHaveCount(0);
 });

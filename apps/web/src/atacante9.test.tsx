@@ -138,9 +138,9 @@ describe("10. Formulario de entrega", () => {
   it("0 hours estimated is said in the field", () => {
     inside(<TaskEditor onClose={() => {}} />);
     set("Nombre", "Entrega");
-    set("Horas estimadas", "0");
-    set("Mínimo (horas)", "0");
-    expect(screen.getByLabelText("Horas estimadas").getAttribute("aria-invalid")).toBe("true");
+    set("Estimación (h)", "0");
+    set("Mínimo (h)", "0");
+    expect(screen.getByLabelText("Estimación (h)").getAttribute("aria-invalid")).toBe("true");
     expect(alerts().join(" ")).toMatch(/no pueden ser 0/);
   });
 

@@ -69,8 +69,8 @@ describe.each(KINDS)("formulario de una entrega nueva: demo %s", { timeout: 30_0
       setKind(kind);
       newEditor(now);
       addPart("Uno (60)");
-      expect(input("Horas estimadas").value).toBe("1h");
-      expect(input("Mínimo (horas)").value).toBe("1");
+      expect(input("Estimación (h)").value).toBe("1h");
+      expect(input("Mínimo (h)").value).toBe("1");
       expect(screen.queryByText(/El mínimo no puede ser mayor/)).toBeNull();
       const save = screen.getByRole("button", { name: "Guardar" });
       expect(save.getAttribute("aria-disabled")).toBeNull();
@@ -79,9 +79,9 @@ describe.each(KINDS)("formulario de una entrega nueva: demo %s", { timeout: 30_0
     it("1. un mínimo tocado y mayor que el total sigue dando el error", () => {
       setKind(kind);
       newEditor(now);
-      set("Mínimo (horas)", "3");
+      set("Mínimo (h)", "3");
       addPart("Uno (60)");
-      expect(input("Mínimo (horas)").value).toBe("3");
+      expect(input("Mínimo (h)").value).toBe("3");
       expect(
         screen.getByText("El mínimo no puede ser mayor que las horas estimadas."),
       ).toBeTruthy();
@@ -94,16 +94,16 @@ describe.each(KINDS)("formulario de una entrega nueva: demo %s", { timeout: 30_0
       addPart("Dos (60000)");
       expect(screen.getByText("Las partes suman más de 1000 h.")).toBeTruthy();
       expect(screen.queryByText(/Poné horas de/)).toBeNull();
-      expect(input("Horas estimadas").getAttribute("aria-invalid")).toBeNull();
+      expect(input("Estimación (h)").getAttribute("aria-invalid")).toBeNull();
       fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
       expect(document.activeElement).toBe(screen.getByLabelText(PART));
     });
 
-    it("5. con partes, «Horas estimadas» dice 3h15", () => {
+    it("5. con partes, «Estimación» dice 3h15", () => {
       setKind(kind);
       newEditor(now);
       addPart("Uno (195)");
-      expect(input("Horas estimadas").value).toBe("3h15");
+      expect(input("Estimación (h)").value).toBe("3h15");
     });
 
     it("7. al crear se elige el tipo; al editar no", () => {

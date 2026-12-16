@@ -20,6 +20,7 @@ import { Marks } from "./icons.js";
 import { useModal } from "./modal.js";
 import { RepartirTask } from "./Repartir.js";
 import { useToast } from "./Toast.js";
+import { Actions, FieldRow, TextField } from "./ui/field.js";
 
 /** What deleting a silo may change, to put back exactly on «Deshacer». */
 
@@ -96,7 +97,7 @@ export function topicsDoneError(
   return Number(done) > Number(total) ? "No pueden ser más que los temas en total." : null;
 }
 
-/** «Le dediqué (minutos)», with its error and the note about breaks. */
+/** «Le dediqué» (minutes), with its error and the note about breaks. */
 function MinutesField({
   value,
   error,
@@ -107,27 +108,19 @@ function MinutesField({
   onChange: (text: string) => void;
 }) {
   return (
-    <label className="field">
-      <span>Le dediqué (minutos)</span>
-      <input
+    <>
+      <TextField
+        label="Le dediqué"
+        unit="min"
         inputMode="numeric"
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder="40"
-        aria-invalid={error ? true : undefined}
-        aria-describedby={error ? "minutes-error" : undefined}
+        invalid={!!error}
+        errorId="minutes-error"
       />
-      {error && (
-        <span
-          className="meta"
-          id="minutes-error"
-          role="alert"
-          style={{ margin: 0, color: "var(--critical)" }}
-        >
-          {error}
-        </span>
-      )}
-    </label>
+      <Problem id="minutes-error" text={error} />
+    </>
   );
 }
 
@@ -309,11 +302,7 @@ export function TaskDetail({
             </p>
           ))}
 
-        {!closed && (
-          <div className="section-title" style={{ marginTop: 4 }}>
-            Registrar avance
-          </div>
-        )}
+        {!closed && <div className="section-title">Registrar avance</div>}
         {!closed && <MinutesField value={minutes} error={badMinutes} onChange={setMinutes} />}
         {closed ? null : task.units.length > 0 ? (
           <div className="field">
@@ -339,89 +328,89 @@ export function TaskDetail({
           </div>
         ) : task.kind === "habit" ? null : (
           <>
-            <div className="grid2">
-              <label className="field">
-                <span>Temas en total</span>
-                <input
-                  inputMode="numeric"
-                  value={topics}
-                  onChange={(e) => setTopics(e.target.value)}
-                  placeholder="10"
-                  aria-invalid={badTopics ? true : undefined}
-                  aria-describedby={badTopics ? "topics-error" : undefined}
-                />
-              </label>
-              <label className="field">
-                <span>Llevo hechos</span>
-                <input
-                  inputMode="numeric"
-                  value={topicsDone}
-                  onChange={(e) => setTopicsDone(e.target.value)}
-                  placeholder="6"
-                  aria-invalid={badDone ? true : undefined}
-                  aria-describedby={badDone ? "done-error" : undefined}
-                />
-              </label>
-            </div>
+            <FieldRow>
+              <TextField
+                label="En total"
+                unit="temas"
+                inputMode="numeric"
+                value={topics}
+                onChange={(e) => setTopics(e.target.value)}
+                placeholder="10"
+                invalid={!!badTopics}
+                errorId="topics-error"
+              />
+              <TextField
+                label="Llevo hechos"
+                unit="temas"
+                inputMode="numeric"
+                value={topicsDone}
+                onChange={(e) => setTopicsDone(e.target.value)}
+                placeholder="6"
+                invalid={!!badDone}
+                errorId="done-error"
+              />
+            </FieldRow>
             <Problem id="topics-error" text={badTopics} />
             <Problem id="done-error" text={badDone} />
           </>
         )}
-        <div className="row">
-          <button type="button" className="btn" onClick={onEdit}>
-            Editar
-          </button>
-          {(task.kind !== "habit" || task.study) && (
-            <button type="button" className="btn" onClick={() => setSharing(true)}>
-              Repartir tiempo
+        <Actions>
+          <div className="row">
+            <button type="button" className="btn" onClick={onEdit}>
+              Editar
             </button>
-          )}
-          {!closed && (
-            <button
-              type="button"
-              className="btn primary"
-              aria-disabled={invalid ? true : undefined}
-              onClick={() => {
-                if (invalid) {
-                  focusFirstInvalid(sheet.current);
-                  return;
-                }
-                const total = topics.trim() === "" ? 0 : Number(topics);
-                const logged = Number(minutes.replace(",", ".")) || 0;
-                if (logged <= 0 && total === 0 && units.length === 0 && reopen.length === 0) {
-                  setEmptyAt(form);
-                  return;
-                }
-                // «Deshacer» (the notice and the header's ↶) takes back this very version.
-                let made: PlanVersion | undefined;
-                dispatch(
-                  {
-                    type: "logProgress",
-                    taskId: task.id,
-                    minutes: logged,
-                    unitIds: units,
-                    reopenUnitIds: reopen,
-                    topics: total || undefined,
-                    topicsDone: Number(topicsDone) || 0,
-                  },
-                  (after) => {
-                    made = after.planHistory?.at(-1);
-                  },
-                );
-                const partsOpen =
-                  units.length === 0 && task.units.some((u) => !u.doneAt && !u.skipped);
-                toast.show(savedText(logged, task.title, partsOpen), {
-                  undo: () => {
-                    if (made) dispatch({ type: "undoPlan", only: made });
-                  },
-                });
-                onClose();
-              }}
-            >
-              Guardar avance
-            </button>
-          )}
-        </div>
+            {(task.kind !== "habit" || task.study) && (
+              <button type="button" className="btn" onClick={() => setSharing(true)}>
+                Repartir tiempo
+              </button>
+            )}
+            {!closed && (
+              <button
+                type="button"
+                className="btn primary"
+                aria-disabled={invalid ? true : undefined}
+                onClick={() => {
+                  if (invalid) {
+                    focusFirstInvalid(sheet.current);
+                    return;
+                  }
+                  const total = topics.trim() === "" ? 0 : Number(topics);
+                  const logged = Number(minutes.replace(",", ".")) || 0;
+                  if (logged <= 0 && total === 0 && units.length === 0 && reopen.length === 0) {
+                    setEmptyAt(form);
+                    return;
+                  }
+                  // «Deshacer» (the notice and the header's ↶) takes back this very version.
+                  let made: PlanVersion | undefined;
+                  dispatch(
+                    {
+                      type: "logProgress",
+                      taskId: task.id,
+                      minutes: logged,
+                      unitIds: units,
+                      reopenUnitIds: reopen,
+                      topics: total || undefined,
+                      topicsDone: Number(topicsDone) || 0,
+                    },
+                    (after) => {
+                      made = after.planHistory?.at(-1);
+                    },
+                  );
+                  const partsOpen =
+                    units.length === 0 && task.units.some((u) => !u.doneAt && !u.skipped);
+                  toast.show(savedText(logged, task.title, partsOpen), {
+                    undo: () => {
+                      if (made) dispatch({ type: "undoPlan", only: made });
+                    },
+                  });
+                  onClose();
+                }}
+              >
+                Guardar avance
+              </button>
+            )}
+          </div>
+        </Actions>
         <Problem
           id="no-progress"
           text={emptyAt === form ? "No anotaste avance: poné minutos, temas o marcá partes." : null}

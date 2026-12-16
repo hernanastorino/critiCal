@@ -624,7 +624,7 @@ describe("places screens", () => {
         <Inbox />
       </StoreProvider>,
     );
-    const field = screen.getByLabelText("O minutos desde casa");
+    const field = screen.getByLabelText("O desde casa (min)");
     // Described by its help text, even for a place name with spaces.
     expect(field.getAttribute("aria-describedby")).not.toMatch(/\s/);
     expect(
@@ -689,7 +689,7 @@ describe("places screens", () => {
         <Spots />
       </StoreProvider>,
     );
-    const field = screen.getByLabelText("O minutos desde casa para Muestra");
+    const field = screen.getByLabelText("O desde casa (min) para Muestra");
     expect(field).toHaveProperty("value", "11");
     expect(screen.getByText(/no la encontré exacta/)).toBeTruthy();
     expect(document.getElementById(field.getAttribute("aria-describedby") ?? "")?.textContent).toBe(
@@ -758,7 +758,7 @@ describe("places screens", () => {
         <Spots />
       </StoreProvider>,
     );
-    const [first, second] = screen.getAllByLabelText("O minutos desde casa");
+    const [first, second] = screen.getAllByLabelText("O desde casa (min)");
     fireEvent.change(first as HTMLElement, { target: { value: "15" } });
     await act(async () => {
       fireEvent.click(screen.getAllByRole("button", { name: "Usar" })[0] as HTMLElement);

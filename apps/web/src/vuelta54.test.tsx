@@ -33,7 +33,7 @@ const save = (due: string, hoursAsked: string) => {
     target: { value: "Silo X" },
   });
   fireEvent.change(screen.getByLabelText("Fecha límite"), { target: { value: due } });
-  fireEvent.change(screen.getByLabelText("Horas estimadas"), { target: { value: hoursAsked } });
+  fireEvent.change(screen.getByLabelText("Estimación (h)"), { target: { value: hoursAsked } });
   fireEvent.click(screen.getByRole("button", { name: /^Guardar/ }));
 };
 

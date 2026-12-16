@@ -3,6 +3,7 @@ import { useSync } from "../Connected.js";
 import { errorMessage } from "../monitoring.js";
 import { Marks } from "./icons.js";
 import { Section } from "./Section.js";
+import { FieldRow, TextField } from "./ui/field.js";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -81,12 +82,12 @@ export function Invites() {
           </button>
         </div>
       ))}
-      <div className="row" style={{ marginTop: 8 }}>
-        <input
+      <FieldRow>
+        <TextField
+          label="Email a invitar"
           type="email"
           inputMode="email"
           autoCapitalize="none"
-          aria-label="Email a invitar"
           placeholder="amigo@gmail.com"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
@@ -94,8 +95,8 @@ export function Invites() {
         <button type="button" className="btn small" onClick={() => void add()}>
           Invitar
         </button>
-      </div>
-      {error && <p className="meta">{error}</p>}
+      </FieldRow>
+      {error && <p className="meta problem">{error}</p>}
     </Section>
   );
 }

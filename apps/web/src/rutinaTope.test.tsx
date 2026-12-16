@@ -50,7 +50,7 @@ describe("«Le dediqué» de una rutina", () => {
     const left = gymLeft();
     expect(left).toBeGreaterThan(0);
     const hoja = openGym();
-    const field = hoja.getByLabelText("Le dediqué (minutos)");
+    const field = hoja.getByLabelText("Le dediqué (min)");
     fireEvent.change(field, { target: { value: String(left + 1) } });
     expect(field.getAttribute("aria-invalid")).toBe("true");
     expect(hoja.getByRole("alert").textContent).toBe(`Poné minutos de 0 a ${left}, solo cifras.`);
@@ -64,14 +64,14 @@ describe("«Le dediqué» de una rutina", () => {
 
   it("con la semana completa no ofrece registrar", () => {
     const hoja = openGym();
-    fireEvent.change(hoja.getByLabelText("Le dediqué (minutos)"), {
+    fireEvent.change(hoja.getByLabelText("Le dediqué (min)"), {
       target: { value: String(gymLeft()) },
     });
     fireEvent.click(hoja.getByRole("button", { name: "Guardar avance" }));
     fireEvent.click(screen.getByLabelText(/^Gym,/));
     const otra = within(screen.getByRole("dialog", { name: "Gym" }));
     expect(otra.getByText(/ya está completa/)).toBeTruthy();
-    expect(otra.queryByLabelText("Le dediqué (minutos)")).toBeNull();
+    expect(otra.queryByLabelText("Le dediqué (min)")).toBeNull();
     expect(otra.queryByRole("button", { name: "Guardar avance" })).toBeNull();
   });
 });

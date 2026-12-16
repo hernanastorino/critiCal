@@ -16,10 +16,10 @@ test("Rutina nueva: un mensaje que aparece no mueve el botón de «Agregar rutin
   // Escribir el primer carácter y un dato inválido hacen aparecer avisos.
   await hoja.getByLabel("Rutina", { exact: true }).fill("Natación");
   const y1 = (await agregar.boundingBox())?.y;
-  await hoja.getByLabel("Veces/sem.").fill("99");
+  await hoja.getByLabel("Veces por semana").fill("99");
   const y2 = (await agregar.boundingBox())?.y;
-  await hoja.getByLabel("Veces/sem.").fill("3");
-  await hoja.getByLabel("Minutos", { exact: true }).fill("0");
+  await hoja.getByLabel("Veces por semana").fill("3");
+  await hoja.getByLabel("Por vez (min)", { exact: true }).fill("0");
   const y3 = (await agregar.boundingBox())?.y;
   // Unos px por el borde de un campo marcado inválido; los saltos de antes eran de decenas.
   for (const y of [y1, y2, y3]) expect(Math.abs((y ?? 0) - (y0 ?? 0))).toBeLessThanOrEqual(3);

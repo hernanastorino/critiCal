@@ -22,6 +22,7 @@ import { Section } from "./Section.js";
 import type { PageId } from "./Settings.js";
 import { StartAfterField } from "./StartAfterField.js";
 import { UNDO_MS, useToast } from "./Toast.js";
+import { Actions, TextField } from "./ui/field.js";
 
 /** What the materia form holds, as typed. */
 interface ActivityForm {
@@ -211,24 +212,26 @@ export function ActivitySettings({
         </p>
       )}
       {subjects.length === 0 && onOpen && (
-        <>
+        <Actions>
           <button
             type="button"
             className="btn"
-            style={{ width: "100%", marginTop: 8 }}
-            onClick={() => onOpen("semester")}
+            onClick={() => {
+              onOpen("semester");
+            }}
           >
             Ir a Inicio de cuatrimestre
           </button>
           <button
             type="button"
             className="btn"
-            style={{ width: "100%", marginTop: 8 }}
-            onClick={() => onOpen("routines")}
+            onClick={() => {
+              onOpen("routines");
+            }}
           >
             Ir a Rutinas
           </button>
-        </>
+        </Actions>
       )}
       {subjects.map((a) => (
         <ActivityRow key={a.id} activity={a} open0={a.id === openId} onRemove={() => remove(a)} />
@@ -358,29 +361,22 @@ function ActivityRow({
       >
         <span className="swatch" style={{ background: activity.color }} />
         {activity.name}
-        {activity.kind && (
-          <span className="meta" style={{ margin: 0, whiteSpace: "nowrap" }}>
-            {" "}
-            · {activity.kind}
-          </span>
-        )}
-        <span className="meta" aria-hidden="true" style={{ margin: 0, marginLeft: "auto" }}>
+        {activity.kind && <span className="meta flush nowrap"> · {activity.kind}</span>}
+        <span className="meta flush activity-chevron" aria-hidden="true">
           {open ? "▲" : "▼"}
         </span>
       </button>
       {open && (
         <div>
-          <label className="field">
-            <span>Nombre</span>
-            <input
-              aria-label="Nombre de la materia"
-              maxLength={NAME_MAX}
-              value={form.name}
-              aria-invalid={nameProblem ? true : undefined}
-              aria-describedby={nameProblem ? `${key}-name-error` : undefined}
-              onChange={(e) => setForm({ ...form, name: e.target.value })}
-            />
-          </label>
+          <TextField
+            label="Nombre"
+            name="Nombre de la materia"
+            maxLength={NAME_MAX}
+            value={form.name}
+            invalid={!!nameProblem}
+            errorId={`${key}-name-error`}
+            onChange={(e) => setForm({ ...form, name: e.target.value })}
+          />
           <ProblemSlot>
             <Problem id={`${key}-name-error`} text={nameProblem} />
           </ProblemSlot>
@@ -401,14 +397,16 @@ function ActivityRow({
           </fieldset>
           <div className="grid2">
             <Field
-              label="Sesión máxima (min)"
+              label="Sesión máxima"
+              unit="min"
               invalid={!!(numbers.max || blockProblem)}
               errorId={numbers.max ? `${key}-max-error` : `${key}-block-error`}
               value={form.max}
               onChange={(e) => setForm({ ...form, max: e.target.value })}
             />
             <Field
-              label="Bloque mínimo (min)"
+              label="Bloque mínimo"
+              unit="min"
               invalid={!!(numbers.min || blockProblem)}
               errorId={numbers.min ? `${key}-min-error` : `${key}-block-error`}
               value={form.min}
@@ -439,9 +437,10 @@ function ActivityRow({
           </ProblemSlot>
           {studies && (
             <Field
-              label="Estudio semanal (h), además de las evaluaciones"
+              label="Estudio semanal"
+              unit="h"
               hours
-              help="Horas por semana de estudio general; las entregas y parciales se suman aparte."
+              help="Aparte de parciales y entregas."
               invalid={!hoursOk || hoursTiny}
               errorId={`${key}-hours-error`}
               value={weekly}
@@ -467,10 +466,7 @@ function ActivityRow({
                 tz={data.settings.timezone}
                 now={now}
               />
-              <p className="meta">
-                Vale para todas sus tareas, salvo las que digan otra cosa. Antes de eso el plan no
-                les da tiempo.
-              </p>
+              <p className="meta">Vale para todas sus tareas, salvo las que digan otra cosa.</p>
             </>
           )}
           <label className="check">
@@ -482,31 +478,33 @@ function ActivityRow({
             Es estudio (respeta «nada de estudio desde»)
           </label>
           <Unsaved show={dirty} />
-          <button
-            type="button"
-            className="btn primary"
-            style={{ width: "100%", marginTop: 10 }}
-            aria-disabled={
-              !hoursOk || hoursTiny || problem || startAfter === null ? true : undefined
-            }
-            aria-busy={saveRead.busy || undefined}
-            onClick={(e) => saveFresh(e.currentTarget.parentElement)}
-          >
-            {saveRead.busy ? "Guardando…" : `Guardar${named}`}
-          </button>
-          <button
-            type="button"
-            className="btn danger"
-            style={{ width: "100%" }}
-            onClick={() => {
-              // What was being typed for it goes too.
-              startSaved(activity.startAfter);
-              weeklySaved(studyHours);
-              onRemove();
-            }}
-          >
-            Eliminar{named}
-          </button>
+          <Actions>
+            <button
+              type="button"
+              className="btn primary"
+              aria-disabled={
+                !hoursOk || hoursTiny || problem || startAfter === null ? true : undefined
+              }
+              aria-busy={saveRead.busy || undefined}
+              onClick={(e) => {
+                saveFresh(e.currentTarget.closest(".activity-row"));
+              }}
+            >
+              {saveRead.busy ? "Guardando…" : `Guardar${named}`}
+            </button>
+            <button
+              type="button"
+              className="btn danger"
+              onClick={() => {
+                // What was being typed for it goes too.
+                startSaved(activity.startAfter);
+                weeklySaved(studyHours);
+                onRemove();
+              }}
+            >
+              Eliminar{named}
+            </button>
+          </Actions>
         </div>
       )}
     </div>

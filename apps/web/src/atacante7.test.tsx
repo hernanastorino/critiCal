@@ -122,9 +122,9 @@ describe("3. «Guardar avance»", () => {
   it("a total above the cap is an error in its field", () => {
     const onClose = vi.fn();
     open(onClose);
-    set("Temas en total", "501");
+    set("En total (temas)", "501");
     save();
-    expect(screen.getByLabelText("Temas en total").getAttribute("aria-invalid")).toBe("true");
+    expect(screen.getByLabelText("En total (temas)").getAttribute("aria-invalid")).toBe("true");
     expect(alerts().join(" ")).toMatch(/1 a 500/);
     expect(onClose).not.toHaveBeenCalled();
     expect(latest?.tasks.find((t) => t.id === "tp-prog")?.units).toHaveLength(0);
@@ -133,14 +133,16 @@ describe("3. «Guardar avance»", () => {
   it("«Llevo hechos» above the total or negative is an error in its field", () => {
     const onClose = vi.fn();
     open(onClose);
-    set("Temas en total", "6");
+    set("En total (temas)", "6");
     for (const bad of ["7", "-1"]) {
-      set("Llevo hechos", bad);
+      set("Llevo hechos (temas)", bad);
       save();
-      expect(screen.getByLabelText("Llevo hechos").getAttribute("aria-invalid")).toBe("true");
+      expect(screen.getByLabelText("Llevo hechos (temas)").getAttribute("aria-invalid")).toBe(
+        "true",
+      );
       expect(onClose).not.toHaveBeenCalled();
     }
-    set("Llevo hechos", "6");
+    set("Llevo hechos (temas)", "6");
     save();
     expect(onClose).toHaveBeenCalled();
   });
@@ -317,15 +319,15 @@ describe("7. Números enteros", () => {
     inside(<Routines />);
     fireEvent.click(screen.getByRole("button", { name: "Crear rutina nueva" }));
     set("Rutina", "Natación");
-    set("Veces/sem.", "3.5");
+    set("Veces por semana", "3.5");
     expect(alerts().join(" ")).toMatch(/solo números enteros/);
-    expect(screen.getByLabelText("Veces/sem.").getAttribute("aria-invalid")).toBe("true");
+    expect(screen.getByLabelText("Veces por semana").getAttribute("aria-invalid")).toBe("true");
     click("Agregar rutina");
     expect(latest?.activities.some((a) => a.name === "Natación")).toBe(false);
-    set("Veces/sem.", "3");
-    set("Minutos", "60,5");
+    set("Veces por semana", "3");
+    set("Por vez (min)", "60,5");
     expect(alerts().join(" ")).toMatch(/solo números enteros/);
-    expect(screen.getByLabelText("Minutos").getAttribute("aria-invalid")).toBe("true");
+    expect(screen.getByLabelText("Por vez (min)").getAttribute("aria-invalid")).toBe("true");
   });
 
   it("Rutinas: an invisible name is not added", () => {

@@ -164,7 +164,7 @@ describe("BAJAS", () => {
 
   it("Silos > Nueva: etiquetas asociadas a sus campos", () => {
     inside(<TaskEditor onClose={noop} />);
-    for (const label of ["Horas estimadas", "Mínimo (horas)"]) {
+    for (const label of ["Estimación (h)", "Mínimo (h)"]) {
       const input = screen.getByLabelText(label);
       expect(input.id).toBeTruthy();
       expect(document.querySelector(`label[for="${input.id}"]`)).toBeTruthy();

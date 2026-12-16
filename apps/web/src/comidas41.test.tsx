@@ -265,7 +265,9 @@ describe("4. Lo detectado sin aceptar toma las horas nuevas", () => {
     expect(task?.estimateMinutes).toBe(480);
     expect(task?.minMinutes).toBe(240);
     // Ya tomó las horas nuevas: no queda nada que volver.
-    fireEvent.click(screen.getByRole("button", { name: "Volver todo lo detectado a estas horas" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Aplicar a las evaluaciones que ya tengo" }),
+    );
     expect(screen.queryByText("No hay nada detectado para cambiar")).not.toBeNull();
   });
 
@@ -278,7 +280,9 @@ describe("4. Lo detectado sin aceptar toma las horas nuevas", () => {
         </StoreProvider>
       </ToastProvider>,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Volver todo lo detectado a estas horas" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Aplicar a las evaluaciones que ya tengo" }),
+    );
     expect(screen.queryByText("No hay nada detectado para cambiar")).toBeNull();
     expect(store?.data.tasks.find((t) => t.id === "parcial-nuevo")?.estimateMinutes).not.toBe(300);
   });

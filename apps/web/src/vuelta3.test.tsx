@@ -109,7 +109,7 @@ describe("Rutinas", () => {
   it("explains 99 times a week and focuses the field", () => {
     inside(<Routines />);
     fireEvent.click(screen.getByRole("button", { name: "Crear rutina nueva" }));
-    const times = screen.getByLabelText("Veces/sem.");
+    const times = screen.getByLabelText("Veces por semana");
     fireEvent.change(screen.getByPlaceholderText("Gimnasio"), { target: { value: "Nadar" } });
     fireEvent.change(times, { target: { value: "99" } });
     expect(screen.getByText("Las veces por semana van de 1 a 14.")).toBeTruthy();
@@ -122,7 +122,7 @@ describe("Rutinas", () => {
   it("says in the field that a routine goes once a day at most", () => {
     inside(<Routines />);
     fireEvent.click(screen.getByRole("button", { name: "Crear rutina nueva" }));
-    const times = screen.getByLabelText("Veces/sem.");
+    const times = screen.getByLabelText("Veces por semana");
     fireEvent.change(screen.getByPlaceholderText("Gimnasio"), { target: { value: "Nadar" } });
     fireEvent.change(times, { target: { value: "8" } });
     expect(

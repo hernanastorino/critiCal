@@ -48,6 +48,7 @@ import { SectionOpen } from "./Section.js";
 import { Semester } from "./Semester.js";
 import { SyllabusImport } from "./SyllabusImport.js";
 import { ScreenEscape, useSettingsHistory } from "./settingsHistory.js";
+import { Actions, FieldRow, TextField } from "./ui/field.js";
 import { WidgetSetup } from "./WidgetSetup.js";
 
 export type PageId =
@@ -94,7 +95,7 @@ const KEYWORDS: Record<PageId, string> = {
   routines: "rutinas gimnasio habito veces por semana minutos",
   archived: "archivadas archivar recuperar restaurar silos entregas actividades",
   rules: "reglas maximo materias por dia margen evento aviso",
-  detected: "horas detectado parcial entrega presentacion defensa examen minimo",
+  detected: "tiempo horas evaluacion detectado parcial entrega presentacion defensa examen minimo",
   places:
     "lugares casa facultad trabajo direccion alias traslados tiempos minutos auto omnibus bus rutas habituales",
   calendars:
@@ -376,8 +377,6 @@ export function Settings({
   // Untouched fields follow the routine (e.g. holidays switched on or off here).
   const [wakeEdit, setWake] = useState<string | null>(null);
   const [bedEdit, setBed] = useState<string | null>(null);
-  const wakeId = useId();
-  const bedId = useId();
   const wake = wakeEdit ?? defaultWake;
   const bed = bedEdit ?? defaultBed;
   // Shown once «Reacomodar hoy» is refused; typing in either field clears it.
@@ -549,7 +548,7 @@ export function Settings({
         { id: "rules", title: "Reglas", icon: I.rules, content: <RuleSettings /> },
         {
           id: "detected",
-          title: "Horas para lo detectado",
+          title: "Tiempo por evaluación",
           icon: I.radar,
           content: <DetectedDefaults />,
         },
@@ -772,80 +771,77 @@ export function Settings({
                 <p className="meta">
                   Si te levantaste o te vas a acostar a otra hora, el día se reacomoda.
                 </p>
-                <div className="row">
-                  <label className="field time-field" htmlFor={wakeId}>
-                    <span>Me levanté a las</span>
-                    <input
-                      id={wakeId}
-                      type="time"
-                      value={wake}
-                      aria-invalid={dayError ? true : undefined}
-                      aria-describedby={dayError ? "day-error" : undefined}
-                      onChange={(e) => {
-                        setWake(e.target.value);
-                        setDayError(null);
-                      }}
-                    />
-                  </label>
-                  <label className="field time-field" htmlFor={bedId}>
-                    <span>Me acuesto a las</span>
-                    <input
-                      id={bedId}
-                      type="time"
-                      value={bed}
-                      aria-invalid={dayError ? true : undefined}
-                      aria-describedby={dayError ? "day-error" : undefined}
-                      onChange={(e) => {
-                        setBed(e.target.value);
-                        setDayError(null);
-                      }}
-                    />
-                  </label>
-                </div>
+                <FieldRow>
+                  <TextField
+                    label="Me levanté a las"
+                    className="time-field"
+                    type="time"
+                    value={wake}
+                    invalid={!!dayError}
+                    errorId="day-error"
+                    onChange={(e) => {
+                      setWake(e.target.value);
+                      setDayError(null);
+                    }}
+                  />
+                  <TextField
+                    label="Me acuesto a las"
+                    className="time-field"
+                    type="time"
+                    value={bed}
+                    invalid={!!dayError}
+                    errorId="day-error"
+                    onChange={(e) => {
+                      setBed(e.target.value);
+                      setDayError(null);
+                    }}
+                  />
+                </FieldRow>
                 <Problem id="day-error" text={dayError} />
-                <button
-                  type="button"
-                  className="btn primary"
-                  style={{ width: "100%" }}
-                  onClick={(e) => {
-                    // A wake-up typed here is today's: it cannot be later than now (a night
-                    // shift is set up in «Mi semana»). The untouched routine time is not checked.
-                    const woke = parseClock(wake);
-                    const future =
-                      wake !== defaultWake &&
-                      woke !== null &&
-                      woke > localParts(tz, now).minuteOfDay
-                        ? `Todavía no son las ${wake}.`
-                        : null;
-                    const over =
-                      bed !== defaultBed
-                        ? bedPassedProblem(wake, bed, localParts(tz, now).minuteOfDay)
-                        : null;
-                    const problem = future ?? awakeProblem(wake, bed) ?? over;
-                    if (problem) {
-                      setDayError(problem);
-                      // The fields are marked once drawn: the first one gets the focus then.
-                      focusInvalid(e.currentTarget);
-                      return;
-                    }
-                    // A double tap would apply it twice (two «Deshacer» for one change).
-                    if (replanned.current) return;
-                    replanned.current = true;
-                    dispatch({
-                      type: "override",
-                      // Keep whatever else today's override says (its routine).
-                      override: {
-                        ...override,
-                        date: today,
-                        wake: hhmmToMinutes(wake),
-                        bed: hhmmToMinutes(bed),
-                      },
-                    });
-                    onClose();
-                  }}
-                >
-                  Reacomodar hoy
-                </button>
+                <Actions>
+                  <button
+                    type="button"
+                    className="btn primary"
+                    onClick={(e) => {
+                      // A wake-up typed here is today's: it cannot be later than now (a night
+                      // shift is set up in «Mi semana»). The untouched routine time is not checked.
+                      const woke = parseClock(wake);
+                      const future =
+                        wake !== defaultWake &&
+                        woke !== null &&
+                        woke > localParts(tz, now).minuteOfDay
+                          ? `Todavía no son las ${wake}.`
+                          : null;
+                      const over =
+                        bed !== defaultBed
+                          ? bedPassedProblem(wake, bed, localParts(tz, now).minuteOfDay)
+                          : null;
+                      const problem = future ?? awakeProblem(wake, bed) ?? over;
+                      if (problem) {
+                        setDayError(problem);
+                        // The fields are marked once drawn: the first one gets the focus then.
+                        focusInvalid(e.currentTarget);
+                        return;
+                      }
+                      // A double tap would apply it twice (two «Deshacer» for one change).
+                      if (replanned.current) return;
+                      replanned.current = true;
+                      dispatch({
+                        type: "override",
+                        // Keep whatever else today's override says (its routine).
+                        override: {
+                          ...override,
+                          date: today,
+                          wake: hhmmToMinutes(wake),
+                          bed: hhmmToMinutes(bed),
+                        },
+                      });
+                      onClose();
+                    }}
+                  >
+                    Reacomodar hoy
+                  </button>
+                </Actions>
               </div>
 
               {groups.map((g) => {

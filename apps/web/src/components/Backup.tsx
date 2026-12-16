@@ -17,7 +17,7 @@ import {
   takeBackImport,
   undoImportExtras,
 } from "../importUndo.js";
-import { type AppData, type AppEvent, CRITICAL } from "../model.js";
+import type { AppData, AppEvent } from "../model.js";
 import { standingCheckIns, withOrphanMarks } from "../planning.js";
 import { refresh } from "../refresh.js";
 import { useStore } from "../store.js";
@@ -227,9 +227,8 @@ export function Backup() {
       </div>
       {message && (
         <p
-          className="meta"
+          className={message.error ? "meta problem" : "meta"}
           role={message.error ? "alert" : undefined}
-          style={message.error ? { color: CRITICAL } : undefined}
         >
           {message.text}
         </p>

@@ -61,9 +61,9 @@ describe("1. Rutinas que no son múltiplo de 30", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Crear rutina nueva" }));
     expect(screen.queryByText(NOTE)).toBeNull();
-    fireEvent.change(screen.getByLabelText("Minutos"), { target: { value: "45" } });
+    fireEvent.change(screen.getByLabelText("Por vez (min)"), { target: { value: "45" } });
     expect(screen.getByText(NOTE)).toBeTruthy();
-    fireEvent.change(screen.getByLabelText("Minutos"), { target: { value: "90" } });
+    fireEvent.change(screen.getByLabelText("Por vez (min)"), { target: { value: "90" } });
     expect(screen.queryByText(/Se planifica en bloques/)).toBeNull();
   });
 
@@ -78,9 +78,9 @@ describe("1. Rutinas que no son múltiplo de 30", () => {
         </StoreProvider>
       </ToastProvider>,
     );
-    fireEvent.change(screen.getByLabelText("Minutos por vez"), { target: { value: "45" } });
+    fireEvent.change(screen.getByLabelText("Por vez (min)"), { target: { value: "45" } });
     expect(screen.getByText(NOTE)).toBeTruthy();
-    fireEvent.change(screen.getByLabelText("Minutos por vez"), { target: { value: "60" } });
+    fireEvent.change(screen.getByLabelText("Por vez (min)"), { target: { value: "60" } });
     expect(screen.queryByText(NOTE)).toBeNull();
   });
 });

@@ -11,14 +11,7 @@ import {
   NAME_MAX,
   stripInvisible,
 } from "../limits.js";
-import {
-  CRITICAL,
-  newId,
-  type Place,
-  type PlanVersion,
-  type Spot,
-  type TravelMode,
-} from "../model.js";
+import { newId, type Place, type PlanVersion, type Spot, type TravelMode } from "../model.js";
 import {
   aliasTaken,
   drivingMinutes,
@@ -34,12 +27,12 @@ import { computeTravel } from "../remote.js";
 import { useStore } from "../store.js";
 import { BusRoutesList } from "./BusRoutesList.js";
 import { ConfirmDiscard } from "./ConfirmDiscard.js";
-import { Help } from "./fields.js";
 import { Marks } from "./icons.js";
 import { Loading } from "./Loading.js";
 import { Section } from "./Section.js";
 import { useScreenEscape } from "./settingsHistory.js";
 import { useToast } from "./Toast.js";
+import { Actions, FieldRow, QuantityInput, TextField } from "./ui/field.js";
 
 const blank = (): Place => ({ id: newId(), name: "", aliases: [] });
 
@@ -258,15 +251,18 @@ export function Places() {
           }}
         />
       ) : (
-        <button
-          type="button"
-          id="add-place"
-          className="btn"
-          style={{ width: "100%", marginTop: 8 }}
-          onClick={() => setEditing(blank())}
-        >
-          Agregar lugar
-        </button>
+        <Actions>
+          <button
+            type="button"
+            id="add-place"
+            className="btn"
+            onClick={() => {
+              setEditing(blank());
+            }}
+          >
+            Agregar lugar
+          </button>
+        </Actions>
       )}
 
       {eventSpots > 0 && (
@@ -287,7 +283,7 @@ export function Places() {
           )}
           {kept.length > 0 && (
             <>
-              <div className="title" style={{ marginTop: 12 }} id="kept-travel" tabIndex={-1}>
+              <div className="title form-title" id="kept-travel" tabIndex={-1}>
                 Traslados de eventos sin dirección
               </div>
               <p className="meta">
@@ -297,7 +293,7 @@ export function Places() {
                 <div key={event.id} className="check" style={{ flexWrap: "wrap" }}>
                   <span style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>
                     {event.title}
-                    <span className="meta" style={{ margin: 0, whiteSpace: "nowrap" }}>
+                    <span className="meta flush nowrap">
                       {" "}
                       · {dayDate(data.settings.timezone, event.start)}
                     </span>
@@ -372,22 +368,14 @@ export function Places() {
             onAdd={(from, to, minutes) => dispatch({ type: "travelTime", from, to, minutes })}
           />
           {sync && trips.length > 0 && (
-            <button
-              type="button"
-              className="btn"
-              style={{ width: "100%", marginTop: 8 }}
-              disabled={busy}
-              onClick={() => void compute()}
-            >
-              {busy ? "Calculando…" : retry ? "Reintentar" : "Calcular de nuevo"}
-            </button>
+            <Actions>
+              <button type="button" className="btn" disabled={busy} onClick={() => void compute()}>
+                {busy ? "Calculando…" : retry ? "Reintentar" : "Calcular de nuevo"}
+              </button>
+            </Actions>
           )}
           {busy && <Loading kind="travel" label="Calculando traslados entre tus lugares" inline />}
-          {note && (
-            <p className="meta" style={{ color: CRITICAL }}>
-              {note}
-            </p>
-          )}
+          {note && <p className="meta problem">{note}</p>}
         </details>
       )}
 
@@ -479,7 +467,6 @@ const minutesAttrs = (problem: Problem, errorId: string) => ({
   "aria-invalid": problem === "bad" ? true : undefined,
   "aria-describedby": problem ? errorId : undefined,
   title: problem === "bad" ? "Poné minutos de 0 a 1440, solo cifras" : undefined,
-  style: { width: 72, ...(problem === "bad" ? { borderColor: "var(--critical)" } : {}) },
 });
 
 /** Makes the change a settled field asks for. */
@@ -496,12 +483,7 @@ const blurOnEnter = (e: React.KeyboardEvent<HTMLInputElement>) => {
 function MinutesNote({ problem, id }: { problem: Problem; id: string }) {
   if (!problem) return null;
   return (
-    <span
-      className="meta"
-      id={id}
-      role="alert"
-      style={{ color: "var(--critical)", margin: 0, width: "100%", order: 9 }}
-    >
+    <span className="meta flush problem full-line last" id={id} role="alert">
       {problemText(problem)}
     </span>
   );
@@ -544,13 +526,14 @@ export function MinutesInput({
   };
   return (
     <>
-      <input
+      <QuantityInput
+        name={label}
+        unit="min"
         // Text, not number: Safari drops a decimal comma from number fields (12,5 → 125).
         type="text"
         inputMode="decimal"
-        aria-label={label}
         {...minutesAttrs(problem, errorId)}
-        value={draft ?? value ?? ""}
+        value={draft ?? (value === undefined ? "" : String(value))}
         placeholder={placeholder === undefined ? undefined : String(placeholder)}
         onChange={(e) => typing(e.target.value)}
         onBlur={commit}
@@ -565,7 +548,7 @@ export function MinutesInput({
 function AliasTaken({ id, alias }: { id: string; alias?: string }) {
   if (!alias) return null;
   return (
-    <p className="meta" id={id} role="alert" style={{ color: "var(--critical)" }}>
+    <p className="meta problem" id={id} role="alert">
       «{alias}» ya es el nombre o un alias de otro lugar: elegí otro.
     </p>
   );
@@ -693,61 +676,48 @@ function PlaceForm({
   const saveFresh = useFreshSave(restored, submit, existed);
   return (
     <div className="card">
-      <label className="field">
-        <span>Nombre</span>
-        <input
-          ref={nameField}
-          value={name}
-          maxLength={NAME_MAX}
-          onChange={(e) => setName(e.target.value)}
-          placeholder="Facu"
-          aria-invalid={problem ? true : undefined}
-          aria-describedby={problem ? `taken-${place.id}` : undefined}
-        />
-      </label>
+      <TextField
+        label="Nombre"
+        inputRef={nameField}
+        value={name}
+        maxLength={NAME_MAX}
+        onChange={(e) => setName(e.target.value)}
+        placeholder="Facu"
+        invalid={!!problem}
+        errorId={`taken-${place.id}`}
+      />
       {problem && (
-        <p
-          className="meta"
-          id={`taken-${place.id}`}
-          role="alert"
-          style={{ color: "var(--critical)" }}
-        >
+        <p className="meta problem" id={`taken-${place.id}`} role="alert">
           {problem}
         </p>
       )}
-      <label className="field">
-        <span>Dirección (para calcular tiempos)</span>
-        <input
-          ref={addressField}
-          value={address}
-          maxLength={ADDRESS_MAX}
-          onChange={(e) => setAddress(e.target.value)}
-          placeholder="Julio Herrera y Reissig 565, Montevideo"
-          aria-describedby={noAddress ? `address-${place.id}` : undefined}
-        />
-      </label>
+      <TextField
+        label="Dirección"
+        help="Para calcular los tiempos de viaje."
+        inputRef={addressField}
+        value={address}
+        maxLength={ADDRESS_MAX}
+        onChange={(e) => setAddress(e.target.value)}
+        placeholder="Julio Herrera y Reissig 565, Montevideo"
+        describedBy={noAddress ? `address-${place.id}` : undefined}
+      />
       {noAddress && (
-        <p className="meta" id={`address-${place.id}`} style={{ color: "var(--critical)" }}>
+        <p className="meta problem" id={`address-${place.id}`}>
           Sin dirección no se puede calcular el viaje en ómnibus: poné la dirección de este lugar.
         </p>
       )}
-      <label className="field">
-        <span>Alias, separados por coma</span>
-        <input
-          ref={aliasField}
-          value={aliases}
-          maxLength={ALIASES_FIELD_MAX}
-          onChange={(e) => setAliases(e.target.value)}
-          placeholder="FING, Facultad"
-          aria-invalid={aliasDup ? true : undefined}
-          aria-describedby={aliasDup ? `alias-taken-${place.id}` : `aliases-help-${place.id}`}
-        />
-      </label>
-      <AliasTaken id={`alias-taken-${place.id}`} alias={aliasDup} />
-      <Help
-        id={`aliases-help-${place.id}`}
-        text="Otros nombres con los que aparece este lugar en tus eventos."
+      <TextField
+        label="Alias"
+        help="Otros nombres del lugar en tus eventos, separados por coma."
+        inputRef={aliasField}
+        value={aliases}
+        maxLength={ALIASES_FIELD_MAX}
+        onChange={(e) => setAliases(e.target.value)}
+        placeholder="FING, Facultad"
+        invalid={!!aliasDup}
+        errorId={`alias-taken-${place.id}`}
       />
+      <AliasTaken id={`alias-taken-${place.id}`} alias={aliasDup} />
       <fieldset className="field mode-set">
         <legend>Cómo llegar ahí (por defecto)</legend>
         <div className="day-chips">
@@ -781,25 +751,27 @@ function PlaceForm({
       )}
       {/* Always there (empty until something changes), so the fields do not jump while typing. */}
       <p className="meta unsaved-note">{dirty ? "Cambios sin guardar" : ""}</p>
-      <div className="row">
-        <button
-          type="button"
-          className="btn primary"
-          aria-disabled={blocked ? true : undefined}
-          aria-busy={saveFresh.busy || undefined}
-          onClick={saveFresh}
-        >
-          {saveFresh.busy ? "Guardando…" : "Guardar"}
-        </button>
-        <button type="button" className="btn" onClick={cancel}>
-          Cancelar
-        </button>
-      </div>
-      {onDelete && (
-        <button type="button" className="btn danger" style={{ width: "100%" }} onClick={onDelete}>
-          Borrar lugar
-        </button>
-      )}
+      <Actions>
+        <div className="row">
+          <button
+            type="button"
+            className="btn primary"
+            aria-disabled={blocked ? true : undefined}
+            aria-busy={saveFresh.busy || undefined}
+            onClick={saveFresh}
+          >
+            {saveFresh.busy ? "Guardando…" : "Guardar"}
+          </button>
+          <button type="button" className="btn" onClick={cancel}>
+            Cancelar
+          </button>
+        </div>
+        {onDelete && (
+          <button type="button" className="btn danger" onClick={onDelete}>
+            Borrar lugar
+          </button>
+        )}
+      </Actions>
       {leaving && (
         <ConfirmDiscard
           onKeep={() => setLeaving(false)}
@@ -855,12 +827,7 @@ function SpotRow({ spot }: { spot: Spot }) {
     <div className="check" style={{ flexWrap: "wrap" }}>
       <span style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }} title={spot.text}>
         {short(spot.text, 120)}
-        {spot.failed && (
-          <span className="meta" style={{ margin: 0 }}>
-            {" "}
-            · no encontrada
-          </span>
-        )}
+        {spot.failed && <span className="meta flush"> · no encontrada</span>}
       </span>
       <MinutesInput
         label={`Minutos desde casa a ${short(spot.text)}`}
@@ -868,43 +835,40 @@ function SpotRow({ spot }: { spot: Spot }) {
         onCommit={(minutes) => dispatch({ type: "spotMinutes", text: spot.text, minutes })}
       />
       {naming ? (
-        <div className="row" style={{ width: "100%" }}>
-          <input
-            aria-label={`Nombre para ${short(spot.text)}`}
-            maxLength={NAME_MAX}
-            // Opening «Guardar como lugar» goes straight to typing the name.
-            ref={(el) => el?.focus()}
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key !== "Enter" || e.nativeEvent.isComposing || e.keyCode === 229) return;
-              e.preventDefault();
-              saveSpot();
-            }}
-            aria-invalid={taken || blank ? true : undefined}
-            aria-describedby={taken || blank ? takenId : undefined}
-            placeholder="Casa de Clara"
-            style={{ flex: 1 }}
-          />
-          {(taken || blank) && (
-            <span
-              className="meta"
-              id={takenId}
-              role="alert"
-              style={{ width: "100%", color: "var(--critical)" }}
+        <>
+          <FieldRow className="full-line">
+            <TextField
+              label="Nombre del lugar"
+              name={`Nombre para ${short(spot.text)}`}
+              maxLength={NAME_MAX}
+              // Opening «Guardar como lugar» goes straight to typing the name.
+              inputRef={(el) => el?.focus()}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key !== "Enter" || e.nativeEvent.isComposing || e.keyCode === 229) return;
+                e.preventDefault();
+                saveSpot();
+              }}
+              invalid={taken || blank}
+              errorId={takenId}
+              placeholder="Casa de Clara"
+            />
+            <button
+              type="button"
+              className="btn small"
+              disabled={isBlank(name) || taken}
+              onClick={saveSpot}
             >
+              Guardar
+            </button>
+          </FieldRow>
+          {(taken || blank) && (
+            <p className="meta flush problem full-line" id={takenId} role="alert">
               {taken ? "Ya tenés un lugar con ese nombre." : "Poné un nombre para el lugar."}
-            </span>
+            </p>
           )}
-          <button
-            type="button"
-            className="btn small"
-            disabled={isBlank(name) || taken}
-            onClick={saveSpot}
-          >
-            Guardar
-          </button>
-        </div>
+        </>
       ) : (
         <div className="row" style={{ flexWrap: "wrap" }}>
           <button
@@ -956,7 +920,7 @@ function SpotRow({ spot }: { spot: Spot }) {
         </div>
       )}
       {keepable && !naming && (
-        <p className="meta" style={{ width: "100%", margin: 0 }}>
+        <p className="meta flush full-line">
           «Eliminar lugar» borra la dirección y deja los {spot.minutes} min en el evento. «Olvidar»
           borra las dos cosas.
         </p>

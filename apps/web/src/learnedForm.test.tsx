@@ -50,25 +50,25 @@ afterEach(() => {
 describe("valores por defecto aprendidos en el formulario (SPEC §18.1)", () => {
   it("sin historia trae las horas fijas y no dice nada", () => {
     open([]);
-    expect(typed("Horas estimadas")).toBe("4");
-    expect(typed("Mínimo (horas)")).toBe("2");
+    expect(typed("Estimación (h)")).toBe("4");
+    expect(typed("Mínimo (h)")).toBe("2");
     expect(screen.queryByText(/anteriores/)).toBeNull();
   });
 
   it("al marcar «Es un parcial» propone las horas de los parciales anteriores y lo dice", () => {
     open([exam({})]);
-    expect(typed("Horas estimadas")).toBe("4");
+    expect(typed("Estimación (h)")).toBe("4");
     fireEvent.click(screen.getByLabelText(/Es un parcial/));
-    expect(typed("Horas estimadas")).toBe("10");
-    expect(typed("Mínimo (horas)")).toBe("5");
+    expect(typed("Estimación (h)")).toBe("10");
+    expect(typed("Mínimo (h)")).toBe("5");
     expect(screen.getByText(/Como tus parciales anteriores/)).toBeTruthy();
   });
 
   it("lo que el usuario escribió no se pisa", () => {
     open([exam({})]);
-    fireEvent.change(screen.getByLabelText("Horas estimadas"), { target: { value: "3" } });
+    fireEvent.change(screen.getByLabelText("Estimación (h)"), { target: { value: "3" } });
     fireEvent.click(screen.getByLabelText(/Es un parcial/));
-    expect(typed("Horas estimadas")).toBe("3");
+    expect(typed("Estimación (h)")).toBe("3");
     expect(screen.queryByText(/Como tus parciales/)).toBeNull();
   });
 });

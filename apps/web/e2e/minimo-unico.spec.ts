@@ -52,9 +52,7 @@ test("la versión mínima deja el mismo mínimo en la Bandeja, la ficha y el for
   expect(texto).toMatch(/Faltan \S+ \((para el mínimo, \S+|mínimo cubierto)\)/);
   // ...y el formulario, el mínimo que nombraba la opción (en horas).
   await sheet(page).getByRole("button", { name: "Editar" }).click();
-  const horas = Number(
-    (await sheet(page).getByLabel("Mínimo (horas)").inputValue()).replace(",", "."),
-  );
+  const horas = Number((await sheet(page).getByLabel("Mínimo (h)").inputValue()).replace(",", "."));
   const [h = "0", m = "0"] = nombrado.replace("m", "").split("h");
   expect(Math.round(horas * 60)).toBe(Number(h) * 60 + Number(m || 0));
   while (await page.getByRole("dialog").count()) await page.keyboard.press("Escape");
