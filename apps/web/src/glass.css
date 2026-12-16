@@ -46,9 +46,10 @@
   --lg-card: rgb(255 255 255);
   --lg-scrim: rgb(20 24 40 / 28%);
 
-  /* The sheet's grabber strip adds no colour of its own: it only blurs what scrolls under it,
-     so at rest it reads as the same sheet and not as a lighter band. */
+  /* The sheet's grabber strip: clear at rest, so it reads as the same sheet and not as a band,
+     and close to solid once something scrolls under it. */
   --lg-strip: transparent;
+  --lg-strip-on: color-mix(in srgb, var(--lg-card) 94%, transparent);
 
   /* Shapes of the mockup: cards 26, sheets 40, the bar 31, fields 14, notices 24, panes 22. */
   --radius-card: 26px;
@@ -113,6 +114,7 @@
     --lg-blur: none;
     --lg-blur-strong: none;
     --lg-strip: var(--surface);
+    --lg-strip-on: var(--surface);
   }
 }
 
@@ -629,8 +631,30 @@
     no-repeat,
     linear-gradient(var(--grab), var(--grab)) center 10.5px / 34px 5px no-repeat,
     var(--lg-strip);
-  -webkit-backdrop-filter: var(--lg-blur-strong);
-  backdrop-filter: var(--lg-blur-strong);
+}
+
+/* A blur on the strip would sample only the sheet, not what is behind it, and show as a band;
+   so the strip fills in as the sheet scrolls, over its first 24 px. */
+@supports (animation-timeline: scroll()) {
+  :root[data-ui="glass"] .sheet::before {
+    animation: glass-strip linear both;
+    animation-timeline: scroll();
+    animation-range: 0 24px;
+  }
+}
+
+/* Where scroll-linked fills don't exist, the strip blurs as before. */
+@supports not (animation-timeline: scroll()) {
+  :root[data-ui="glass"] .sheet::before {
+    -webkit-backdrop-filter: var(--lg-blur-strong);
+    backdrop-filter: var(--lg-blur-strong);
+  }
+}
+
+@keyframes glass-strip {
+  to {
+    background-color: var(--lg-strip-on);
+  }
 }
 
 :root[data-ui="glass"] .sheet-close {
@@ -744,11 +768,21 @@
   background: var(--lg-field);
 }
 
+/* The box is the field: the input inside it keeps no grey of its own. */
+:root[data-ui="glass"] .settings-search input {
+  background-color: transparent;
+}
+
 /* ---------- Repartir tiempo ---------- */
 
 :root[data-ui="glass"] .rep-time {
   border-radius: var(--radius-field);
   background: var(--lg-field);
+}
+
+/* The slider draws its own track; the field grey would show as a box around it. */
+:root[data-ui="glass"] .rep-track [type="range"] {
+  background-color: transparent;
 }
 
 /* ---------- Login and the skip link ---------- */
