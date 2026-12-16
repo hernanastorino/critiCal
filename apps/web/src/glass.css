@@ -1015,6 +1015,31 @@
   color: var(--ink);
 }
 
+/* Like an iOS sheet's bar: the title sits on the ✕'s row and stays there while the sheet
+   scrolls, over the strip, instead of going up under the ✕. Only the fixed titles: a task's
+   or a subject's name can be long, and those keep their own lines and scroll away. */
+:root[data-ui="glass"] .settings-list > h2,
+:root[data-ui="glass"] .sheet:not(.rep-picker) > h2:not([style]) {
+  position: sticky;
+  top: 8px;
+  z-index: 4;
+  height: 44px;
+  margin-top: calc(var(--space-2) * -1 - 38px);
+  padding-right: 44px;
+  overflow: hidden;
+  line-height: 44px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@supports (animation-timeline: scroll()) {
+  :root[data-ui="glass"] .sheet.settings:has(> .settings-list:not([hidden]))::before {
+    height: calc(118px + var(--space-2));
+    margin-bottom: calc(-72px - var(--space-2));
+    mask-image: linear-gradient(rgb(0 0 0) calc(96px + var(--space-2)), transparent);
+  }
+}
+
 :root[data-ui="glass"] .action-group {
   border-radius: var(--radius-card);
   background: var(--lg-strong);
@@ -1123,6 +1148,29 @@
 /* The box is the field: the input inside it keeps no grey of its own. */
 :root[data-ui="glass"] .settings-search input {
   background-color: transparent;
+}
+
+/* Inside a screen of Ajustes, «‹ Ajustes» is what stays on the ✕'s row. */
+:root[data-ui="glass"] .settings-page > .settings-back {
+  position: sticky;
+  top: 8px;
+  z-index: 4;
+  margin-top: calc(var(--space-2) * -1 - 38px);
+}
+
+/* The search floats under the title with its own glass and shadow, and what scrolls passes
+   under it; the strip reaches down past it so nothing shows around its edges. */
+:root[data-ui="glass"] .settings-list > .settings-search {
+  position: sticky;
+  top: calc(52px + var(--space-2));
+  z-index: 4;
+  background: var(--lg-strong);
+  -webkit-backdrop-filter: var(--lg-blur);
+  backdrop-filter: var(--lg-blur);
+  box-shadow:
+    var(--lg-light),
+    var(--lg-shadow),
+    inset 0 0 0 1px var(--lg-edge);
 }
 
 /* A field with its unit inside (components/ui/field.tsx): the group is the grey box. */
