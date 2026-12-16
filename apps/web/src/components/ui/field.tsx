@@ -202,7 +202,7 @@ export function QuantityInput({
   defaultValue?: string;
 } & Omit<ComponentProps<"input">, "name" | "ref" | "value" | "defaultValue">) {
   return (
-    <InputGroup className={`quantity${className ? ` ${className}` : ""}`}>
+    <InputGroup className={["quantity", className].filter(Boolean).join(" ")}>
       <Input {...input} ref={inputRef} aria-label={name} />
       <span className="field-unit" aria-hidden="true">
         {unit}
@@ -230,5 +230,5 @@ export function FieldRow({
 
 /** The buttons that close a form: full width, one under the other, the same air everywhere. */
 export function Actions({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={`actions${className ? ` ${className}` : ""}`}>{children}</div>;
+  return <div className={["actions", className].filter(Boolean).join(" ")}>{children}</div>;
 }

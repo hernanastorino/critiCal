@@ -96,6 +96,8 @@ export function Field({
   unit?: Unit;
   className?: string;
 }) {
+  // Hours take «1h 30»; any other text field here holds a plain number.
+  const textMode = hours ? "text" : "numeric";
   return (
     <TextField
       label={label}
@@ -109,7 +111,7 @@ export function Field({
       describedBy={helpId}
       unit={unit}
       className={className}
-      inputMode={type === "text" ? (hours ? "text" : "numeric") : undefined}
+      inputMode={type === "text" ? textMode : undefined}
     />
   );
 }

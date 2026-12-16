@@ -42,7 +42,7 @@ function Pair({
         <TextField
           key={side}
           label={side === "from" ? "Desde" : "Hasta"}
-          name={`${side === "from" ? "Desde" : "Hasta"}${name ? `, ${name}` : ""}`}
+          name={[side === "from" ? "Desde" : "Hasta", name].filter(Boolean).join(", ")}
           inputMode="numeric"
           placeholder={side === "from" ? "7:00" : "19:30"}
           value={value.off ? "" : side === "from" ? value.from : value.to}
