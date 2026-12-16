@@ -635,7 +635,7 @@
   color: var(--ink);
 }
 
-@container (min-height: 34px) {
+@container (min-height: 34px) and (min-width: 40px) {
   :root[data-ui="glass"] .pill-label {
     display: block;
   }
