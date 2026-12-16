@@ -1035,7 +1035,7 @@
 @supports (animation-timeline: scroll()) {
   :root[data-ui="glass"] .sheet.settings:has(> .settings-list:not([hidden]))::before {
     height: calc(118px + var(--space-2));
-    margin-bottom: calc(-72px - var(--space-2));
+    margin-bottom: calc(-92px - var(--space-2));
     mask-image: linear-gradient(rgb(0 0 0) calc(96px + var(--space-2)), transparent);
   }
 }
@@ -1152,10 +1152,17 @@
 
 /* Inside a screen of Ajustes, «‹ Ajustes» is what stays on the ✕'s row. */
 :root[data-ui="glass"] .settings-page > .settings-back {
+  display: flex;
+  width: fit-content;
   position: sticky;
   top: 8px;
   z-index: 4;
   margin-top: calc(var(--space-2) * -1 - 38px);
+}
+
+/* A new routine has its own «‹ Rutinas» and no «‹ Ajustes» (styles.css): keep it hidden. */
+:root[data-ui="glass"] .settings-page:has(.routine-form-view) > .settings-back {
+  display: none;
 }
 
 /* The search floats under the title with its own glass and shadow, and what scrolls passes
