@@ -222,7 +222,13 @@ export function ActivitySettings({
           >
             Ir a Inicio de cuatrimestre
           </button>
-          <button type="button" className="btn" onClick={() => onOpen("routines")}>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              onOpen("routines");
+            }}
+          >
             Ir a Rutinas
           </button>
         </Actions>
