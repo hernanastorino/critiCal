@@ -53,7 +53,7 @@ import { useStore } from "../store.js";
 import { newClassTitles, unassignedTasks, unsortedActivities } from "../subjects.js";
 import { BlockSheet } from "./BlockSheet.js";
 import { Problem } from "./fields.js";
-import { Marks } from "./icons.js";
+import { GearIcon, Marks } from "./icons.js";
 import { useKeepFocus } from "./inboxFocus.js";
 import { Loading } from "./Loading.js";
 import { PlaceSearch } from "./PlaceSearch.js";
@@ -65,6 +65,7 @@ import { useToast } from "./Toast.js";
 import { FieldRow, TextField } from "./ui/field.js";
 import { useCheckIn } from "./useCheckIn.js";
 import { buzz, swipeAnswer } from "./useSwipe.js";
+import { useUi } from "./useUi.js";
 import { PLAN_KEYS, useInboxAnswers, useUndoable } from "./useUndoable.js";
 
 /** The options that open «Repartir tiempo» with what they would leave, instead of applying it. */
@@ -119,12 +120,16 @@ export function Inbox({
   onDay,
   onWeek,
   onRoutine,
+  onSettings,
 }: {
   onDay?: (date: string) => void;
   onWeek?: () => void;
   /** Opens Ajustes on that routine, to edit it. */
   onRoutine?: (activityId: string, page?: "subjects" | "routines") => void;
+  /** Opens Ajustes; Liquid Glass has a gear here, as in its mockup (SPEC §19). */
+  onSettings?: () => void;
 }) {
+  const ui = useUi();
   const {
     data,
     now,
@@ -275,6 +280,11 @@ export function Inbox({
         <h1 ref={titleRef} tabIndex={-1}>
           Bandeja
         </h1>
+        {ui === "glass" && onSettings && (
+          <button type="button" className="icon-btn" aria-label="Ajustes" onClick={onSettings}>
+            <GearIcon />
+          </button>
+        )}
       </div>
       <div
         className="scroll"

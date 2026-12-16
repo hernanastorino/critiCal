@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { IPHONE_375, openDemo, openSettingsPage, sheet } from "./helpers";
+import { goTab, IPHONE_375, openDemo, openSettingsPage, sheet } from "./helpers";
 import { FORMULARIOS, PANTALLAS } from "./pantallas";
 
 // Liquid Glass (SPEC §19): un interruptor en Ajustes › Apariencia cambia toda la app entre la
@@ -61,7 +61,9 @@ const tarjetasClasicas = (page: Page): Promise<string[]> =>
       .filter((el) => {
         const r = el.getBoundingClientRect();
         const oculta = getComputedStyle(el).visibility === "hidden";
-        return r.width > 0 && r.height > 0 && !oculta && !el.closest(".calendars");
+        // Los «¿Cómo te fue?» son filas de una sola tarjeta: solo la primera tiene el radio arriba.
+        const fila = el.matches(".swipeable + .swipeable");
+        return r.width > 0 && r.height > 0 && !oculta && !el.closest(".calendars") && !fila;
       })
       .map((el) => ({ el, radio: Number.parseFloat(getComputedStyle(el).borderTopLeftRadius) }))
       .filter(({ radio }) => radio < 20)
@@ -153,6 +155,45 @@ test.describe("Liquid Glass", () => {
       }
     });
   }
+
+  test("la barra de arriba entra entera y Bandeja tiene su engranaje", async ({ page }) => {
+    await conVidrio(page);
+    await openDemo(page);
+    const caja = await page.locator(".week-tools").boundingBox();
+    expect(caja).not.toBeNull();
+    expect(Math.round((caja?.x ?? 0) + (caja?.width ?? 0))).toBeLessThanOrEqual(
+      page.viewportSize()?.width ?? 0,
+    );
+    await goTab(page, "Bandeja");
+    await page.locator(".screen .header").getByRole("button", { name: "Ajustes" }).click();
+    await expect(sheet(page)).toBeVisible();
+  });
+
+  test("en Ajustes el título queda en la fila de la ✕ y el buscador flota al bajar", async ({
+    page,
+  }) => {
+    await conVidrio(page);
+    await openDemo(page);
+    await page.getByRole("button", { name: "Ajustes" }).first().click();
+    const hoja = sheet(page);
+    const titulo = hoja.getByRole("heading", { name: "Ajustes", level: 2 });
+    const cerrar = hoja.getByRole("button", { name: "Cerrar" });
+    const buscador = hoja.getByRole("search");
+    const centro = async (l: typeof titulo) => {
+      const b = await l.boundingBox();
+      return (b?.y ?? 0) + (b?.height ?? 0) / 2;
+    };
+    expect(Math.abs((await centro(titulo)) - (await centro(cerrar)))).toBeLessThanOrEqual(4);
+    await hoja.evaluate((el) => {
+      el.scrollTo(0, 400);
+    });
+    await expect(titulo).toBeInViewport();
+    expect(Math.abs((await centro(titulo)) - (await centro(cerrar)))).toBeLessThanOrEqual(4);
+    const t = await titulo.boundingBox();
+    const b = await buscador.boundingBox();
+    expect(b?.y ?? 0).toBeGreaterThanOrEqual((t?.y ?? 0) + (t?.height ?? 0) - 1);
+    await expect(buscador).toBeInViewport();
+  });
 
   test("con más contraste, el vidrio se vuelve opaco", async ({ page }) => {
     await page.emulateMedia({ colorScheme: "light", contrast: "more" });
