@@ -323,7 +323,6 @@
 
 /* On a 375 px iPhone the two capsules still fit: their buttons give up some width (never
    under 32 px, always 44 tall) instead of the gear running off the screen. */
-:root[data-ui="glass"] .header .week-nav .icon-btn,
 :root[data-ui="glass"] .header .week-tools .icon-btn {
   flex: 0 1 44px;
   width: auto;
@@ -333,6 +332,9 @@
 /* Inside a capsule the buttons are plain: the capsule is the glass. */
 :root[data-ui="glass"] .header .week-nav .icon-btn,
 :root[data-ui="glass"] .header .week-tools .icon-btn:not(.active) {
+  flex: 0 1 44px;
+  width: auto;
+  min-width: 32px;
   margin: 0;
   background: none;
   -webkit-backdrop-filter: none;
@@ -984,7 +986,6 @@
   :root[data-ui="glass"] .sheet::before {
     height: 70px;
     margin-bottom: -24px;
-    -webkit-mask-image: linear-gradient(rgb(0 0 0) 46px, transparent);
     mask-image: linear-gradient(rgb(0 0 0) 46px, transparent);
     animation: glass-strip linear both;
     animation-timeline: scroll();
