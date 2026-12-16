@@ -185,7 +185,7 @@ test.describe("Liquid Glass", () => {
     };
     expect(Math.abs((await centro(titulo)) - (await centro(cerrar)))).toBeLessThanOrEqual(4);
     await hoja.evaluate((el) => {
-      el.scrollTop = 400;
+      el.scrollTo(0, 400);
     });
     await expect(titulo).toBeInViewport();
     expect(Math.abs((await centro(titulo)) - (await centro(cerrar)))).toBeLessThanOrEqual(4);
