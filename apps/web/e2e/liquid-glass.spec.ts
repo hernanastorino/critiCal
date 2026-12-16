@@ -169,6 +169,25 @@ test.describe("Liquid Glass", () => {
     await expect(sheet(page)).toBeVisible();
   });
 
+  test("en modo edición el lápiz es un círculo, la barra entra y el aviso es corto", async ({
+    page,
+  }) => {
+    await conVidrio(page);
+    await openDemo(page);
+    const lapiz = page.getByRole("button", { name: "Modo edición" });
+    await lapiz.click();
+    await expect(lapiz).toHaveAttribute("aria-pressed", "true");
+    // Its blue is a 34 px disc drawn in the middle of the 44 px button, so it is round.
+    expect(await lapiz.evaluate((el) => getComputedStyle(el).backgroundSize)).toBe("34px 34px");
+    const caja = await page.locator(".week-tools").boundingBox();
+    expect(Math.round((caja?.x ?? 0) + (caja?.width ?? 0))).toBeLessThanOrEqual(
+      page.viewportSize()?.width ?? 0,
+    );
+    await expect(page.locator(".edit-hint-short")).toBeVisible();
+    const largo = await page.locator(".edit-hint-long").boundingBox();
+    expect(largo?.width ?? 0).toBeLessThanOrEqual(1);
+  });
+
   test("en Ajustes el título queda en la fila de la ✕ y el buscador flota al bajar", async ({
     page,
   }) => {

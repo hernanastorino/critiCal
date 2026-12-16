@@ -1266,9 +1266,15 @@ export function Week({
       {editing && (
         <div className="edit-banner">
           <span role="status">
-            Arrastrá los bloques a donde quieras, o con el bloque enfocado usá las flechas del
-            teclado. Quedan fijados y el resto se reacomoda. Las comidas se mueven igual, solo
-            dentro de su día.
+            {/* Liquid Glass shows one short line; the full help stays for screen readers. */}
+            <span className="edit-hint-short" aria-hidden="true">
+              Arrastrá un bloque para moverlo.
+            </span>
+            <span className="edit-hint-long">
+              Arrastrá los bloques a donde quieras, o con el bloque enfocado usá las flechas del
+              teclado. Quedan fijados y el resto se reacomoda. Las comidas se mueven igual, solo
+              dentro de su día.
+            </span>
           </span>
           <button
             type="button"

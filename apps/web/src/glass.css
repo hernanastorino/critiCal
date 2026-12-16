@@ -321,20 +321,42 @@
     inset 0 0 0 1px var(--lg-edge);
 }
 
-/* On a 375 px iPhone the two capsules still fit: their buttons give up some width (never
-   under 32 px, always 44 tall) instead of the gear running off the screen. */
+/* The tools sit apart, each 40 px wide and 44 tall to touch; on a 375 px iPhone both capsules
+   still fit by giving up some width (never under 32 px). */
+:root[data-ui="glass"] .week-tools {
+  padding: 0 4px;
+  gap: 2px;
+}
+
 :root[data-ui="glass"] .header .week-tools .icon-btn {
-  flex: 0 1 44px;
+  flex: 0 1 40px;
   width: auto;
   min-width: 32px;
+}
+
+/* The pressed tool (edit mode) is a round blue disc of 34 px, whatever the button's width:
+   a circle drawn in the middle, not the button's own oval. */
+:root[data-ui="glass"] .header .week-tools .icon-btn.active {
+  background-color: transparent;
+  background-image: radial-gradient(circle closest-side, var(--accent) 97%, transparent);
+  background-position: center;
+  background-size: 34px 34px;
+  background-repeat: no-repeat;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
+}
+
+/* The week's arrows are drawn 32 px wide, leaving the room to the tools. */
+:root[data-ui="glass"] .header .week-nav .icon-btn {
+  flex: 0 1 32px;
+  width: auto;
+  min-width: 28px;
 }
 
 /* Inside a capsule the buttons are plain: the capsule is the glass. */
 :root[data-ui="glass"] .header .week-nav .icon-btn,
 :root[data-ui="glass"] .header .week-tools .icon-btn:not(.active) {
-  flex: 0 1 44px;
-  width: auto;
-  min-width: 32px;
   margin: 0;
   background: none;
   -webkit-backdrop-filter: none;
@@ -1352,4 +1374,22 @@
 /* Fixed classes take a soft tint of their subject's colour. */
 :root[data-ui="glass"] .pill.fixed[style*="--fc"] {
   background: color-mix(in srgb, var(--fc) 32%, var(--lg-card));
+}
+
+/* Edit mode says it in one short line; the full help is kept for screen readers only. */
+:root[data-ui="glass"] .edit-hint-short {
+  display: inline;
+}
+
+:root[data-ui="glass"] .edit-hint-long {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+:root[data-ui="glass"] .edit-banner {
+  justify-content: space-between;
 }
