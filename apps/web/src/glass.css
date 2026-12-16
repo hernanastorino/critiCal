@@ -1032,9 +1032,18 @@
 }
 
 :root[data-ui="glass"] .sheet-close {
+  /* Over the title that shares its row (Ajustes), which would otherwise take its taps. */
+  z-index: 5;
   margin-right: calc(var(--space-3) * -1 - 6px);
   background-color: rgb(120 120 128 / 16%);
   color: var(--ink);
+}
+
+/* In Ajustes the ✕ takes taps 6 px around its 44 px box, so a quick tap near it still closes
+   it; the search below starts lower, so the two never meet. */
+:root[data-ui="glass"] .sheet.settings > .sheet-close::before {
+  width: 56px;
+  height: 56px;
 }
 
 /* Like an iOS sheet's bar: in Ajustes the title («Ajustes», its first child) sits on the ✕'s
