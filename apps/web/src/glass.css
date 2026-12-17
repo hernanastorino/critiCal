@@ -985,6 +985,12 @@
     inset 0 0 0 1px var(--lg-edge);
 }
 
+/* A sheet opened from inside another (editing a routine from Ajustes) would show the page
+   under it through its glass, sharp on iPhone; it is almost solid, as the strip is. */
+:root[data-ui="glass"] .sheet .sheet {
+  background: var(--lg-strip-on);
+}
+
 /* The grabber's strip is glass too: what scrolls under it blurs instead of showing. */
 :root[data-ui="glass"] .sheet::before {
   margin: 0 calc(var(--space-5) * -1);

@@ -60,12 +60,15 @@ test("rutina con horario distinto por día: la Semana respeta cada franja", asyn
   }
 });
 
-test("horario ilegible: se marca el campo y no se agrega la rutina", async ({ page }) => {
+test("«Desde» después de «Hasta»: se marca el campo y no se agrega la rutina", async ({ page }) => {
   await openDemo(page, MONDAY);
   await openNewRoutine(page);
   const hoja = sheet(page);
   await hoja.getByLabel("Rutina", { exact: true }).fill("Yoga");
-  await hoja.getByLabel("Desde, todos los días").fill("25:99");
+  // Las horas son el selector nativo del teléfono, no texto.
+  await expect(hoja.getByLabel("Desde, todos los días")).toHaveAttribute("type", "time");
+  await expect(hoja.getByLabel("Hasta, todos los días")).toHaveAttribute("type", "time");
+  await hoja.getByLabel("Desde, todos los días").fill("19:00");
   await hoja.getByLabel("Hasta, todos los días").fill("18:00");
   await expect(hoja.getByLabel("Desde, todos los días")).toHaveAttribute("aria-invalid", "true");
   await hoja.getByRole("button", { name: "Agregar rutina" }).click({ force: true });
