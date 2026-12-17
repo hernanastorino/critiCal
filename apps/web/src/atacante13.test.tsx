@@ -45,8 +45,12 @@ describe("13th round: a franja that does not fall on the grid", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Crear rutina nueva" }));
     fireEvent.change(screen.getByLabelText("Rutina"), { target: { value: "Correr" } });
-    fireEvent.change(screen.getByLabelText("Desde, todos los días"), { target: { value: "7:10" } });
-    fireEvent.change(screen.getByLabelText("Hasta, todos los días"), { target: { value: "8:10" } });
+    fireEvent.change(screen.getByLabelText("Desde, todos los días"), {
+      target: { value: "07:10" },
+    });
+    fireEvent.change(screen.getByLabelText("Hasta, todos los días"), {
+      target: { value: "08:10" },
+    });
     expect(screen.getByRole("alert").textContent).toMatch(
       /Con la grilla de 30 min, de 07:10 a 08:10 solo entra 07:30–08:00/,
     );

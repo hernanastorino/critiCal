@@ -88,7 +88,7 @@ describe("the Rutinas form", () => {
   it("saves «Desde» and «Hasta» for every day", () => {
     renderRoutines();
     type("Rutina", "Correr");
-    type("Desde, todos los días", "7");
+    type("Desde, todos los días", "07:00");
     type("Hasta, todos los días", "19:30");
     fireEvent.click(screen.getByRole("button", { name: "Agregar rutina" }));
     expect(added()?.validHours).toEqual({ all: { start: 420, end: 1170 } });
@@ -98,7 +98,7 @@ describe("the Rutinas form", () => {
   it("with only «Hasta», it is up to that hour", () => {
     renderRoutines();
     type("Rutina", "Correr");
-    type("Hasta, todos los días", "19");
+    type("Hasta, todos los días", "19:00");
     fireEvent.click(screen.getByRole("button", { name: "Agregar rutina" }));
     expect(added()?.validHours).toEqual({ all: { start: 0, end: 1140 } });
   });
@@ -106,9 +106,9 @@ describe("the Rutinas form", () => {
   it("«distinto según el día» gives Saturday its own hours", () => {
     renderRoutines();
     type("Rutina", "Correr");
-    type("Hasta, todos los días", "19");
+    type("Hasta, todos los días", "19:00");
     fireEvent.click(screen.getByLabelText("Distinto según el día"));
-    type("Hasta, sábado", "20");
+    type("Hasta, sábado", "20:00");
     fireEvent.click(screen.getByRole("button", { name: "Agregar rutina" }));
     expect(added()?.validHours).toEqual({
       all: { start: 0, end: 1140 },
@@ -127,8 +127,8 @@ describe("the Rutinas form", () => {
   it("«Desde» after «Hasta» is said in its field and does not add", () => {
     renderRoutines();
     type("Rutina", "Correr");
-    type("Desde, todos los días", "20");
-    type("Hasta, todos los días", "19");
+    type("Desde, todos los días", "20:00");
+    type("Hasta, todos los días", "19:00");
     fireEvent.click(screen.getByRole("button", { name: "Agregar rutina" }));
     expect(added()).toBeUndefined();
     expect(screen.getByLabelText("Desde, todos los días").getAttribute("aria-invalid")).toBe(
@@ -138,20 +138,25 @@ describe("the Rutinas form", () => {
     expect(document.activeElement).toBe(screen.getByLabelText("Desde, todos los días"));
   });
 
-  it("an hour that is not one is said in its field", () => {
+  it("every hour is the phone's own time picker", () => {
     renderRoutines();
-    type("Rutina", "Correr");
-    type("Hasta, todos los días", "25");
-    expect(screen.getByLabelText("Hasta, todos los días").getAttribute("aria-invalid")).toBe(
-      "true",
-    );
-    expect(screen.getByRole("alert").textContent).toMatch(/«Hasta» no es válida/);
+    fireEvent.click(screen.getByLabelText("Distinto según el día"));
+    const hours = screen.getAllByLabelText(/^(Desde|Hasta), /);
+    expect(hours).toHaveLength(16);
+    for (const h of hours) expect(h.getAttribute("type")).toBe("time");
+  });
+
+  it("an hour that is not one (from an old backup) is said in its field", () => {
+    const { problems } = readHours({ ...emptyHoursForm(), all: { from: "", to: "25" } });
+    expect(problems).toEqual([
+      { field: "all-to", text: expect.stringMatching(/«Hasta» no es válida/) },
+    ]);
   });
 
   it("a franja shorter than a session is said", () => {
     renderRoutines();
     type("Rutina", "Correr");
-    type("Desde, todos los días", "17");
+    type("Desde, todos los días", "17:00");
     type("Hasta, todos los días", "17:30");
     expect(screen.getByRole("alert").textContent).toMatch(/más corta que una sesión \(60 min\)/);
   });
@@ -160,9 +165,10 @@ describe("the Rutinas form", () => {
     renderRoutines();
     type("Rutina", "Correr");
     fireEvent.click(screen.getByLabelText("Distinto según el día"));
-    type("Desde, los demás días", "x");
-    type("Desde, lunes", "20");
-    type("Hasta, lunes", "19");
+    type("Desde, los demás días", "20:00");
+    type("Hasta, los demás días", "19:00");
+    type("Desde, lunes", "20:00");
+    type("Hasta, lunes", "19:00");
     const alerts = screen.getAllByRole("alert");
     expect(alerts).toHaveLength(1);
     expect(alerts[0]?.textContent).toMatch(/^Revisá los horarios/);
@@ -193,7 +199,7 @@ describe("editing a routine's hours", () => {
       </StoreProvider>,
     );
     expect(screen.getByDisplayValue("19:00")).toBe(screen.getByLabelText("Hasta, todos los días"));
-    type("Hasta, todos los días", "20");
+    type("Hasta, todos los días", "20:00");
     fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
     expect(latest?.activities.find((a) => a.name === "Correr")?.validHours).toEqual({
       all: { start: 0, end: 1200 },

@@ -1,7 +1,7 @@
 import type { MinuteRange, ValidHours } from "./engine.js";
 import { minutesToHhmm, parseClock } from "./format.js";
 
-/** What is typed for one franja: «Desde» and «Hasta», each empty or a clock («7», «19:30»). */
+/** One franja: «Desde» and «Hasta», each empty or a clock from the phone's time picker («19:30»). */
 export interface HoursField {
   from: string;
   to: string;

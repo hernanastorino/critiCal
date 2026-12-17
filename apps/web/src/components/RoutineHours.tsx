@@ -43,8 +43,7 @@ function Pair({
           key={side}
           label={side === "from" ? "Desde" : "Hasta"}
           name={[side === "from" ? "Desde" : "Hasta", name].filter(Boolean).join(", ")}
-          inputMode="numeric"
-          placeholder={side === "from" ? "7:00" : "19:30"}
+          type="time"
           value={value.off ? "" : side === "from" ? value.from : value.to}
           disabled={value.off}
           invalid={bad(side)}
