@@ -14,13 +14,10 @@ function Field() {
 /** A touch event with one finger at (x, y): jsdom has no Touch to build one with. */
 function touch(type: "touchstart" | "touchend", x: number, y: number) {
   const e = new Event(type, { bubbles: true, cancelable: true });
-  const point = [{ clientX: x, clientY: y }];
-  const list = (items: typeof point) => ({
-    length: items.length,
-    item: (i: number) => items[i] ?? null,
-  });
-  Object.defineProperty(e, "touches", { value: list(type === "touchstart" ? point : []) });
-  Object.defineProperty(e, "changedTouches", { value: list(point) });
+  const finger = { length: 1, item: () => ({ clientX: x, clientY: y }) };
+  const none = { length: 0, item: () => null };
+  Object.defineProperty(e, "touches", { value: type === "touchstart" ? finger : none });
+  Object.defineProperty(e, "changedTouches", { value: finger });
   return e;
 }
 
