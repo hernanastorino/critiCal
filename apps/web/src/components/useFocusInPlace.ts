@@ -17,11 +17,11 @@ export function useFocusInPlace(field: RefObject<HTMLInputElement | null>) {
     if (!input) return;
     let start: { x: number; y: number } | null = null;
     const onStart = (e: TouchEvent) => {
-      const t = e.touches[0];
-      start = e.touches.length === 1 && t ? { x: t.clientX, y: t.clientY } : null;
+      const t = e.touches.length === 1 ? e.touches.item(0) : null;
+      start = t ? { x: t.clientX, y: t.clientY } : null;
     };
     const onEnd = (e: TouchEvent) => {
-      const t = e.changedTouches[0];
+      const t = e.changedTouches.item(0);
       const from = start;
       start = null;
       if (!from || !t || document.activeElement === input || input.disabled) return;

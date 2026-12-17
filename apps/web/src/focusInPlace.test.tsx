@@ -15,44 +15,48 @@ function Field() {
 function touch(type: "touchstart" | "touchend", x: number, y: number) {
   const e = new Event(type, { bubbles: true, cancelable: true });
   const point = [{ clientX: x, clientY: y }];
-  Object.defineProperty(e, "touches", { value: type === "touchstart" ? point : [] });
-  Object.defineProperty(e, "changedTouches", { value: point });
+  const list = (items: typeof point) => ({
+    length: items.length,
+    item: (i: number) => items[i] ?? null,
+  });
+  Object.defineProperty(e, "touches", { value: list(type === "touchstart" ? point : []) });
+  Object.defineProperty(e, "changedTouches", { value: list(point) });
   return e;
 }
 
 describe("useFocusInPlace", () => {
   it("un toque enfoca el campo y lo deja donde estaba", () => {
     render(<Field />);
-    const input = screen.getByLabelText("Buscar") as HTMLInputElement;
+    const field = screen.getByLabelText("Buscar");
     const seen: string[] = [];
-    input.addEventListener("focus", () => seen.push(input.style.transform));
-    input.dispatchEvent(touch("touchstart", 50, 20));
+    field.addEventListener("focus", () => seen.push(field.style.transform));
+    field.dispatchEvent(touch("touchstart", 50, 20));
     const end = touch("touchend", 52, 21);
-    input.dispatchEvent(end);
-    expect(document.activeElement).toBe(input);
+    field.dispatchEvent(end);
+    expect(document.activeElement).toBe(field);
     expect(end.defaultPrevented).toBe(true);
     // Far above the screen in the instant it takes focus, back in place right after.
     expect(seen).toEqual(["translateY(-100000px)"]);
-    expect(input.style.transform).toBe("");
+    expect(field.style.transform).toBe("");
   });
 
   it("un dedo que se desliza (scroll) no abre el teclado", () => {
     render(<Field />);
-    const input = screen.getByLabelText("Buscar");
-    input.dispatchEvent(touch("touchstart", 50, 20));
+    const field = screen.getByLabelText("Buscar");
+    field.dispatchEvent(touch("touchstart", 50, 20));
     const end = touch("touchend", 50, 80);
-    input.dispatchEvent(end);
-    expect(document.activeElement).not.toBe(input);
+    field.dispatchEvent(end);
+    expect(document.activeElement).not.toBe(field);
     expect(end.defaultPrevented).toBe(false);
   });
 
   it("con el campo ya enfocado, el toque queda para mover el cursor", () => {
     render(<Field />);
-    const input = screen.getByLabelText("Buscar");
-    input.focus();
-    input.dispatchEvent(touch("touchstart", 50, 20));
+    const field = screen.getByLabelText("Buscar");
+    field.focus();
+    field.dispatchEvent(touch("touchstart", 50, 20));
     const end = touch("touchend", 50, 20);
-    input.dispatchEvent(end);
+    field.dispatchEvent(end);
     expect(end.defaultPrevented).toBe(false);
   });
 });
