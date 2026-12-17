@@ -49,6 +49,7 @@ import { Semester } from "./Semester.js";
 import { SyllabusImport } from "./SyllabusImport.js";
 import { ScreenEscape, useSettingsHistory } from "./settingsHistory.js";
 import { Actions, FieldRow, TextField } from "./ui/field.js";
+import { useFocusInPlace } from "./useFocusInPlace.js";
 import { WidgetSetup } from "./WidgetSetup.js";
 
 export type PageId =
@@ -387,6 +388,7 @@ export function Settings({
   const [page, setPage] = useState<PageId | null>(initialPage ?? null);
   const [query, setQuery] = useState("");
   const searchBox = useRef<HTMLInputElement>(null);
+  useFocusInPlace(searchBox);
   const resultsId = useId();
   const replanned = useRef(false);
   const back = useRef<HTMLButtonElement>(null);
