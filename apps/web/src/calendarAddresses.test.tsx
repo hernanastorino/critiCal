@@ -188,9 +188,7 @@ describe("forgetting an address from the calendar", () => {
         </ToastProvider>
       </StoreProvider>,
     );
-    fireEvent.click(
-      screen.getByRole("button", { name: `Guardar como lugar ${NEW}` }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: `Guardar como lugar ${NEW}` }));
     expect(screen.getByLabelText("Nombre del lugar")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
     expect(screen.queryByLabelText("Nombre del lugar")).toBeNull();
