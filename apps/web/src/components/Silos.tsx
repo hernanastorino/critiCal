@@ -22,7 +22,11 @@ import { useToast } from "./Toast.js";
 
 let pastOpen = false;
 
-export function Silos({ onSettings }: { onSettings?: () => void } = {}) {
+interface SilosProps {
+  onSettings?: () => void;
+}
+
+export function Silos({ onSettings }: SilosProps) {
   const store = useStore();
   const { data, now, routineShort, result: planned } = store;
   const tz = data.settings.timezone;
