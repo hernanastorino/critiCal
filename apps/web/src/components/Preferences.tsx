@@ -661,7 +661,7 @@ export function Routines({ openId }: { openId?: string }) {
         <button
           ref={createButton}
           type="button"
-          className="btn"
+          className="btn add-row"
           onClick={() => {
             setCreating(true);
           }}

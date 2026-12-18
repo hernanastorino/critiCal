@@ -169,6 +169,47 @@ test.describe("Liquid Glass", () => {
     await expect(sheet(page)).toBeVisible();
   });
 
+  test("la barra mide lo mismo en cada pestaña y el engranaje está en las tres", async ({
+    page,
+  }) => {
+    await conVidrio(page);
+    await openDemo(page);
+    const ancho = async () => (await page.locator(".tabs").boundingBox())?.width ?? 0;
+    const enSemana = await ancho();
+    for (const nombre of ["Silos", "Bandeja"] as const) {
+      await goTab(page, nombre);
+      expect(await ancho(), nombre).toBe(enSemana);
+      const engranaje = page.locator(".screen .header").getByRole("button", { name: "Ajustes" });
+      await expect(engranaje).toBeVisible();
+    }
+    // The round button floats above the bar, never over it.
+    await goTab(page, "Semana");
+    const bola = await page.locator(".fab").boundingBox();
+    const abajo = await page.locator(".tabs").boundingBox();
+    expect((bola?.y ?? 0) + (bola?.height ?? 0)).toBeLessThanOrEqual(abajo?.y ?? 0);
+  });
+
+  test("una hoja cualquiera tiene el título en la fila de la ✕, igual que Ajustes", async ({
+    page,
+  }) => {
+    await conVidrio(page);
+    await openDemo(page);
+    await goTab(page, "Silos");
+    await page.getByRole("button", { name: "Nueva actividad" }).click();
+    const hoja = sheet(page);
+    const titulo = hoja.getByRole("heading", { level: 2 }).first();
+    const t = await titulo.boundingBox();
+    const c = await hoja.getByRole("button", { name: "Cerrar" }).boundingBox();
+    // The ✕ is on the title's first line, and the words stop before it.
+    const centro = (c?.y ?? 0) + (c?.height ?? 0) / 2;
+    expect(Math.abs((t?.y ?? 0) + 22 - centro)).toBeLessThanOrEqual(6);
+    const finTexto = await titulo.evaluate((el) => {
+      const pad = Number.parseFloat(getComputedStyle(el).paddingRight);
+      return el.getBoundingClientRect().right - pad;
+    });
+    expect(finTexto).toBeLessThanOrEqual((c?.x ?? 0) + 1);
+  });
+
   test("en modo edición el lápiz es un círculo, la barra entra y el aviso es corto", async ({
     page,
   }) => {

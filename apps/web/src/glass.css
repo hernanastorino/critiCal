@@ -298,6 +298,13 @@
   color: rgb(255 255 255);
 }
 
+/* A tool alone in a header (Ajustes on Silos and Bandeja) is as tall as the week's capsule,
+   so the gear sits at the same height on every tab. */
+:root[data-ui="glass"] .header > .icon-btn:not(.placeholder) {
+  width: 48px;
+  height: 48px;
+}
+
 /* The week's bar is two capsules of glass, as in the mockup: the range between its arrows on
    the left, every tool in one capsule on the right. */
 :root[data-ui="glass"] .header:has(.week-nav) {
@@ -427,17 +434,12 @@
   border-radius: var(--radius-pill);
 }
 
-/* The week's round button sits beside the bar, the same height, as the mockup's round button
-   does; the bar makes room for it only on the week. */
-:root[data-ui="glass"] body:has(.fab) .tabs {
-  right: calc(16px + 62px + 10px);
-}
-
+/* The bar is the same width on every tab; the week's round button floats just above its
+   right end, where the notices leave room for it (styles.css). */
 :root[data-ui="glass"] .fab {
   right: 16px;
-  bottom: var(--tab-gap);
-  width: 62px;
-  height: 62px;
+  width: 54px;
+  height: 54px;
   color: var(--ink);
   background: var(--lg);
   -webkit-backdrop-filter: var(--lg-blur);
@@ -458,13 +460,27 @@
   color: rgb(255 255 255);
 }
 
-/* With the round button down in the bar's row, notices take the full width above it. */
+/* Notices take the full width above the bar, but leave the round button its corner. */
 :root[data-ui="glass"] .snacks {
   right: 16px;
 }
 
+:root[data-ui="glass"] body:has(.fab) .snacks {
+  right: calc(16px + 54px + 8px);
+}
+
 :root[data-ui="glass"] .snacks.stacked > [role="status"] {
   padding-right: 0;
+}
+
+/* A summary with a notice above it: the pair takes the full width, and only the summary,
+   level with the round button, keeps clear of it (as in the classic look). */
+:root[data-ui="glass"] body:has(.fab) .snacks.stacked {
+  right: 16px;
+}
+
+:root[data-ui="glass"] body:has(.fab) .snacks.stacked > [role="status"] {
+  padding-right: calc(54px + 8px);
 }
 
 /* ---------- Cards and lists ---------- */
@@ -958,9 +974,11 @@
   background: var(--lg-scrim);
 }
 
+/* A popup holds text over the busy week: the regular, almost solid glass (Apple HIG,
+   Materials), not the clear one of the bars. */
 :root[data-ui="glass"] .bubble-card {
   border-radius: var(--radius-toast);
-  background: var(--lg-strong);
+  background: var(--lg-strip-on);
   -webkit-backdrop-filter: var(--lg-blur-strong);
   backdrop-filter: var(--lg-blur-strong);
   box-shadow:
@@ -1045,6 +1063,21 @@
   color: var(--ink);
 }
 
+/* Every sheet has one header, as Ajustes does: its title on the ✕'s row, kept clear of it.
+   The first line is centred on the ✕ whatever the text size; a long title wraps under. */
+:root[data-ui="glass"] .sheet > .sheet-close + h2 {
+  margin-top: calc(var(--space-2) * -1 - 38px);
+  padding-top: max(0px, calc((44px - 1.25em) / 2));
+  padding-right: 44px;
+  line-height: 1.25;
+}
+
+/* On a sheet a section's name lines up with the fields' labels; over a grouped list it keeps
+   the list's inset, as in iOS. */
+:root[data-ui="glass"] .sheet .section-title:not(:has(+ .settings-group)) {
+  margin-inline: 0;
+}
+
 /* In Ajustes the ✕ takes taps 6 px around its 44 px box, so a quick tap near it still closes
    it; the search below starts lower, so the two never meet. */
 :root[data-ui="glass"] .sheet.settings > .sheet-close::before {
@@ -1105,7 +1138,7 @@
 :root[data-ui="glass"] .settings-group {
   border: 0;
   border-radius: var(--radius-card);
-  background: var(--lg-pane);
+  background: var(--lg-card);
   margin-bottom: var(--space-4);
 }
 
@@ -1183,6 +1216,59 @@
 /* The box is the field: the input inside it keeps no grey of its own. */
 :root[data-ui="glass"] .settings-search input {
   background-color: transparent;
+}
+
+/* Apariencia's switch is one row of a grouped list, its note the footnote under it. */
+:root[data-ui="glass"] .settings-page > .check {
+  min-height: 50px;
+  padding: var(--space-1) var(--space-4);
+  border-radius: var(--radius-card);
+  background: var(--lg-card);
+}
+
+:root[data-ui="glass"] .settings-page > .check + .meta {
+  margin-inline: var(--space-4);
+}
+
+/* Rutinas: the routines are the rows of one white list, with the hairline of Ajustes. */
+:root[data-ui="glass"] .prefs > .routine-row {
+  position: relative;
+  min-height: 50px;
+  padding: var(--space-2) var(--space-4);
+  background: var(--lg-card);
+}
+
+:root[data-ui="glass"] .prefs > :not(.routine-row) + .routine-row {
+  margin-top: var(--space-3);
+  border-top-left-radius: var(--radius-card);
+  border-top-right-radius: var(--radius-card);
+}
+
+:root[data-ui="glass"] .prefs > .routine-row:not(:has(+ .routine-row)) {
+  border-bottom-left-radius: var(--radius-card);
+  border-bottom-right-radius: var(--radius-card);
+}
+
+:root[data-ui="glass"] .prefs > .routine-row + .routine-row::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: var(--space-4);
+  height: 1px;
+  background: var(--line);
+  pointer-events: none;
+}
+
+/* «Crear rutina nueva» is a row of its own in blue, the way iOS lists add an item. */
+:root[data-ui="glass"] .btn.add-row {
+  min-height: 50px;
+  padding-inline: var(--space-4);
+  border-radius: var(--radius-card);
+  background: var(--lg-card);
+  color: var(--accent-ink);
+  font-weight: 400;
+  text-align: left;
 }
 
 /* Inside a screen of Ajustes, «‹ Ajustes» is what stays on the ✕'s row. */
@@ -1389,6 +1475,18 @@
 /* Fixed classes take a soft tint of their subject's colour. */
 :root[data-ui="glass"] .pill.fixed[style*="--fc"] {
   background: color-mix(in srgb, var(--fc) 32%, var(--lg-card));
+}
+
+/* In the dark, a mix in sRGB with the near-black card turns the colours olive and brown; in
+   OKLCH they keep their hue and life, a little brighter, and white text still reads on them. */
+@media (prefers-color-scheme: dark) {
+  :root[data-ui="glass"] .pill.fixed[style*="--fc"] {
+    background: color-mix(in oklch, var(--fc) 40%, var(--lg-card));
+  }
+
+  :root[data-ui="glass"] .pill.meal {
+    background: color-mix(in oklch, rgb(244 193 93) 46%, var(--lg-card));
+  }
 }
 
 /* Edit mode says it in one short line; the full help is kept for screen readers only. */

@@ -124,7 +124,13 @@ export function Shell({
         </a>
         <main className="main">
           {tab === "week" && <Week day={day} onSettings={(page) => setSettings(page ?? true)} />}
-          {tab === "silos" && <Silos />}
+          {tab === "silos" && (
+            <Silos
+              onSettings={() => {
+                setSettings(true);
+              }}
+            />
+          )}
           {tab === "inbox" && (
             <Inbox
               onDay={(date) => {
