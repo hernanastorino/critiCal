@@ -956,7 +956,7 @@ function SpotRow({ spot }: { spot: Spot }) {
       {mode === null && (
         <p className="meta flush full-line">
           {keepable
-            ? `«Eliminar lugar» borra la dirección y deja los ${spot.minutes} min en el evento. «Olvidar» la saca y sus eventos quedan sin traslado.`
+            ? `«Eliminar lugar» borra la dirección y deja los ${String(spot.minutes)} min en el evento. «Olvidar» la saca y sus eventos quedan sin traslado.`
             : "«Olvidar» la saca y sus eventos quedan sin traslado."}
         </p>
       )}

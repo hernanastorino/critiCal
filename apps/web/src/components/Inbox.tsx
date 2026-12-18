@@ -937,7 +937,7 @@ function failedNote(guessed: boolean): string {
 /** What the minutes already in the field are: worked out from home, or a guess. */
 function prefillHint(computed: number | undefined, basis: string | undefined): string | null {
   if (computed !== undefined)
-    return `Calculé ${computed} min desde casa. Dejalos o cambialos, y tocá «Usar».`;
+    return `Calculé ${String(computed)} min desde casa. Dejalos o cambialos, y tocá «Usar».`;
   if (basis) return `Sugerido: lo que tardás hasta «${basis}». Revisalo y tocá «Usar».`;
   return null;
 }
@@ -992,7 +992,7 @@ function WhereCard({
     const key = spotKey(item.text);
     const message = save
       ? `«${name.trim()}» guardado como lugar`
-      : `${typed} min para «${item.event.title}»`;
+      : `${String(typed)} min para «${item.event.title}»`;
     const keys = [...PLAN_KEYS, "spots", "places", "travelTimes"] as const;
     // The worked-out minutes, untouched: they stay as computed, only no longer asked about.
     if (computed !== undefined && typed === computed) {
@@ -1100,13 +1100,13 @@ function WhereCard({
         <button
           type="button"
           className="btn small"
-          onClick={() =>
+          onClick={() => {
             undoable(
               `Dirección sumada a «${takenBy.name}»`,
               { type: "locate", text: item.text, placeId: takenBy.id },
               [...PLAN_KEYS, "spots", "places"],
-            )
-          }
+            );
+          }}
         >
           Es «{clipName(takenBy.name, 24)}»
         </button>
