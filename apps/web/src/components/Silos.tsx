@@ -22,11 +22,7 @@ import { useToast } from "./Toast.js";
 
 let pastOpen = false;
 
-interface SilosProps {
-  onSettings?: () => void;
-}
-
-export function Silos({ onSettings }: SilosProps) {
+export function Silos() {
   const store = useStore();
   const { data, now, routineShort, result: planned } = store;
   const tz = data.settings.timezone;
@@ -139,7 +135,7 @@ export function Silos({ onSettings }: SilosProps) {
         <h1 ref={titleRef} tabIndex={-1}>
           Lo que falta
         </h1>
-        <HeaderSettings onSettings={onSettings} />
+        <HeaderSettings />
       </div>
       <div className="scroll">
         {items.length === 0 && off.length === 0 && (
