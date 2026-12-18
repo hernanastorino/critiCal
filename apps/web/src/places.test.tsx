@@ -399,9 +399,12 @@ describe("places", () => {
     expect(screen.getByText("Instituto Anglo")).toBeTruthy();
     // «Olvidar» can be undone too.
     fireEvent.click(screen.getByLabelText("Olvidar Instituto Anglo y sus minutos"));
-    expect(screen.queryByText("Instituto Anglo")).toBeNull();
+    // Forgotten, it does not come back to be timed: it waits under «Sin traslado».
+    expect(screen.queryByLabelText("Olvidar Instituto Anglo y sus minutos")).toBeNull();
+    expect(screen.getByLabelText("Volver a contar el traslado de Instituto Anglo")).toBeTruthy();
     fireEvent.click(screen.getByText("Deshacer"));
-    expect(screen.getByText("Instituto Anglo")).toBeTruthy();
+    expect(screen.getByLabelText("Olvidar Instituto Anglo y sus minutos")).toBeTruthy();
+    expect(screen.queryByLabelText("Volver a contar el traslado de Instituto Anglo")).toBeNull();
   });
 
   it("forgets the minutes kept from an address with it, and undoes both", () => {

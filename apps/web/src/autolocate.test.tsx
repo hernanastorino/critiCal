@@ -75,7 +75,8 @@ it("times an event's address in the background and keeps it off the places", asy
   await waitFor(() => expect(asked).toEqual([["Instituto Anglo"]]));
   await waitFor(async () =>
     expect((await readLocal("me"))?.data.spots).toEqual([
-      { key: "instituto anglo", text: "Instituto Anglo", minutes: 12 },
+      // New: the Bandeja asks what to do with it, while the plan counts its minutes.
+      { key: "instituto anglo", text: "Instituto Anglo", minutes: 12, fresh: true },
     ]),
   );
   expect((await readLocal("me"))?.data.places?.map((p) => p.name)).toEqual(["Casa"]);

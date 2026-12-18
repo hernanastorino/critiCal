@@ -5,7 +5,7 @@ import type { MealKind } from "./engine.js";
 import { clipName, dayAndTime, dayDate, time } from "./format.js";
 import { lateNight } from "./lateNight.js";
 import type { AppData } from "./model.js";
-import { unlocated } from "./places.js";
+import { newSpots, unlocated } from "./places.js";
 import {
   decisions,
   type EarlyTrip,
@@ -81,6 +81,9 @@ function calendarCards(i: InboxInputs): InboxCard[] {
     cards.push({ title: "¿A qué hora te levantaste?", detail: `Anoche «${late.event.title}»` });
   for (const u of i.unlocated) {
     cards.push({ title: u.event.title, detail: "¿Dónde es?", lookup: u.lookup });
+  }
+  for (const n of newSpots(data, visibleEvents(data), now)) {
+    cards.push({ title: n.event.title, detail: "Dirección nueva" });
   }
   return cards;
 }
