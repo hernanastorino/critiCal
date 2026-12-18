@@ -16,7 +16,7 @@ afterEach(cleanup);
 
 /** What a test needs to be there: fails with a name instead of casting. */
 function need<T>(x: T | null | undefined, what: string): T {
-  if (x == null) throw new Error(`expected ${what}`);
+  if (x === null || x === undefined) throw new Error(`expected ${what}`);
   return x;
 }
 

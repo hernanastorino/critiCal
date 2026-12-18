@@ -65,7 +65,7 @@ const cache = new Map<string, string[]>();
 const CACHE_MAX = 2000;
 
 /** The words that tell the street apart: accents, case, filler, postcode and unit aside. */
-export function addressWords(text: string): string[] {
+function addressWords(text: string): string[] {
   const hit = cache.get(text);
   if (hit) return hit;
   const words = split(text);
@@ -103,7 +103,7 @@ function nearly(a: string, b: string): boolean {
   if (Math.min(a.length, b.length) < 6 || Math.abs(a.length - b.length) > 1) return false;
   const [short, long] = a.length <= b.length ? [a, b] : [b, a];
   let k = 0;
-  while (k < short.length && short.charAt(k) === long.charAt(k)) k++;
+  while (k < short.length && short.charAt(k) === long.charAt(k)) k += 1;
   // The same length: one letter changed there. One more: one letter added there.
   const same = short.length === long.length;
   return short.slice(same ? k + 1 : k) === long.slice(k + 1);

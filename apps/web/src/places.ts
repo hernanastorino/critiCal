@@ -62,11 +62,11 @@ function namedIn(places: readonly Place[], norm: string, loose: boolean): Place 
 }
 
 /** The saved place whose coordinates are where a map pin is (the nearest, if several). */
-export function placeNear(places: readonly Place[], pin: Pin | undefined): Place | undefined {
+function placeNear(places: readonly Place[], pin: Pin | undefined): Place | undefined {
   if (!pin) return undefined;
   let best: { place: Place; m: number } | undefined;
   for (const p of places) {
-    if (p.lat == null || p.lon == null) continue;
+    if (p.lat === undefined || p.lon === undefined) continue;
     const m = metres(pin, { lat: p.lat, lon: p.lon });
     if (m <= SAME_PLACE_METRES && (!best || m < best.m)) best = { place: p, m };
   }
@@ -77,7 +77,7 @@ export function placeNear(places: readonly Place[], pin: Pin | undefined): Place
  * The saved place an event names: its location (as written, or the map pin its calendar
  * keeps for it), else, without a location, what its title says. No «no trip» check.
  */
-export function placeAt(
+function placeAt(
   places: readonly Place[],
   e: { location?: string; title: string; pin?: Pin },
 ): Place | undefined {
@@ -186,7 +186,7 @@ export function rekeySpots(data: AppData): AppData {
  * place's own times rule them, so they leave «Direcciones de eventos» and the Bandeja
  * by themselves. Same data back when there are none.
  */
-export function dropClaimedSpots(data: AppData): AppData {
+function dropClaimedSpots(data: AppData): AppData {
   const spots = data.spots ?? [];
   const places = data.places ?? [];
   if (spots.length === 0 || places.length === 0) return data;

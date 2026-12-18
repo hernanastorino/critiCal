@@ -1814,9 +1814,7 @@ function apply(data: AppData, action: Action): AppData {
           ...data,
           spots: spots.map((s) => {
             if (s.key !== action.key) return s;
-            const kept: Spot = { ...s };
-            delete kept.fresh;
-            return kept;
+            return { ...s, fresh: undefined };
           }),
         },
         now,
