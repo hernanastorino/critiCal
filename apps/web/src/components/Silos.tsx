@@ -15,11 +15,10 @@ import {
 import { useStore } from "../store.js";
 import { weekLeft } from "../week-review.js";
 import { CountUp } from "./CountUp.js";
-import { GearIcon } from "./icons.js";
+import { HeaderSettings } from "./HeaderSettings.js";
 import { TaskDetail } from "./TaskDetail.js";
 import { editorDraft, TaskEditor } from "./TaskEditor.js";
 import { useToast } from "./Toast.js";
-import { useUi } from "./useUi.js";
 
 let pastOpen = false;
 
@@ -36,7 +35,6 @@ export function Silos({ onSettings }: { onSettings?: () => void } = {}) {
   const [detail, setDetail] = useState<AppTask | null>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const toast = useToast();
-  const ui = useUi();
   // Remembered while the app is open, so a trip to another tab does not close it.
   const [showPast, setShowPastState] = useState(pastOpen);
   const setShowPast = (open: boolean) => {
@@ -137,11 +135,7 @@ export function Silos({ onSettings }: { onSettings?: () => void } = {}) {
         <h1 ref={titleRef} tabIndex={-1}>
           Lo que falta
         </h1>
-        {ui === "glass" && onSettings && (
-          <button type="button" className="icon-btn" aria-label="Ajustes" onClick={onSettings}>
-            <GearIcon />
-          </button>
-        )}
+        <HeaderSettings onSettings={onSettings} />
       </div>
       <div className="scroll">
         {items.length === 0 && off.length === 0 && (
