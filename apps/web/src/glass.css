@@ -499,9 +499,9 @@
   margin: 0;
 }
 
-/* A card on a sheet of glass: a lighter pane, no outline (mockup .inner). */
+/* A card on a sheet of glass: a solid row like the grouped lists beside it (HIG), no outline. */
 :root[data-ui="glass"] .sheet .card:not(.prefs) {
-  background: var(--lg-pane);
+  background: var(--lg-card);
   border: 0;
   border-radius: var(--radius-pane);
 }
