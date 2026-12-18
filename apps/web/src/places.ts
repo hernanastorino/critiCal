@@ -5,6 +5,9 @@ import { stripInvisible } from "./limits.js";
 import type { AppData, AppEvent, Place, Spot } from "./model.js";
 import { metres, SAME_PLACE_METRES, sameAddress } from "./sameAddress.js";
 
+/** Where a calendar keeps an event's map pin. */
+type Pin = { lat: number; lon: number };
+
 /** Origin is the previous event's place if it ended less than this ago, else home. */
 const STAY_OUT_MINUTES = 120;
 const DAY = 86_400_000;
@@ -33,10 +36,18 @@ export function placeFor(
   loose = false,
 ): Place | undefined {
   if (!text) return undefined;
-  const norm = normalize(text);
   // A place's address counts only as the whole text: «Centro» inside «Gym Centro» does not.
   const whole = places.find((p) => p.address && spotKey(p.address) === spotKey(text));
   if (whole) return whole;
+  const named = namedIn(places, normalize(text), loose);
+  if (named || loose) return named;
+  // The same address written another way: «Bvar. Artigas 1234» is «Bulevar General Artigas
+  // 1234, 11300 Montevideo, Uruguay». Only for a location, never inside a title.
+  return places.find((p) => [p.address, ...p.aliases].some((a) => sameAddress(a, text)));
+}
+
+/** The place whose longest name or alias word the normalized text says. */
+function namedIn(places: readonly Place[], norm: string, loose: boolean): Place | undefined {
   let best: { place: Place; length: number } | undefined;
   for (const place of places) {
     for (const w of words(place)) {
@@ -44,17 +55,11 @@ export function placeFor(
         best = { place, length: w.length };
     }
   }
-  if (best || loose) return best?.place;
-  // The same address written another way: «Bvar. Artigas 1234» is «Bulevar General Artigas
-  // 1234, 11300 Montevideo, Uruguay». Only for a location, never inside a title.
-  return places.find((p) => [p.address, ...p.aliases].some((a) => sameAddress(a, text)));
+  return best?.place;
 }
 
 /** The saved place whose coordinates are where a map pin is (the nearest, if several). */
-export function placeNear(
-  places: readonly Place[],
-  pin: { lat: number; lon: number } | undefined,
-): Place | undefined {
+export function placeNear(places: readonly Place[], pin: Pin | undefined): Place | undefined {
   if (!pin) return undefined;
   let best: { place: Place; m: number } | undefined;
   for (const p of places) {
@@ -71,7 +76,7 @@ export function placeNear(
  */
 export function placeAt(
   places: readonly Place[],
-  e: { location?: string; title: string; pin?: { lat: number; lon: number } },
+  e: { location?: string; title: string; pin?: Pin },
 ): Place | undefined {
   const location = addressOf(e);
   if (location) return placeFor(places, location) ?? placeNear(places, e.pin);
@@ -283,7 +288,7 @@ export const keepableEvents = (data: AppData, key: string) =>
  */
 export function keptTravel(
   data: AppData,
-  e: { id: string; location?: string; title: string; pin?: { lat: number; lon: number } },
+  e: { id: string; location?: string; title: string; pin?: Pin },
 ) {
   const kept = data.eventTravel?.[e.id];
   if (!kept || eventSpotKey(e) !== kept.key) return undefined;
@@ -298,7 +303,7 @@ const addressOf = (e: { location?: string }) => (e.location?.trim() ? e.location
  * Events as the engine should see them for travel: an event without a location
  * takes the place its title names; events marked "no trip" have none.
  */
-export function withPlaces<T extends CalendarEvent & { title: string }>(
+export function withPlaces<T extends CalendarEvent & { title: string; pin?: Pin }>(
   data: AppData,
   events: T[],
 ): T[] {
@@ -314,7 +319,7 @@ export function withPlaces<T extends CalendarEvent & { title: string }>(
     if (e.location) {
       // Written another way than the place, but at its door: the trip is the place's.
       if (placeFor(places, e.location)) return e;
-      const near = placeNear(places, (raw as { pin?: { lat: number; lon: number } }).pin);
+      const near = placeNear(places, raw.pin);
       return near ? { ...e, location: near.name } : e;
     }
     const place = placeFor(places, e.title, true);
@@ -434,18 +439,23 @@ export function newSpots(data: AppData, events: readonly AppEvent[], now: number
     (data.spots ?? []).filter((s) => s.fresh && s.minutes !== undefined).map((s) => [s.key, s]),
   );
   if (fresh.size === 0) return [];
-  const places = data.places ?? [];
   const seen = new Map<string, { key: string; text: string; event: AppEvent; spot: Spot }>();
   for (const e of [...events].sort((a, b) => a.start - b.start)) {
-    if (!e.busy || e.allDay || e.end <= now || e.start > now + 7 * DAY) continue;
-    const location = addressOf(e);
-    if (!location || skipped(data, location) || placeAt(places, e)) continue;
-    if (keptTravel(data, e) !== undefined) continue;
-    const key = spotKey(location);
+    const location = soonAddress(data, e, now);
+    const key = location ? spotKey(location) : "";
     const spot = fresh.get(key);
-    if (spot && !seen.has(key)) seen.set(key, { key, text: location, event: e, spot });
+    if (location && spot && !seen.has(key)) seen.set(key, { key, text: location, event: e, spot });
   }
   return [...seen.values()];
+}
+
+/** The address of a busy event in the next 7 days that no place, skip or kept minutes cover. */
+function soonAddress(data: AppData, e: AppEvent, now: number): string | undefined {
+  if (!e.busy || e.allDay || e.end <= now || e.start > now + 7 * DAY) return undefined;
+  const location = addressOf(e);
+  if (!location || skipped(data, location)) return undefined;
+  if (placeAt(data.places ?? [], e) || keptTravel(data, e) !== undefined) return undefined;
+  return location;
 }
 
 /**

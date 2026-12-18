@@ -1786,18 +1786,15 @@ function apply(data: AppData, action: Action): AppData {
       // Forgetting an address also forgets the minutes events kept from it. The calendar
       // keeps sending it, so it is remembered as «sin traslado»: otherwise it would be
       // timed again and come back (until «Volver a contar» in Lugares).
-      const spot = (data.spots ?? []).find((s) => s.key === action.key);
+      const event = data.events.find((e) => eventSpotKey(e) === action.key);
       const text =
-        spot?.text ??
-        data.events.find((e) => eventSpotKey(e) === action.key)?.location ??
-        data.events.find((e) => eventSpotKey(e) === action.key)?.title;
+        (data.spots ?? []).find((s) => s.key === action.key)?.text ??
+        (event ? event.location || event.title : undefined);
       const eventTravel = Object.fromEntries(
         Object.entries(data.eventTravel ?? {}).filter(([, t]) => t.key !== action.key),
       );
-      const noTravel =
-        text && normalize(text)
-          ? [...new Set([...(data.noTravel ?? []), normalize(text)])]
-          : data.noTravel;
+      const skip = text ? normalize(text) : "";
+      const noTravel = skip ? [...new Set([...(data.noTravel ?? []), skip])] : data.noTravel;
       return refresh(
         {
           ...data,
@@ -1816,7 +1813,7 @@ function apply(data: AppData, action: Action): AppData {
           ...data,
           spots: spots.map((s) => {
             if (s.key !== action.key) return s;
-            const { fresh: _, ...kept } = s;
+            const { fresh: _fresh, ...kept } = s;
             return kept;
           }),
         },

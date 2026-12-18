@@ -3,24 +3,24 @@
 // a saved place has what was typed («Bvar. Artigas 1234»). Pure.
 
 /** Abbreviations as their whole word, so «Gral.» and «General» are one. */
-const LONG: Record<string, string> = {
-  gral: "general",
-  gra: "general",
-  dr: "doctor",
-  dra: "doctora",
-  ing: "ingeniero",
-  pte: "presidente",
-  pres: "presidente",
-  sta: "santa",
-  sto: "santo",
-  sn: "san",
-  cno: "camino",
-  mtro: "maestro",
-  prof: "profesor",
-  cnel: "coronel",
-  tte: "teniente",
-  mons: "monsenor",
-};
+const LONG = new Map([
+  ["gral", "general"],
+  ["gra", "general"],
+  ["dr", "doctor"],
+  ["dra", "doctora"],
+  ["ing", "ingeniero"],
+  ["pte", "presidente"],
+  ["pres", "presidente"],
+  ["sta", "santa"],
+  ["sto", "santo"],
+  ["sn", "san"],
+  ["cno", "camino"],
+  ["mtro", "maestro"],
+  ["prof", "profesor"],
+  ["cnel", "coronel"],
+  ["tte", "teniente"],
+  ["mons", "monsenor"],
+]);
 
 /** Kinds of street and connecting words: they say nothing about which street. */
 const FILLER = new Set([
@@ -74,6 +74,9 @@ export function addressWords(text: string): string[] {
   return words;
 }
 
+/** Not a postcode (11300), a filler word or an initial («Luis A. de Herrera»). */
+const telling = (w: string) => !/^\d{5}$/.test(w) && !FILLER.has(w) && w.length > 1;
+
 function split(text: string): string[] {
   const raw = text
     .toLowerCase()
@@ -84,18 +87,12 @@ function split(text: string): string[] {
     .split(" ")
     .filter(Boolean);
   const out: string[] = [];
-  for (let i = 0; i < raw.length; i++) {
-    const w = raw[i] as string;
-    if (UNIT.has(w)) {
-      i++;
-      continue;
-    }
-    // A postcode (11300), not a house number.
-    if (/^\d{5}$/.test(w)) continue;
-    if (FILLER.has(w)) continue;
-    // «Luis A. de Herrera»: an initial is not always written.
-    if (w.length === 1) continue;
-    out.push(LONG[w] ?? w);
+  // The word after «apto», «piso»… is the unit's, not the street's.
+  let unit = false;
+  for (const w of raw) {
+    if (unit) unit = false;
+    else if (UNIT.has(w)) unit = true;
+    else if (telling(w)) out.push(LONG.get(w) ?? w);
   }
   return out;
 }
@@ -103,25 +100,13 @@ function split(text: string): string[] {
 /** At most one letter added, dropped or changed (for words long enough to bear a typo). */
 function nearly(a: string, b: string): boolean {
   if (a === b) return true;
-  if (a.length < 6 || b.length < 6 || Math.abs(a.length - b.length) > 1) return false;
-  let i = 0;
-  let j = 0;
-  let edits = 0;
-  while (i < a.length && j < b.length) {
-    if (a[i] === b[j]) {
-      i++;
-      j++;
-      continue;
-    }
-    if (++edits > 1) return false;
-    if (a.length > b.length) i++;
-    else if (b.length > a.length) j++;
-    else {
-      i++;
-      j++;
-    }
-  }
-  return edits + (a.length - i) + (b.length - j) <= 1;
+  if (Math.min(a.length, b.length) < 6 || Math.abs(a.length - b.length) > 1) return false;
+  const [short, long] = a.length <= b.length ? [a, b] : [b, a];
+  let k = 0;
+  while (k < short.length && short.charAt(k) === long.charAt(k)) k++;
+  // The same length: one letter changed there. One more: one letter added there.
+  const same = short.length === long.length;
+  return short.slice(same ? k + 1 : k) === long.slice(k + 1);
 }
 
 /** Every word of `few` is among `many` (numbers exactly, long words maybe with a typo). */
@@ -134,10 +119,9 @@ const within = (few: string[], many: string[]) =>
  * number, both say exactly the same once tidied.
  */
 export function sameAddress(a: string | undefined, b: string | undefined): boolean {
-  if (!a?.trim() || !b?.trim()) return false;
+  if (!a || !b) return false;
   const x = addressWords(a);
   const y = addressWords(b);
-  if (x.length === 0 || y.length === 0) return false;
   if (x.join(" ") === y.join(" ")) return x.some((w) => w.length > 2);
   const [few, many] = x.length <= y.length ? [x, y] : [y, x];
   const numbers = few.filter(isNumber);

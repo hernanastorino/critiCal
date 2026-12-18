@@ -934,6 +934,14 @@ function failedNote(guessed: boolean): string {
   return guessed ? " · no la encontré exacta" : " · no encontré esa dirección";
 }
 
+/** What the minutes already in the field are: worked out from home, or a guess. */
+function prefillHint(computed: number | undefined, basis: string | undefined): string | null {
+  if (computed !== undefined)
+    return `Calculé ${computed} min desde casa. Dejalos o cambialos, y tocá «Usar».`;
+  if (basis) return `Sugerido: lo que tardás hasta «${basis}». Revisalo y tocá «Usar».`;
+  return null;
+}
+
 /**
  * Where an event happens, when its address could not be timed or was timed by itself
  * (a «Dirección nueva»): a saved place (found by typing), the minutes from home (the ones
@@ -959,15 +967,9 @@ function WhereCard({
   const basis = spot?.basis;
   const suggestion = suggested !== undefined && basis ? { suggested, basis } : undefined;
   const [typedText, setMinutes] = useState<string | null>(null);
-  const minutes =
-    typedText ??
-    (computed !== undefined ? String(computed) : suggestion ? String(suggestion.suggested) : "");
-  const hint =
-    typedText === null && computed !== undefined
-      ? `Calculé ${computed} min desde casa. Dejalos o cambialos, y tocá «Usar».`
-      : typedText === null && suggestion
-        ? `Sugerido: lo que tardás hasta «${suggestion.basis}». Revisalo y tocá «Usar».`
-        : null;
+  const prefill = computed ?? suggestion?.suggested;
+  const minutes = typedText ?? (prefill === undefined ? "" : String(prefill));
+  const hint = typedText === null ? prefillHint(computed, suggestion?.basis) : null;
   // An id without spaces: «Instituto Anglo» would split aria-describedby in two.
   const helpId = useId();
   const [save, setSave] = useState(false);
@@ -987,33 +989,27 @@ function WhereCard({
   const nameMissing = blank && (name !== "" || valid);
   const use = () => {
     if (!canUse) return;
+    const key = spotKey(item.text);
+    const message = save
+      ? `«${name.trim()}» guardado como lugar`
+      : `${typed} min para «${item.event.title}»`;
+    const keys = [...PLAN_KEYS, "spots", "places", "travelTimes"] as const;
     // The worked-out minutes, untouched: they stay as computed, only no longer asked about.
-    const asComputed = computed !== undefined && typed === computed;
-    if (asComputed && !save) {
-      undoable(
-        `${typed} min para «${item.event.title}»`,
-        { type: "keepSpot", key: spotKey(item.text) },
-        [...PLAN_KEYS, "spots"],
-      );
-      return;
-    }
-    if (asComputed && save) {
-      undoable(
-        `«${name.trim()}» guardado como lugar`,
-        { type: "saveSpot", key: spotKey(item.text), name },
-        [...PLAN_KEYS, "spots", "places", "travelTimes"],
-      );
+    if (computed !== undefined && typed === computed) {
+      undoable(message, save ? { type: "saveSpot", key, name } : { type: "keepSpot", key }, [
+        ...keys,
+      ]);
       return;
     }
     undoable(
-      save ? `«${name.trim()}» guardado como lugar` : `${typed} min para «${item.event.title}»`,
+      message,
       save
         ? {
             type: "batch",
             label: `guardar ${clipName(name.trim(), 24)}`,
             actions: [
               { type: "spotMinutes", text: item.text, minutes: typed },
-              { type: "saveSpot", key: spotKey(item.text), name },
+              { type: "saveSpot", key, name },
             ],
           }
         : {
@@ -1022,7 +1018,7 @@ function WhereCard({
             minutes: typed,
             label: `usar ${typed} min para ${clipName(item.event.title, 24)}`,
           },
-      [...PLAN_KEYS, "spots", "places", "travelTimes"],
+      [...keys],
     );
   };
   const onEnter = (e: React.KeyboardEvent) => {

@@ -14,6 +14,12 @@ import { reducer, StoreProvider } from "./store.js";
 
 afterEach(cleanup);
 
+/** What a test needs to be there: fails with a name instead of casting. */
+function need<T>(x: T | null | undefined, what: string): T {
+  if (x == null) throw new Error(`expected ${what}`);
+  return x;
+}
+
 const tz = "America/Montevideo";
 const NOW = zonedInstant(tz, "2026-11-04", 8 * 60);
 const casa: Place = { id: "casa", name: "Casa", aliases: [], isHome: true };
@@ -54,7 +60,7 @@ function data(extra: Partial<AppData> = {}): AppData {
 describe("the same address written another way", () => {
   it("is the saved place, so nothing is asked", () => {
     const d = data({ events: [event("e1", "Almuerzo", 12, FULL)] });
-    expect(placeOfEvent(d, d.events[0] as AppEvent)?.id).toBe("abu");
+    expect(placeOfEvent(d, need(d.events.at(0), "the event"))?.id).toBe("abu");
     expect(unlocated(d, d.events, NOW)).toEqual([]);
   });
 
@@ -65,7 +71,7 @@ describe("the same address written another way", () => {
     };
     const d = data({ events: [e] });
     expect(placeOfEvent(d, e)?.id).toBe("abu");
-    expect(withPlaces(d, d.events)[0]?.location).toBe("Abuela");
+    expect(need(withPlaces(d, d.events).at(0), "the event").location).toBe("Abuela");
     expect(unlocated(d, d.events, NOW)).toEqual([]);
   });
 
@@ -87,7 +93,7 @@ describe("the same address written another way", () => {
       place: { ...abuela, address: "Bvar. Artigas 1234" },
       now: NOW,
     });
-    expect(next.spots ?? []).toEqual([]);
+    expect(next.spots).toEqual([]);
   });
 });
 
@@ -101,7 +107,7 @@ describe("a new address timed by itself", () => {
 
   it("waits in the Bandeja while the plan already counts it", () => {
     const d = timed();
-    expect(d.spots?.[0]).toMatchObject({ minutes: 22, fresh: true });
+    expect(need(d.spots?.at(0), "the spot")).toMatchObject({ minutes: 22, fresh: true });
     expect(newSpots(d, d.events, NOW).map((n) => n.text)).toEqual([NEW]);
     expect(inboxRows(d, NOW).some((r) => r.detail === "Dirección nueva")).toBe(true);
   });
@@ -109,11 +115,12 @@ describe("a new address timed by itself", () => {
   it("leaves the Bandeja once its minutes are kept, saved or said to be a place", () => {
     const kept = reducer(timed(), {
       type: "keepSpot",
-      key: timed().spots?.[0]?.key ?? "",
+      key: need(timed().spots?.at(0), "the spot").key,
       now: NOW,
     });
-    expect(kept.spots?.[0]).toEqual(expect.objectContaining({ minutes: 22 }));
-    expect(kept.spots?.[0]?.fresh).toBeUndefined();
+    const spot = need(kept.spots?.at(0), "the spot");
+    expect(spot.minutes).toBe(22);
+    expect(spot.fresh).toBeUndefined();
     expect(newSpots(kept, kept.events, NOW)).toEqual([]);
     const typed = reducer(timed(), { type: "spotMinutes", text: NEW, minutes: 30, now: NOW });
     expect(newSpots(typed, typed.events, NOW)).toEqual([]);
@@ -124,11 +131,11 @@ describe("a new address timed by itself", () => {
   it("is not asked again when timed again after being answered", () => {
     const kept = reducer(timed(), {
       type: "keepSpot",
-      key: timed().spots?.[0]?.key ?? "",
+      key: need(timed().spots?.at(0), "the spot").key,
       now: NOW,
     });
     const again = reducer(kept, { type: "spots", results: [{ text: NEW, minutes: 25 }], now: NOW });
-    expect(again.spots?.[0]?.fresh).toBeUndefined();
+    expect(need(again.spots?.at(0), "the spot").fresh).toBeUndefined();
   });
 
   it("shows its worked-out minutes on the card, ready to keep", () => {
@@ -167,11 +174,19 @@ describe("forgetting an address from the calendar", () => {
       results: [{ text: NEW, minutes: 22 }],
       now: NOW,
     });
-    const gone = reducer(d, { type: "forgetSpot", key: d.spots?.[0]?.key ?? "", now: NOW });
+    const gone = reducer(d, {
+      type: "forgetSpot",
+      key: need(d.spots?.at(0), "the spot").key,
+      now: NOW,
+    });
     expect(gone.spots).toEqual([]);
     expect(unlocated(gone, gone.events, NOW)).toEqual([]);
-    expect(withPlaces(gone, gone.events)[0]?.location).toBeUndefined();
-    const back = reducer(gone, { type: "countTravel", text: gone.noTravel?.[0] ?? "", now: NOW });
+    expect(need(withPlaces(gone, gone.events).at(0), "the event").location).toBeUndefined();
+    const back = reducer(gone, {
+      type: "countTravel",
+      text: need(gone.noTravel?.at(0), "the skipped address"),
+      now: NOW,
+    });
     expect(back.noTravel).toBeUndefined();
     expect(unlocated(back, back.events, NOW)).toHaveLength(1);
   });

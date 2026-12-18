@@ -853,17 +853,7 @@ function SpotRow({ spot }: { spot: Spot }) {
   // just forget them, so it is not offered.
   const keepable = spot.minutes !== undefined && keepableEvents(data, spot.key).length > 0;
   const [mode, setMode] = useState<"naming" | "picking" | null>(null);
-  const naming = mode === "naming";
-  const [name, setName] = useState("");
-  const taken = nameTaken(data.places ?? [], name);
-  // «Abuela» is already a place: likely this very one, written another way.
-  const takenBy = taken
-    ? (data.places ?? []).find((p) => spotKey(p.name) === spotKey(name))
-    : undefined;
-  const cancel = () => {
-    setMode(null);
-    setName("");
-  };
+  const cancel = () => setMode(null);
   const assign = (place: Place) => {
     const before = Object.fromEntries(
       Object.entries(data.eventTravel ?? {}).filter(([, t]) => t.key === spot.key),
@@ -873,12 +863,6 @@ function SpotRow({ spot }: { spot: Spot }) {
       undo: () => dispatch({ type: "restoreSpot", spot, before }),
     });
     refocus("spots");
-  };
-  // Spaces or invisible characters only: «Guardar» stays off and says why.
-  const blank = name !== "" && isBlank(name);
-  const takenId = useId();
-  const saveSpot = () => {
-    if (!isBlank(name) && !taken) dispatch({ type: "saveSpot", key: spot.key, name });
   };
   return (
     <div className="check" style={{ flexWrap: "wrap" }}>
@@ -891,67 +875,16 @@ function SpotRow({ spot }: { spot: Spot }) {
         value={spot.minutes}
         onCommit={(minutes) => dispatch({ type: "spotMinutes", text: spot.text, minutes })}
       />
-      {naming ? (
-        <>
-          <FieldRow className="full-line">
-            <TextField
-              label="Nombre del lugar"
-              name={`Nombre para ${short(spot.text)}`}
-              maxLength={NAME_MAX}
-              // Opening «Guardar como lugar» goes straight to typing the name.
-              inputRef={(el) => el?.focus()}
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Escape") {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  cancel();
-                  return;
-                }
-                if (e.key !== "Enter" || e.nativeEvent.isComposing || e.keyCode === 229) return;
-                e.preventDefault();
-                saveSpot();
-              }}
-              invalid={taken || blank}
-              errorId={takenId}
-              placeholder="Casa de Clara"
-            />
-            <button
-              type="button"
-              className="btn small"
-              disabled={isBlank(name) || taken}
-              onClick={saveSpot}
-            >
-              Guardar
-            </button>
-            <button type="button" className="btn small" onClick={cancel}>
-              Cancelar
-            </button>
-          </FieldRow>
-          {(taken || blank) && (
-            <p className="meta flush problem full-line" id={takenId} role="alert">
-              {takenBy
-                ? `Ya tenés «${short(takenBy.name, 24)}». Si es el mismo lugar, sumá esta dirección a ese.`
-                : taken
-                  ? "Ya tenés un lugar con ese nombre."
-                  : "Poné un nombre para el lugar."}
-            </p>
-          )}
-          {takenBy && (
-            <button type="button" className="btn small" onClick={() => assign(takenBy)}>
-              Es «{short(takenBy.name, 24)}»
-            </button>
-          )}
-        </>
-      ) : mode === "picking" ? (
+      {mode === "naming" && <SpotNaming spot={spot} onCancel={cancel} onAssign={assign} />}
+      {mode === "picking" && (
         <div className="full-line">
           <PlaceSearch label={`Lugar guardado para ${short(spot.text)}`} onPick={assign} />
           <button type="button" className="btn small" onClick={cancel}>
             Cancelar
           </button>
         </div>
-      ) : (
+      )}
+      {mode === null && (
         <div className="row" style={{ flexWrap: "wrap" }}>
           <button
             type="button"
@@ -1020,4 +953,87 @@ function SpotRow({ spot }: { spot: Spot }) {
       )}
     </div>
   );
+}
+
+/** «Guardar como lugar» for an event address: its name, or the saved place it already is. */
+function SpotNaming({
+  spot,
+  onCancel,
+  onAssign,
+}: {
+  spot: Spot;
+  onCancel: () => void;
+  onAssign: (place: Place) => void;
+}) {
+  const { data, dispatch } = useStore();
+  const [name, setName] = useState("");
+  const taken = nameTaken(data.places ?? [], name);
+  // «Abuela» is already a place: likely this very one, written another way.
+  const takenBy = taken
+    ? (data.places ?? []).find((p) => spotKey(p.name) === spotKey(name))
+    : undefined;
+  // Spaces or invisible characters only: «Guardar» stays off and says why.
+  const blank = name !== "" && isBlank(name);
+  const takenId = useId();
+  const saveSpot = () => {
+    if (!isBlank(name) && !taken) dispatch({ type: "saveSpot", key: spot.key, name });
+  };
+
+  return (
+    <>
+      <FieldRow className="full-line">
+        <TextField
+          label="Nombre del lugar"
+          name={`Nombre para ${short(spot.text)}`}
+          maxLength={NAME_MAX}
+          // Opening «Guardar como lugar» goes straight to typing the name.
+          inputRef={(el) => el?.focus()}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") {
+              e.preventDefault();
+              e.stopPropagation();
+              onCancel();
+              return;
+            }
+            if (e.key !== "Enter" || e.nativeEvent.isComposing || e.keyCode === 229) return;
+            e.preventDefault();
+            saveSpot();
+          }}
+          invalid={taken || blank}
+          errorId={takenId}
+          placeholder="Casa de Clara"
+        />
+        <button
+          type="button"
+          className="btn small"
+          disabled={isBlank(name) || taken}
+          onClick={saveSpot}
+        >
+          Guardar
+        </button>
+        <button type="button" className="btn small" onClick={onCancel}>
+          Cancelar
+        </button>
+      </FieldRow>
+      {(taken || blank) && (
+        <p className="meta flush problem full-line" id={takenId} role="alert">
+          {nameProblem(takenBy, taken)}
+        </p>
+      )}
+      {takenBy && (
+        <button type="button" className="btn small" onClick={() => onAssign(takenBy)}>
+          Es «{short(takenBy.name, 24)}»
+        </button>
+      )}
+    </>
+  );
+}
+
+/** Why «Guardar» is off: the name is taken (maybe by this same place) or missing. */
+function nameProblem(takenBy: Place | undefined, taken: boolean): string {
+  if (takenBy)
+    return `Ya tenés «${short(takenBy.name, 24)}». Si es el mismo lugar, sumá esta dirección a ese.`;
+  return taken ? "Ya tenés un lugar con ese nombre." : "Poné un nombre para el lugar.";
 }
