@@ -16,6 +16,7 @@ import { newId, type Place, type PlanVersion, type Spot, type TravelMode } from 
 import {
   aliasTaken,
   drivingMinutes,
+  eventText,
   keepableEvents,
   keptTravel,
   minutesBetween,
@@ -118,8 +119,8 @@ export function Places() {
   const placeName = (id: string) => label(places.find((p) => p.id === id)?.name ?? "?");
   // Addresses and titles marked «sin traslado», as an event says them (if one still does).
   const skipped = (data.noTravel ?? []).map((key) => {
-    const event = data.events.find((e) => normalize(e.location?.trim() || e.title) === key);
-    return { key, text: event ? event.location?.trim() || event.title : key };
+    const event = data.events.find((e) => normalize(eventText(e)) === key);
+    return { key, text: event ? eventText(event) : key };
   });
   const eventSpots = (data.spots ?? []).length + kept.length + skipped.length;
 
@@ -853,14 +854,18 @@ function SpotRow({ spot }: { spot: Spot }) {
   // just forget them, so it is not offered.
   const keepable = spot.minutes !== undefined && keepableEvents(data, spot.key).length > 0;
   const [mode, setMode] = useState<"naming" | "picking" | null>(null);
-  const cancel = () => setMode(null);
+  const cancel = () => {
+    setMode(null);
+  };
   const assign = (place: Place) => {
     const before = Object.fromEntries(
       Object.entries(data.eventTravel ?? {}).filter(([, t]) => t.key === spot.key),
     );
     dispatch({ type: "locate", text: spot.text, placeId: place.id });
     toast.show(`${short(spot.text)} es «${short(place.name, 24)}»`, {
-      undo: () => dispatch({ type: "restoreSpot", spot, before }),
+      undo: () => {
+        dispatch({ type: "restoreSpot", spot, before });
+      },
     });
     refocus("spots");
   };
@@ -890,7 +895,9 @@ function SpotRow({ spot }: { spot: Spot }) {
             type="button"
             className="btn small"
             aria-label={`Guardar como lugar ${short(spot.text)}`}
-            onClick={() => setMode("naming")}
+            onClick={() => {
+              setMode("naming");
+            }}
           >
             Guardar como lugar
           </button>
@@ -899,7 +906,9 @@ function SpotRow({ spot }: { spot: Spot }) {
               type="button"
               className="btn small"
               aria-label={`${short(spot.text)} es un lugar que ya tenés`}
-              onClick={() => setMode("picking")}
+              onClick={() => {
+                setMode("picking");
+              }}
             >
               Es un lugar guardado
             </button>
@@ -987,9 +996,13 @@ function SpotNaming({
           name={`Nombre para ${short(spot.text)}`}
           maxLength={NAME_MAX}
           // Opening «Guardar como lugar» goes straight to typing the name.
-          inputRef={(el) => el?.focus()}
+          inputRef={(el) => {
+            el?.focus();
+          }}
           value={name}
-          onChange={(e) => setName(e.target.value)}
+          onChange={(e) => {
+            setName(e.target.value);
+          }}
           onKeyDown={(e) => {
             if (e.key === "Escape") {
               e.preventDefault();
@@ -1023,7 +1036,13 @@ function SpotNaming({
         </p>
       )}
       {takenBy && (
-        <button type="button" className="btn small" onClick={() => onAssign(takenBy)}>
+        <button
+          type="button"
+          className="btn small"
+          onClick={() => {
+            onAssign(takenBy);
+          }}
+        >
           Es «{short(takenBy.name, 24)}»
         </button>
       )}

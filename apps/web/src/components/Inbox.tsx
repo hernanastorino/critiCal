@@ -980,9 +980,9 @@ function WhereCard({
   const takenId = `${helpId}-taken`;
   // «Abuela» is already a place: likely this same one, written another way.
   const takenBy = save
-    ? (data.places ?? []).find((p) => !!spotKey(name) && spotKey(p.name) === spotKey(name))
+    ? (data.places ?? []).find((p) => Boolean(spotKey(name)) && spotKey(p.name) === spotKey(name))
     : undefined;
-  const taken = !!takenBy;
+  const taken = takenBy !== undefined;
   const blank = save && isBlank(name);
   const canUse = valid && !(blank || taken);
   // «Usar» is off for lack of a name: say so once the name was touched or the minutes are there.

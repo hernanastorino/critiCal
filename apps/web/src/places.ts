@@ -6,7 +6,10 @@ import type { AppData, AppEvent, Place, Spot } from "./model.js";
 import { metres, SAME_PLACE_METRES, sameAddress } from "./sameAddress.js";
 
 /** Where a calendar keeps an event's map pin. */
-type Pin = { lat: number; lon: number };
+interface Pin {
+  lat: number;
+  lon: number;
+}
 
 /** Origin is the previous event's place if it ended less than this ago, else home. */
 const STAY_OUT_MINUTES = 120;
@@ -298,6 +301,10 @@ export function keptTravel(
 
 /** What an event gives as its address; one of blanks is none. */
 const addressOf = (e: { location?: string }) => (e.location?.trim() ? e.location : undefined);
+
+/** What an event says where it is: its address, or its title without one. */
+export const eventText = (e: { location?: string; title: string }) =>
+  addressOf(e)?.trim() ?? e.title;
 
 /**
  * Events as the engine should see them for travel: an event without a location

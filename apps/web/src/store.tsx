@@ -60,6 +60,7 @@ import { keepPast } from "./pastGuard.js";
 import {
   aliasTaken,
   eventSpotKey,
+  eventText,
   failedSpot,
   home,
   keepableEvents,
@@ -1581,7 +1582,7 @@ function apply(data: AppData, action: Action): AppData {
         if (spots.some((s) => s.key === key && s.manual)) continue;
         // New, or not answered before (or not found before): the Bandeja asks about it.
         const before = spots.find((s) => s.key === key);
-        const fresh = !before || !!before.fresh || !!before.failed;
+        const fresh = !before || before.fresh === true || before.failed === true;
         const spot: Spot =
           r.minutes === null
             ? failedSpot(key, r)
@@ -1789,7 +1790,7 @@ function apply(data: AppData, action: Action): AppData {
       const event = data.events.find((e) => eventSpotKey(e) === action.key);
       const text =
         (data.spots ?? []).find((s) => s.key === action.key)?.text ??
-        (event ? event.location || event.title : undefined);
+        (event ? eventText(event) : undefined);
       const eventTravel = Object.fromEntries(
         Object.entries(data.eventTravel ?? {}).filter(([, t]) => t.key !== action.key),
       );
@@ -1813,7 +1814,8 @@ function apply(data: AppData, action: Action): AppData {
           ...data,
           spots: spots.map((s) => {
             if (s.key !== action.key) return s;
-            const { fresh: _fresh, ...kept } = s;
+            const kept: Spot = { ...s };
+            delete kept.fresh;
             return kept;
           }),
         },
