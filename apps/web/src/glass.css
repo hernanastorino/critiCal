@@ -735,6 +735,8 @@
 :root[data-ui="glass"] .silos {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-3);
+  /* The card under the grid keeps the same gap as the cards inside it. */
+  margin-bottom: var(--space-3);
 }
 
 /* The capsule: a pale tint of its colour, filled solid; the amount is beside it, in words. */
