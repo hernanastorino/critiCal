@@ -3,6 +3,7 @@ import { normalize } from "./calendars.js";
 import type { CalendarEvent, TravelOptions } from "./engine.js";
 import { stripInvisible } from "./limits.js";
 import type { AppData, AppEvent, Place, Spot } from "./model.js";
+import { metres, SAME_PLACE_METRES, sameAddress } from "./sameAddress.js";
 
 /** Origin is the previous event's place if it ended less than this ago, else home. */
 const STAY_OUT_MINUTES = 120;
@@ -43,7 +44,38 @@ export function placeFor(
         best = { place, length: w.length };
     }
   }
+  if (best || loose) return best?.place;
+  // The same address written another way: «Bvar. Artigas 1234» is «Bulevar General Artigas
+  // 1234, 11300 Montevideo, Uruguay». Only for a location, never inside a title.
+  return places.find((p) => [p.address, ...p.aliases].some((a) => sameAddress(a, text)));
+}
+
+/** The saved place whose coordinates are where a map pin is (the nearest, if several). */
+export function placeNear(
+  places: readonly Place[],
+  pin: { lat: number; lon: number } | undefined,
+): Place | undefined {
+  if (!pin) return undefined;
+  let best: { place: Place; m: number } | undefined;
+  for (const p of places) {
+    if (p.lat == null || p.lon == null) continue;
+    const m = metres(pin, { lat: p.lat, lon: p.lon });
+    if (m <= SAME_PLACE_METRES && (!best || m < best.m)) best = { place: p, m };
+  }
   return best?.place;
+}
+
+/**
+ * The saved place an event names: its location (as written, or the map pin its calendar
+ * keeps for it), else, without a location, what its title says. No «no trip» check.
+ */
+export function placeAt(
+  places: readonly Place[],
+  e: { location?: string; title: string; pin?: { lat: number; lon: number } },
+): Place | undefined {
+  const location = addressOf(e);
+  if (location) return placeFor(places, location) ?? placeNear(places, e.pin);
+  return placeFor(places, e.title, true);
 }
 
 export const home = (data: AppData) => data.places?.find((p) => p.isHome);
@@ -137,7 +169,28 @@ export function rekeySpots(data: AppData): AppData {
       }
     }
   }
-  return changed ? { ...data, spots: [...byKey.values()], eventTravel } : data;
+  const rekeyed = changed ? { ...data, spots: [...byKey.values()], eventTravel } : data;
+  return dropClaimedSpots(rekeyed);
+}
+
+/**
+ * Event addresses a saved place now names (written another way, or at its pin): the
+ * place's own times rule them, so they leave «Direcciones de eventos» and the Bandeja
+ * by themselves. Same data back when there are none.
+ */
+export function dropClaimedSpots(data: AppData): AppData {
+  const spots = data.spots ?? [];
+  const places = data.places ?? [];
+  if (spots.length === 0 || places.length === 0) return data;
+  const pinned = new Set(
+    data.events.flatMap((e) =>
+      addressOf(e) && e.pin && !placeFor(places, addressOf(e)) && placeNear(places, e.pin)
+        ? [eventSpotKey(e)]
+        : [],
+    ),
+  );
+  const kept = spots.filter((s) => !pinned.has(s.key) && !placeFor(places, s.text));
+  return kept.length === spots.length ? data : { ...data, spots: kept };
 }
 
 /** A saved place (other than `exceptId`) already called `name`, ignoring case and accents. */
@@ -221,21 +274,20 @@ export const eventsAt = (data: AppData, key: string) =>
  */
 export const keepableEvents = (data: AppData, key: string) =>
   data.events
-    .filter(
-      (e) =>
-        eventSpotKey(e) === key &&
-        !placeFor(data.places ?? [], addressOf(e) ?? e.title, !addressOf(e)),
-    )
+    .filter((e) => eventSpotKey(e) === key && !placeAt(data.places ?? [], e))
     .map((e) => e.id);
 
 /**
  * Minutes kept for this event after «Eliminar lugar», while it still says the same and
  * no saved place has claimed it since; otherwise its new location is asked or timed.
  */
-export function keptTravel(data: AppData, e: { id: string; location?: string; title: string }) {
+export function keptTravel(
+  data: AppData,
+  e: { id: string; location?: string; title: string; pin?: { lat: number; lon: number } },
+) {
   const kept = data.eventTravel?.[e.id];
   if (!kept || eventSpotKey(e) !== kept.key) return undefined;
-  if (placeFor(data.places ?? [], addressOf(e) ?? e.title, !addressOf(e))) return undefined;
+  if (placeAt(data.places ?? [], e)) return undefined;
   return kept.minutes;
 }
 
@@ -259,7 +311,12 @@ export function withPlaces<T extends CalendarEvent & { title: string }>(
     const e = raw.location && !addressOf(raw) ? { ...raw, location: undefined } : raw;
     // A title answer only counts for events without a location of their own.
     if (skipped(data, e.location || e.title)) return { ...e, location: undefined };
-    if (e.location) return e;
+    if (e.location) {
+      // Written another way than the place, but at its door: the trip is the place's.
+      if (placeFor(places, e.location)) return e;
+      const near = placeNear(places, (raw as { pin?: { lat: number; lon: number } }).pin);
+      return near ? { ...e, location: near.name } : e;
+    }
     const place = placeFor(places, e.title, true);
     if (place) return { ...e, location: place.name };
     // Minutes typed for an event without an address are kept under its title.
@@ -346,7 +403,7 @@ export function unlocated(data: AppData, events: readonly AppEvent[], now: numbe
     const location = addressOf(e);
     const text = location?.trim() || e.title;
     if (!text || skipped(data, text)) continue;
-    if (placeFor(places, location) || (!location && placeFor(places, e.title, true))) continue;
+    if (placeAt(places, e)) continue;
     if (timed(data, text)) continue;
     const key = spotKey(text);
     if (!seen.has(key)) seen.set(key, e);
@@ -367,6 +424,31 @@ export function unlocated(data: AppData, events: readonly AppEvent[], now: numbe
 }
 
 /**
+ * Event addresses the server timed by itself and the user has not answered yet («Dirección
+ * nueva» in the Bandeja): save it as a place, keep its minutes, say it is a saved place, or
+ * no trip. One per address, with its first upcoming event in the next 7 days.
+ */
+export function newSpots(data: AppData, events: readonly AppEvent[], now: number) {
+  if (!home(data)) return [];
+  const fresh = new Map(
+    (data.spots ?? []).filter((s) => s.fresh && s.minutes !== undefined).map((s) => [s.key, s]),
+  );
+  if (fresh.size === 0) return [];
+  const places = data.places ?? [];
+  const seen = new Map<string, { key: string; text: string; event: AppEvent; spot: Spot }>();
+  for (const e of [...events].sort((a, b) => a.start - b.start)) {
+    if (!e.busy || e.allDay || e.end <= now || e.start > now + 7 * DAY) continue;
+    const location = addressOf(e);
+    if (!location || skipped(data, location) || placeAt(places, e)) continue;
+    if (keptTravel(data, e) !== undefined) continue;
+    const key = spotKey(location);
+    const spot = fresh.get(key);
+    if (spot && !seen.has(key)) seen.set(key, { key, text: location, event: e, spot });
+  }
+  return [...seen.values()];
+}
+
+/**
  * Saved places matching what the user types, best first: every word must start a word
  * of the place's name, aliases, address or the titles of events held there ("clara"
  * finds "Casa de Clara" and "Trabajo de Clara"; "futbol" finds the field used for
@@ -378,9 +460,7 @@ export function searchPlaces(data: AppData, query: string, limit = 6): Place[] {
   const places = data.places ?? [];
   const titles = new Map<string, string[]>();
   for (const e of data.events) {
-    const place =
-      placeFor(places, addressOf(e)) ??
-      (!addressOf(e) ? placeFor(places, e.title, true) : undefined);
+    const place = placeAt(places, e);
     if (place) titles.set(place.id, [...(titles.get(place.id) ?? []), e.title]);
   }
   const hits = (texts: (string | undefined)[]) => {
@@ -419,7 +499,7 @@ export function placeOfEvent(data: AppData, e: AppEvent): Place | undefined {
   const places = data.places ?? [];
   const location = addressOf(e);
   if (skipped(data, location ?? e.title)) return undefined;
-  return location ? placeFor(places, location) : placeFor(places, e.title, true);
+  return placeAt(places, e);
 }
 
 /**

@@ -34,11 +34,11 @@ export function EventSpot({ event }: { event: AppEvent }) {
           className="btn small"
           aria-label={`Olvidar el traslado de ${title}`}
           onClick={() => {
-            undoable(`Traslado de «${title}» olvidado`, { type: "forgetSpot", key }, [
-              ...PLAN_KEYS,
-              "spots",
-              "eventTravel",
-            ]);
+            undoable(
+              `Traslado de «${title}» olvidado · queda sin traslado`,
+              { type: "forgetSpot", key },
+              [...PLAN_KEYS, "spots", "eventTravel", "noTravel"],
+            );
           }}
         >
           Olvidar

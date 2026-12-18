@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useSync } from "../Connected.js";
-import { subjectName } from "../calendars.js";
+import { subjectName, visibleEvents } from "../calendars.js";
 import {
   type Activity,
   localParts,
@@ -35,7 +35,7 @@ import { EAT, inboxCards } from "../inbox.js";
 import { lateNight } from "../lateNight.js";
 import { isBlank } from "../limits.js";
 import { type AppTask, undoable } from "../model.js";
-import { nameTaken, spotFor, spotKey } from "../places.js";
+import { newSpots, spotFor, spotKey } from "../places.js";
 import {
   applyOption,
   DECISIONS_SHOWN_MS,
@@ -191,6 +191,8 @@ export function Inbox({
     if (optionCount === 0) chose.current = false;
   }, [optionCount, plan.feasible, toast]);
   const late = lateNight(data, now);
+  // Addresses timed by themselves: the user says what to do with them.
+  const fresh = newSpots(data, visibleEvents(data), now);
   const classes = newClassTitles(data);
   const unassigned = unassignedTasks(data);
   const unsorted = unsortedActivities(data);
@@ -348,6 +350,11 @@ export function Inbox({
             <WhereCard key={u.key} item={u} later={u.lookup} />
           ),
         )}
+
+        {fresh.length > 0 && <div className="section-title">Direcciones nuevas</div>}
+        {fresh.map((n) => (
+          <WhereCard key={`new:${n.key}`} item={{ ...n, lookup: false }} />
+        ))}
 
         {classes.length > 0 && <div className="section-title">Clases nuevas en tu calendario</div>}
         {classes.map((c) => (
@@ -928,8 +935,9 @@ function failedNote(guessed: boolean): string {
 }
 
 /**
- * Where an event happens, when its address could not be timed: a saved place (found by
- * typing), minutes from home typed here (optionally saved as a new place), or no trip.
+ * Where an event happens, when its address could not be timed or was timed by itself
+ * (a «Dirección nueva»): a saved place (found by typing), the minutes from home (the ones
+ * worked out, or typed here; optionally saved as a new place), or no trip.
  */
 function WhereCard({
   item,
@@ -944,16 +952,22 @@ function WhereCard({
   const tz = data.settings.timezone;
   const spot = spotFor(data, item.event.location);
   const failed = spot?.failed;
+  // Worked out by the server for a new address: the plan already counts it.
+  const computed = spot && !failed && spot.fresh ? spot.minutes : undefined;
   // Minutes to a guess of where the address is: in the field until something is typed.
   const suggested = spot?.suggested;
   const basis = spot?.basis;
   const suggestion = suggested !== undefined && basis ? { suggested, basis } : undefined;
   const [typedText, setMinutes] = useState<string | null>(null);
-  const minutes = typedText ?? (suggestion ? String(suggestion.suggested) : "");
+  const minutes =
+    typedText ??
+    (computed !== undefined ? String(computed) : suggestion ? String(suggestion.suggested) : "");
   const hint =
-    typedText === null && suggestion
-      ? `Sugerido: lo que tardás hasta «${suggestion.basis}». Revisalo y tocá «Usar».`
-      : null;
+    typedText === null && computed !== undefined
+      ? `Calculé ${computed} min desde casa. Dejalos o cambialos, y tocá «Usar».`
+      : typedText === null && suggestion
+        ? `Sugerido: lo que tardás hasta «${suggestion.basis}». Revisalo y tocá «Usar».`
+        : null;
   // An id without spaces: «Instituto Anglo» would split aria-describedby in two.
   const helpId = useId();
   const [save, setSave] = useState(false);
@@ -962,13 +976,35 @@ function WhereCard({
   const typed = Math.round(Number(minutes.replace(",", ".")));
   const valid = /^\s*\d+(?:[.,]\d+)?\s*$/.test(minutes) && typed <= 1440;
   const takenId = `${helpId}-taken`;
-  const taken = save && nameTaken(data.places ?? [], name);
+  // «Abuela» is already a place: likely this same one, written another way.
+  const takenBy = save
+    ? (data.places ?? []).find((p) => !!spotKey(name) && spotKey(p.name) === spotKey(name))
+    : undefined;
+  const taken = !!takenBy;
   const blank = save && isBlank(name);
   const canUse = valid && !(blank || taken);
   // «Usar» is off for lack of a name: say so once the name was touched or the minutes are there.
   const nameMissing = blank && (name !== "" || valid);
   const use = () => {
     if (!canUse) return;
+    // The worked-out minutes, untouched: they stay as computed, only no longer asked about.
+    const asComputed = computed !== undefined && typed === computed;
+    if (asComputed && !save) {
+      undoable(
+        `${typed} min para «${item.event.title}»`,
+        { type: "keepSpot", key: spotKey(item.text) },
+        [...PLAN_KEYS, "spots"],
+      );
+      return;
+    }
+    if (asComputed && save) {
+      undoable(
+        `«${name.trim()}» guardado como lugar`,
+        { type: "saveSpot", key: spotKey(item.text), name },
+        [...PLAN_KEYS, "spots", "places", "travelTimes"],
+      );
+      return;
+    }
     undoable(
       save ? `«${name.trim()}» guardado como lugar` : `${typed} min para «${item.event.title}»`,
       save
@@ -1059,8 +1095,25 @@ function WhereCard({
       )}
       {(taken || nameMissing) && (
         <p className="meta problem" id={takenId} role="alert">
-          {taken ? "Ya tenés un lugar con ese nombre." : "Poné un nombre para el lugar."}
+          {takenBy
+            ? `Ya tenés «${takenBy.name}». Si es el mismo lugar, sumá esta dirección a ese.`
+            : "Poné un nombre para el lugar."}
         </p>
+      )}
+      {takenBy && (
+        <button
+          type="button"
+          className="btn small"
+          onClick={() =>
+            undoable(
+              `Dirección sumada a «${takenBy.name}»`,
+              { type: "locate", text: item.text, placeId: takenBy.id },
+              [...PLAN_KEYS, "spots", "places"],
+            )
+          }
+        >
+          Es «{clipName(takenBy.name, 24)}»
+        </button>
       )}
       <button
         type="button"

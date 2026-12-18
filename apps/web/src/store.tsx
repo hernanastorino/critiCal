@@ -218,6 +218,10 @@ export type Action =
   /** Turns an event address into a saved place called `name`. */
   | { type: "saveSpot"; key: string; name: string; now: number }
   | { type: "forgetSpot"; key: string; now: number }
+  /** A new address's minutes are fine as they are, without saving it as a place. */
+  | { type: "keepSpot"; key: string; now: number }
+  /** An address or title marked «sin traslado» counts its trip again. */
+  | { type: "countTravel"; text: string; now: number }
   /**
    * That day only: a meal skipped («Hoy no»), moved to `start` (minutes since that
    * day's midnight), or back to automatic (neither).
@@ -1575,10 +1579,18 @@ function apply(data: AppData, action: Action): AppData {
         const key = spotKey(r.text);
         // What the user typed stays.
         if (spots.some((s) => s.key === key && s.manual)) continue;
-        const spot =
+        // New, or not answered before (or not found before): the Bandeja asks about it.
+        const before = spots.find((s) => s.key === key);
+        const fresh = !before || !!before.fresh || !!before.failed;
+        const spot: Spot =
           r.minutes === null
             ? failedSpot(key, r)
-            : { key, text: r.text, minutes: wholeMinutes(r.minutes) };
+            : {
+                key,
+                text: r.text,
+                minutes: wholeMinutes(r.minutes),
+                ...(fresh ? { fresh: true } : {}),
+              };
         spots = [...spots.filter((s) => s.key !== key), spot];
       }
       return refresh({ ...data, spots }, now);
@@ -1755,24 +1767,67 @@ function apply(data: AppData, action: Action): AppData {
         else if (!current && before) eventTravel[id] = before;
       }
       const newer = (data.spots ?? []).some((s) => s.key === action.spot.key);
+      // What «Olvidar» marked as «sin traslado» counts again.
+      const skippedAs = normalize(action.spot.text);
+      const noTravel = data.noTravel?.includes(skippedAs)
+        ? data.noTravel.filter((t) => t !== skippedAs)
+        : data.noTravel;
       return refresh(
         {
           ...data,
           eventTravel,
+          noTravel,
           spots: newer ? data.spots : [...(data.spots ?? []), action.spot],
         },
         now,
       );
     }
     case "forgetSpot": {
-      // Forgetting an address also forgets the minutes events kept from it.
+      // Forgetting an address also forgets the minutes events kept from it. The calendar
+      // keeps sending it, so it is remembered as «sin traslado»: otherwise it would be
+      // timed again and come back (until «Volver a contar» in Lugares).
+      const spot = (data.spots ?? []).find((s) => s.key === action.key);
+      const text =
+        spot?.text ??
+        data.events.find((e) => eventSpotKey(e) === action.key)?.location ??
+        data.events.find((e) => eventSpotKey(e) === action.key)?.title;
       const eventTravel = Object.fromEntries(
         Object.entries(data.eventTravel ?? {}).filter(([, t]) => t.key !== action.key),
       );
+      const noTravel =
+        text && normalize(text)
+          ? [...new Set([...(data.noTravel ?? []), normalize(text)])]
+          : data.noTravel;
       return refresh(
-        { ...data, eventTravel, spots: (data.spots ?? []).filter((s) => s.key !== action.key) },
+        {
+          ...data,
+          eventTravel,
+          noTravel,
+          spots: (data.spots ?? []).filter((s) => s.key !== action.key),
+        },
         now,
       );
+    }
+    case "keepSpot": {
+      const spots = data.spots ?? [];
+      if (!spots.some((s) => s.key === action.key && s.fresh)) return data;
+      return refresh(
+        {
+          ...data,
+          spots: spots.map((s) => {
+            if (s.key !== action.key) return s;
+            const { fresh: _, ...kept } = s;
+            return kept;
+          }),
+        },
+        now,
+      );
+    }
+    case "countTravel": {
+      const key = normalize(action.text);
+      if (!(data.noTravel ?? []).includes(key)) return data;
+      const noTravel = (data.noTravel ?? []).filter((t) => t !== key);
+      return refresh({ ...data, noTravel: noTravel.length ? noTravel : undefined }, now);
     }
     case "locate": {
       // Answered: a failed lookup for this text is no longer needed.
@@ -2647,6 +2702,10 @@ function saveLabel(data: AppData, action: Action): string | undefined {
       return action.label ?? "cambiar minutos de una dirección";
     case "forgetSpot":
       return "olvidar una dirección";
+    case "keepSpot":
+      return "dejar los minutos de una dirección";
+    case "countTravel":
+      return "volver a contar un traslado";
     case "deletePlace": {
       const place = data.places?.find((p) => p.id === action.placeId);
       return place ? `borrar ${clipName(place.name, 24)}` : undefined;
