@@ -320,6 +320,11 @@ export interface Spot {
   basis?: string;
   /** The server already tried guesses for this failed address: it is not looked up again. */
   guessed?: boolean;
+  /**
+   * Timed by the server and not answered yet: the Bandeja asks what to do with it (save it
+   * as a place, keep its minutes, or no trip). The plan uses its minutes meanwhile.
+   */
+  fresh?: boolean;
 }
 
 export interface EventTravel {
