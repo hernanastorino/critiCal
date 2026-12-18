@@ -15,6 +15,7 @@ import {
 import { useStore } from "../store.js";
 import { weekLeft } from "../week-review.js";
 import { CountUp } from "./CountUp.js";
+import { HeaderSettings } from "./HeaderSettings.js";
 import { TaskDetail } from "./TaskDetail.js";
 import { editorDraft, TaskEditor } from "./TaskEditor.js";
 import { useToast } from "./Toast.js";
@@ -134,6 +135,7 @@ export function Silos() {
         <h1 ref={titleRef} tabIndex={-1}>
           Lo que falta
         </h1>
+        <HeaderSettings />
       </div>
       <div className="scroll">
         {items.length === 0 && off.length === 0 && (

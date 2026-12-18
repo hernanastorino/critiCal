@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import { goTab, IPHONE_375, openDemo, openSettingsPage, sheet } from "./helpers";
 import { FORMULARIOS, PANTALLAS } from "./pantallas";
 
@@ -85,6 +85,13 @@ const botonesClasicos = (page: Page): Promise<string[]> =>
       .map(({ el, radio }) => `botón «${el.textContent.trim()}» con radio ${radio}`),
   );
 
+/** Where an element is on screen; it has to be there. */
+async function caja(l: Locator) {
+  const b = await l.boundingBox();
+  if (!b) throw new Error("no está en pantalla");
+  return b;
+}
+
 const desborde = (page: Page): Promise<string> =>
   page.evaluate(() => {
     const d = document.documentElement;
@@ -167,6 +174,44 @@ test.describe("Liquid Glass", () => {
     await goTab(page, "Bandeja");
     await page.locator(".screen .header").getByRole("button", { name: "Ajustes" }).click();
     await expect(sheet(page)).toBeVisible();
+  });
+
+  test("la barra mide lo mismo en cada pestaña y el engranaje está en las tres", async ({
+    page,
+  }) => {
+    await conVidrio(page);
+    await openDemo(page);
+    const enSemana = (await caja(page.locator(".tabs"))).width;
+    for (const nombre of ["Silos", "Bandeja"] as const) {
+      await goTab(page, nombre);
+      expect((await caja(page.locator(".tabs"))).width, nombre).toBe(enSemana);
+      const engranaje = page.locator(".screen .header").getByRole("button", { name: "Ajustes" });
+      await expect(engranaje).toBeVisible();
+    }
+    // The round button floats above the bar, never over it.
+    await goTab(page, "Semana");
+    const bola = await caja(page.locator(".fab"));
+    expect(bola.y + bola.height).toBeLessThanOrEqual((await caja(page.locator(".tabs"))).y);
+  });
+
+  test("una hoja cualquiera tiene el título en la fila de la ✕, igual que Ajustes", async ({
+    page,
+  }) => {
+    await conVidrio(page);
+    await openDemo(page);
+    await goTab(page, "Silos");
+    await page.getByRole("button", { name: "Nueva actividad" }).click();
+    const hoja = sheet(page);
+    const titulo = hoja.getByRole("heading", { level: 2 }).first();
+    const t = await caja(titulo);
+    const c = await caja(hoja.getByRole("button", { name: "Cerrar" }));
+    // The ✕ is on the title's first line, and the words stop before it.
+    expect(Math.abs(t.y + 22 - (c.y + c.height / 2))).toBeLessThanOrEqual(6);
+    const finTexto = await titulo.evaluate((el) => {
+      const pad = Number.parseFloat(getComputedStyle(el).paddingRight);
+      return el.getBoundingClientRect().right - pad;
+    });
+    expect(finTexto).toBeLessThanOrEqual(c.x + 1);
   });
 
   test("en modo edición el lápiz es un círculo, la barra entra y el aviso es corto", async ({

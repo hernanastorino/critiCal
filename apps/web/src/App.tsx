@@ -4,6 +4,7 @@ import { ACCESS_LOST, Connected } from "./Connected.js";
 import { BusPrefetch } from "./components/BusPrefetch.js";
 import { Celebrations } from "./components/Celebrations.js";
 import { resumeFirstSteps } from "./components/FirstSteps.js";
+import { OpenSettings } from "./components/HeaderSettings.js";
 import { Inbox } from "./components/Inbox.js";
 import { InboxIcon, SiloIcon, WeekIcon } from "./components/icons.js";
 import { RoyLine } from "./components/Roy.js";
@@ -124,7 +125,11 @@ export function Shell({
         </a>
         <main className="main">
           {tab === "week" && <Week day={day} onSettings={(page) => setSettings(page ?? true)} />}
-          {tab === "silos" && <Silos />}
+          {tab === "silos" && (
+            <OpenSettings.Provider value={setSettings}>
+              <Silos />
+            </OpenSettings.Provider>
+          )}
           {tab === "inbox" && (
             <Inbox
               onDay={(date) => {
