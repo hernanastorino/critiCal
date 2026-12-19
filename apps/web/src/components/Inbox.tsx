@@ -276,7 +276,7 @@ export function Inbox({
   };
 
   return (
-    <div className="screen">
+    <div className="screen inbox">
       <div className="header">
         <h1 ref={titleRef} tabIndex={-1}>
           Bandeja

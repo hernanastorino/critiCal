@@ -874,6 +874,13 @@
   color: var(--accent-ink);
 }
 
+/* A card's own action on a line of its own («Editar rutina», «No hace falta traslado») is as
+   big as the buttons of a row in the card beside it; the answers on the right keep theirs. */
+:root[data-ui="glass"] .inbox .card .btn.small:not(.card:has(> .roy-line + .btn) > .btn) {
+  padding-block: var(--space-3);
+  font-size: inherit;
+}
+
 /* «¿Cómo te fue?»: the three answers are round buttons on the right of the block. */
 :root[data-ui="glass"] .card.swipeable {
   display: grid;
@@ -882,11 +889,10 @@
   align-items: center;
   margin-block: 0;
   border-radius: 0;
-  padding: var(--space-3) var(--space-4) var(--space-3) calc(var(--space-4) + 16px);
-  background:
-    linear-gradient(var(--c, var(--ink-soft)), var(--c, var(--ink-soft))) var(--space-4) 50% / 6px
-    calc(100% - 2 * var(--space-3)) no-repeat,
-    var(--lg-card);
+
+  /* Its colour is the dot before the title, as on every other card: no edge as well. */
+  padding: var(--space-3) var(--space-4);
+  background: var(--lg-card);
 }
 
 :root[data-ui="glass"] .card.swipeable > * {
@@ -916,7 +922,13 @@
   border-radius: var(--radius-round);
 }
 
-/* «¿Cómo te fue?» also reads as one card (mockup): the rows touch, each with its colour bar,
+/* A card's row of buttons in the Bandeja: each as wide as its words, and the last one goes to a
+   line of its own when they don't fit, instead of breaking «Planificar así» in two. */
+:root[data-ui="glass"] .inbox .card:not(.swipeable) .row:not(.fields) > .btn {
+  flex: 1 1 auto;
+}
+
+/* «¿Cómo te fue?» also reads as one card (mockup): the rows touch, each with its colour dot,
    a hairline between them, and only the ends of the run are rounded. */
 :root[data-ui="glass"] .swipeable + .swipeable {
   border-top: 1px solid var(--line);
@@ -1010,6 +1022,49 @@
    under it through its glass, sharp on iPhone; it is almost solid, as the strip is. */
 :root[data-ui="glass"] .sheet .sheet {
   background: var(--lg-strip-on);
+}
+
+/* A screen of Ajustes slides in by its offset, not a transform: a transform would hold a sheet
+   opened on it at once (a routine from the Bandeja) at the screen's top for the slide, and the
+   sheet would show there for a moment before dropping to the bottom. */
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-ui="glass"] .settings-page:not([hidden]) {
+    position: relative;
+    animation-name: glass-settings-in;
+  }
+}
+
+@keyframes glass-settings-in {
+  from {
+    left: 28%;
+    opacity: 0;
+  }
+}
+
+/* A section of Ajustes fades in without moving: a transform on it, while it rises, would hold
+   a sheet opened inside it (a routine from the Bandeja) at the section's top until it ends. */
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-ui="glass"] .card.prefs {
+    animation-name: glass-fade-in;
+  }
+}
+
+@keyframes glass-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* In Ajustes the title and the search sit on the strip: once it fills, it is solid, so no row
+   shows through behind the words. */
+:root[data-ui="glass"] .sheet.settings {
+  --lg-strip-on: var(--lg-card);
+}
+
+/* In an event's sheet the way there lines up with the title: the bubble's own inset is for the
+   bubble, and the sheet already has its margins. */
+:root[data-ui="glass"] .sheet .bubble-trip {
+  padding-inline: 0;
 }
 
 /* The grabber's strip is glass too: what scrolls under it blurs instead of showing. */

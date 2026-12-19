@@ -176,6 +176,21 @@ test.describe("Liquid Glass", () => {
     await expect(sheet(page)).toBeVisible();
   });
 
+  test("en la Bandeja «Planificar así» no parte sus palabras en dos líneas", async ({ page }) => {
+    await conVidrio(page);
+    // The Demo de pruebas on a Monday, as in medias-37: its Bandeja has «Planificar así».
+    await page.clock.install({ time: new Date("2026-11-23T11:00:00Z") });
+    await page.goto("/?demo=pruebas");
+    await expect(page.getByTestId("week")).toBeVisible({ timeout: 20_000 });
+    await goTab(page, "Bandeja");
+    await expect(page.getByRole("button", { name: "Planificar así" }).first()).toBeVisible();
+    // A label broken in two lines makes its button taller than «Ignorar», on one line.
+    const alto = async (name: string) =>
+      Math.round((await page.getByRole("button", { name }).first().boundingBox())?.height ?? 0);
+    expect(await alto("Planificar así")).toBe(await alto("Ignorar"));
+    expect(await alto("Ajustar")).toBe(await alto("Ignorar"));
+  });
+
   test("la barra mide lo mismo en cada pestaña y el engranaje está en las tres", async ({
     page,
   }) => {
