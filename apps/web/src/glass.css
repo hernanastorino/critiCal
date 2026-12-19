@@ -881,12 +881,6 @@
   font-size: inherit;
 }
 
-/* A card's row of buttons in the Bandeja: each as wide as its words, and the last one goes to a
-   line of its own when they don't fit, instead of breaking «Planificar así» in two. */
-:root[data-ui="glass"] .inbox .card .row:not(.fields) > .btn {
-  flex: 1 1 auto;
-}
-
 /* «¿Cómo te fue?»: the three answers are round buttons on the right of the block. */
 :root[data-ui="glass"] .card.swipeable {
   display: grid;
@@ -928,7 +922,13 @@
   border-radius: var(--radius-round);
 }
 
-/* «¿Cómo te fue?» also reads as one card (mockup): the rows touch, each with its colour bar,
+/* A card's row of buttons in the Bandeja: each as wide as its words, and the last one goes to a
+   line of its own when they don't fit, instead of breaking «Planificar así» in two. */
+:root[data-ui="glass"] .inbox .card .row:not(.fields) > .btn {
+  flex: 1 1 auto;
+}
+
+/* «¿Cómo te fue?» also reads as one card (mockup): the rows touch, each with its colour dot,
    a hairline between them, and only the ends of the run are rounded. */
 :root[data-ui="glass"] .swipeable + .swipeable {
   border-top: 1px solid var(--line);
