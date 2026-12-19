@@ -1035,6 +1035,20 @@
   }
 }
 
+/* A section of Ajustes fades in without moving: a transform on it, while it rises, would hold
+   a sheet opened inside it (a routine from the Bandeja) at the section's top until it ends. */
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-ui="glass"] .card.prefs {
+    animation-name: glass-fade-in;
+  }
+}
+
+@keyframes glass-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
 /* In Ajustes the title and the search sit on the strip: once it fills, it is solid, so no row
    shows through behind the words. */
 :root[data-ui="glass"] .sheet.settings {
