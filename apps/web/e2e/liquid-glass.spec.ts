@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { goTab, IPHONE_375, openDemo, openSettingsPage, sheet } from "./helpers";
+import { goTab, IPHONE_375, MONDAY, openDemo, openSettingsPage, sheet } from "./helpers";
 import { FORMULARIOS, PANTALLAS } from "./pantallas";
 
 // Liquid Glass (SPEC §19): un interruptor en Ajustes › Apariencia cambia toda la app entre la
@@ -174,6 +174,28 @@ test.describe("Liquid Glass", () => {
     await goTab(page, "Bandeja");
     await page.locator(".screen .header").getByRole("button", { name: "Ajustes" }).click();
     await expect(sheet(page)).toBeVisible();
+  });
+
+  test("en la Bandeja ningún botón de una fila parte sus palabras en dos líneas", async ({
+    page,
+  }) => {
+    await conVidrio(page);
+    await page.clock.install({ time: MONDAY });
+    await page.goto("/?demo=pruebas");
+    await expect(page.getByTestId("week")).toBeVisible({ timeout: 20_000 });
+    await goTab(page, "Bandeja");
+    await expect(page.getByRole("button", { name: "Planificar así" }).first()).toBeVisible();
+    const partidos = await page.evaluate(() =>
+      [...document.querySelectorAll(".inbox .card .row > .btn")]
+        .filter((el) => {
+          const r = document.createRange();
+          r.selectNodeContents(el);
+          const altos = new Set([...r.getClientRects()].map((c) => Math.round(c.top)));
+          return altos.size > 1;
+        })
+        .map((el) => el.textContent?.trim()),
+    );
+    expect(partidos).toEqual([]);
   });
 
   test("la barra mide lo mismo en cada pestaña y el engranaje está en las tres", async ({
