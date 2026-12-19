@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { goTab, IPHONE_375, MONDAY, openDemo, openSettingsPage, sheet } from "./helpers";
+import { goTab, IPHONE_375, openDemo, openSettingsPage, sheet } from "./helpers";
 import { FORMULARIOS, PANTALLAS } from "./pantallas";
 
 // Liquid Glass (SPEC §19): un interruptor en Ajustes › Apariencia cambia toda la app entre la
@@ -180,7 +180,8 @@ test.describe("Liquid Glass", () => {
     page,
   }) => {
     await conVidrio(page);
-    await page.clock.install({ time: MONDAY });
+    // The Demo de pruebas on a Monday, as in medias-37: its Bandeja has «Planificar así».
+    await page.clock.install({ time: new Date("2026-11-23T11:00:00Z") });
     await page.goto("/?demo=pruebas");
     await expect(page.getByTestId("week")).toBeVisible({ timeout: 20_000 });
     await goTab(page, "Bandeja");
