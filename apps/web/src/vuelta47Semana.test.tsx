@@ -49,7 +49,7 @@ describe.each(SUNDAYS)("6. la semana vista al cruzar la medianoche: %s", (_n, su
     // become this week, so its title no longer offers «Ir a hoy».
     expect(viewed).toMatch(/Ir a hoy$/);
     expect(localParts(TIMEZONE, Date.now()).date).toBe(addDays(sunday, 1));
-    expect(range()).toBe(viewed?.replace(/Ir a hoy$/, ""));
+    expect(range()).toBe(viewed.replace("Ir a hoy", ""));
   });
 
   it("sin tocar «›» la semana en pantalla pasa a la nueva, como siempre", () => {
