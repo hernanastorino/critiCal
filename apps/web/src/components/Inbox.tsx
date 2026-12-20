@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useSync } from "../Connected.js";
-import { subjectName } from "../calendars.js";
+import { subjectName, visibleEvents } from "../calendars.js";
 import {
   type Activity,
   localParts,
@@ -35,7 +35,7 @@ import { EAT, inboxCards } from "../inbox.js";
 import { lateNight } from "../lateNight.js";
 import { isBlank } from "../limits.js";
 import { type AppTask, undoable } from "../model.js";
-import { nameTaken, spotFor, spotKey } from "../places.js";
+import { newSpots, spotFor, spotKey } from "../places.js";
 import {
   applyOption,
   DECISIONS_SHOWN_MS,
@@ -53,6 +53,7 @@ import { useStore } from "../store.js";
 import { newClassTitles, unassignedTasks, unsortedActivities } from "../subjects.js";
 import { BlockSheet } from "./BlockSheet.js";
 import { Problem } from "./fields.js";
+import { HeaderSettings } from "./HeaderSettings.js";
 import { Marks } from "./icons.js";
 import { useKeepFocus } from "./inboxFocus.js";
 import { Loading } from "./Loading.js";
@@ -62,6 +63,7 @@ import { type RoyAnim, RoyLine } from "./Roy.js";
 import { SubjectSearch } from "./SubjectSearch.js";
 import { editorDraft, TaskEditor } from "./TaskEditor.js";
 import { useToast } from "./Toast.js";
+import { FieldRow, TextField } from "./ui/field.js";
 import { useCheckIn } from "./useCheckIn.js";
 import { buzz, swipeAnswer } from "./useSwipe.js";
 import { PLAN_KEYS, useInboxAnswers, useUndoable } from "./useUndoable.js";
@@ -118,11 +120,14 @@ export function Inbox({
   onDay,
   onWeek,
   onRoutine,
+  onSettings,
 }: {
   onDay?: (date: string) => void;
   onWeek?: () => void;
   /** Opens Ajustes on that routine, to edit it. */
   onRoutine?: (activityId: string, page?: "subjects" | "routines") => void;
+  /** Opens Ajustes; Liquid Glass has a gear here, as in its mockup (SPEC §19). */
+  onSettings?: () => void;
 }) {
   const {
     data,
@@ -185,6 +190,8 @@ export function Inbox({
     if (optionCount === 0) chose.current = false;
   }, [optionCount, plan.feasible, toast]);
   const late = lateNight(data, now);
+  // Addresses timed by themselves: the user says what to do with them.
+  const fresh = newSpots(data, visibleEvents(data), now);
   const classes = newClassTitles(data);
   const unassigned = unassignedTasks(data);
   const unsorted = unsortedActivities(data);
@@ -269,11 +276,12 @@ export function Inbox({
   };
 
   return (
-    <div className="screen">
+    <div className="screen inbox">
       <div className="header">
         <h1 ref={titleRef} tabIndex={-1}>
           Bandeja
         </h1>
+        <HeaderSettings onSettings={onSettings} />
       </div>
       <div
         className="scroll"
@@ -337,6 +345,11 @@ export function Inbox({
             <WhereCard key={u.key} item={u} later={u.lookup} />
           ),
         )}
+
+        {fresh.length > 0 && <div className="section-title">Direcciones nuevas</div>}
+        {fresh.map((n) => (
+          <WhereCard key={`new:${n.key}`} item={{ ...n, lookup: false }} />
+        ))}
 
         {classes.length > 0 && <div className="section-title">Clases nuevas en tu calendario</div>}
         {classes.map((c) => (
@@ -812,13 +825,7 @@ export function Inbox({
                     <button
                       key={u.id}
                       type="button"
-                      className={`chip${picked.includes(u.id) ? " on" : ""}`}
-                      style={{
-                        flex: "1 1 45%",
-                        height: "auto",
-                        minHeight: 36,
-                        padding: "6px 12px",
-                      }}
+                      className={`chip part-chip${picked.includes(u.id) ? " on" : ""}`}
                       aria-pressed={picked.includes(u.id)}
                       onClick={() => {
                         // A double tap on ✓ must not land on the part that appears under it.
@@ -917,9 +924,23 @@ export function Inbox({
   );
 }
 
+/** Why the address is not located yet: only a guess was found, or nothing at all. */
+function failedNote(guessed: boolean): string {
+  return guessed ? " · no la encontré exacta" : " · no encontré esa dirección";
+}
+
+/** What the minutes already in the field are: worked out from home, or a guess. */
+function prefillHint(computed: number | undefined, basis: string | undefined): string | null {
+  if (computed !== undefined)
+    return `Calculé ${String(computed)} min desde casa. Dejalos o cambialos, y tocá «Usar».`;
+  if (basis) return `Sugerido: lo que tardás hasta «${basis}». Revisalo y tocá «Usar».`;
+  return null;
+}
+
 /**
- * Where an event happens, when its address could not be timed: a saved place (found by
- * typing), minutes from home typed here (optionally saved as a new place), or no trip.
+ * Where an event happens, when its address could not be timed or was timed by itself
+ * (a «Dirección nueva»): a saved place (found by typing), the minutes from home (the ones
+ * worked out, or typed here; optionally saved as a new place), or no trip.
  */
 function WhereCard({
   item,
@@ -932,32 +953,58 @@ function WhereCard({
   const { data, dispatch } = useStore();
   const undoable = useUndoable();
   const tz = data.settings.timezone;
-  const [minutes, setMinutes] = useState("");
+  const spot = spotFor(data, item.event.location);
+  const failed = spot?.failed;
+  // Worked out by the server for a new address: the plan already counts it.
+  const computed = spot && !failed && spot.fresh ? spot.minutes : undefined;
+  // Minutes to a guess of where the address is: in the field until something is typed.
+  const suggested = spot?.suggested;
+  const basis = spot?.basis;
+  const suggestion = suggested !== undefined && basis ? { suggested, basis } : undefined;
+  const [typedText, setMinutes] = useState<string | null>(null);
+  const prefill = computed ?? suggestion?.suggested;
+  const minutes = typedText ?? (prefill === undefined ? "" : String(prefill));
+  const hint = typedText === null ? prefillHint(computed, suggestion?.basis) : null;
   // An id without spaces: «Instituto Anglo» would split aria-describedby in two.
   const helpId = useId();
   const [save, setSave] = useState(false);
   const [name, setName] = useState("");
-  const failed = spotFor(data, item.event.location)?.failed;
   // «12,5» and «12.5» are both 13 minutes.
   const typed = Math.round(Number(minutes.replace(",", ".")));
   const valid = /^\s*\d+(?:[.,]\d+)?\s*$/.test(minutes) && typed <= 1440;
   const takenId = `${helpId}-taken`;
-  const taken = save && nameTaken(data.places ?? [], name);
+  // «Abuela» is already a place: likely this same one, written another way.
+  const takenBy = save
+    ? (data.places ?? []).find((p) => Boolean(spotKey(name)) && spotKey(p.name) === spotKey(name))
+    : undefined;
+  const taken = takenBy !== undefined;
   const blank = save && isBlank(name);
   const canUse = valid && !(blank || taken);
   // «Usar» is off for lack of a name: say so once the name was touched or the minutes are there.
   const nameMissing = blank && (name !== "" || valid);
   const use = () => {
     if (!canUse) return;
+    const key = spotKey(item.text);
+    const message = save
+      ? `«${name.trim()}» guardado como lugar`
+      : `${String(typed)} min para «${item.event.title}»`;
+    const keys = [...PLAN_KEYS, "spots", "places", "travelTimes"] as const;
+    // The worked-out minutes, untouched: they stay as computed, only no longer asked about.
+    if (computed !== undefined && typed === computed) {
+      undoable(message, save ? { type: "saveSpot", key, name } : { type: "keepSpot", key }, [
+        ...keys,
+      ]);
+      return;
+    }
     undoable(
-      save ? `«${name.trim()}» guardado como lugar` : `${typed} min para «${item.event.title}»`,
+      message,
       save
         ? {
             type: "batch",
             label: `guardar ${clipName(name.trim(), 24)}`,
             actions: [
               { type: "spotMinutes", text: item.text, minutes: typed },
-              { type: "saveSpot", key: spotKey(item.text), name },
+              { type: "saveSpot", key, name },
             ],
           }
         : {
@@ -966,7 +1013,7 @@ function WhereCard({
             minutes: typed,
             label: `usar ${typed} min para ${clipName(item.event.title, 24)}`,
           },
-      [...PLAN_KEYS, "spots", "places", "travelTimes"],
+      [...keys],
     );
   };
   const onEnter = (e: React.KeyboardEvent) => {
@@ -982,40 +1029,38 @@ function WhereCard({
         {item.event.location
           ? ` · ${item.event.location.length > 120 ? `${item.event.location.slice(0, 120)}…` : item.event.location}`
           : " · sin ubicación"}
-        {failed ? " · no encontré esa dirección" : ""}
+        {failed ? failedNote(suggestion !== undefined) : ""}
         {later ? " · sin conexión: lo calculo al volver, o respondé acá" : ""}
       </p>
       <PlaceSearch
         label={`Lugar de ${item.event.title}`}
         onPick={(place) => dispatch({ type: "locate", text: item.text, placeId: place.id })}
       />
-      <div className="row fields">
-        <label className="field" style={{ flex: 1, marginBottom: 0 }}>
-          <span>O minutos desde casa</span>
-          <input
-            type="text"
-            inputMode="decimal"
-            value={minutes}
-            aria-label={`O minutos desde casa para ${item.event.title.slice(0, 40)}`}
-            onKeyDown={onEnter}
-            aria-invalid={minutes.trim() !== "" && !valid ? true : undefined}
-            aria-describedby={helpId}
-            onChange={(e) => setMinutes(e.target.value)}
-          />
-        </label>
+      <FieldRow>
+        <TextField
+          label="O desde casa"
+          unit="min"
+          name={`O desde casa (min) para ${item.event.title.slice(0, 40)}`}
+          type="text"
+          inputMode="decimal"
+          value={minutes}
+          onKeyDown={onEnter}
+          invalid={minutes.trim() !== "" && !valid}
+          describedBy={helpId}
+          onChange={(e) => setMinutes(e.target.value)}
+        />
         <button type="button" className="btn small" disabled={!canUse} onClick={use}>
           Usar
         </button>
-      </div>
+      </FieldRow>
       <p
-        className="meta"
+        className={minutes.trim() !== "" && !valid ? "meta problem" : "meta"}
         id={helpId}
         role={minutes.trim() !== "" && !valid ? "alert" : undefined}
-        style={minutes.trim() !== "" && !valid ? { color: "var(--critical)" } : undefined}
       >
         {minutes.trim() !== "" && !valid
           ? "Poné minutos de 0 a 1440, solo cifras (12,5 se guarda como 13)."
-          : "Minutos de 0 a 1440; con coma o punto se redondea."}
+          : (hint ?? "Minutos de 0 a 1440; con coma o punto se redondea.")}
       </p>
       <label className="check">
         <input
@@ -1027,30 +1072,39 @@ function WhereCard({
         <span>Guardar como lugar</span>
       </label>
       {save && (
-        <label className="field">
-          <span>Nombre del lugar</span>
-          <input
-            // Ticking «Guardar como lugar» goes straight to typing the name.
-            ref={(el) => el?.focus()}
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            onKeyDown={onEnter}
-            aria-invalid={taken || nameMissing ? true : undefined}
-            aria-describedby={taken || nameMissing ? takenId : undefined}
-            placeholder="Casa de Clara"
-          />
-          {taken && (
-            <span className="meta" id={takenId} role="alert" style={{ color: "var(--critical)" }}>
-              Ya tenés un lugar con ese nombre.
-            </span>
-          )}
-        </label>
+        <TextField
+          label="Nombre del lugar"
+          // Ticking «Guardar como lugar» goes straight to typing the name.
+          inputRef={(el) => el?.focus()}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          onKeyDown={onEnter}
+          invalid={taken || nameMissing}
+          errorId={takenId}
+          placeholder="Casa de Clara"
+        />
       )}
-      {nameMissing && (
-        // Outside the label: the field keeps its name.
-        <p className="meta" id={takenId} role="alert" style={{ color: "var(--critical)" }}>
-          Poné un nombre para el lugar.
+      {(taken || nameMissing) && (
+        <p className="meta problem" id={takenId} role="alert">
+          {takenBy
+            ? `Ya tenés «${takenBy.name}». Si es el mismo lugar, sumá esta dirección a ese.`
+            : "Poné un nombre para el lugar."}
         </p>
+      )}
+      {takenBy && (
+        <button
+          type="button"
+          className="btn small"
+          onClick={() => {
+            undoable(
+              `Dirección sumada a «${takenBy.name}»`,
+              { type: "locate", text: item.text, placeId: takenBy.id },
+              [...PLAN_KEYS, "spots", "places"],
+            );
+          }}
+        >
+          Es «{clipName(takenBy.name, 24)}»
+        </button>
       )}
       <button
         type="button"
@@ -1083,20 +1137,19 @@ function LateNightCard({ late }: { late: NonNullable<ReturnType<typeof lateNight
         Anoche «{late.event.title}» terminó a las {time(tz, late.event.end)}. Mientras tanto
         planifico como si hubieras dormido tus horas de siempre.
       </p>
-      <div className="row fields">
-        <label className="field" style={{ flex: 1, marginBottom: 0 }}>
-          <span>Me levanté a las</span>
-          <input
-            type="time"
-            value={wake}
-            aria-invalid={problem ? true : undefined}
-            aria-describedby={problem ? errorId : undefined}
-            onChange={(e) => {
-              setWake(e.target.value);
-              setProblem(null);
-            }}
-          />
-        </label>
+      <FieldRow>
+        <TextField
+          label="Me levanté a las"
+          type="time"
+          className="time-field"
+          value={wake}
+          invalid={!!problem}
+          errorId={errorId}
+          onChange={(e) => {
+            setWake(e.target.value);
+            setProblem(null);
+          }}
+        />
         <button
           type="button"
           className="btn small"
@@ -1118,7 +1171,7 @@ function LateNightCard({ late }: { late: NonNullable<ReturnType<typeof lateNight
         >
           Guardar hora
         </button>
-      </div>
+      </FieldRow>
       <Problem id={errorId} text={problem} />
     </div>
   );

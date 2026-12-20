@@ -6,6 +6,8 @@ export interface IcsEvent {
   recurrenceId?: string;
   summary: string;
   location?: string;
+  /** The map pin Apple Calendar keeps for a place picked from Maps (X-APPLE-STRUCTURED-LOCATION). */
+  pin?: { lat: number; lon: number };
   start: number;
   end: number;
   allDay: boolean;
@@ -28,16 +30,57 @@ function unfold(text: string): string[] {
     .split(/\r?\n/);
 }
 
+/** Index of the first `sep` outside double quotes (parameter values may quote `:` and `;`). */
+function unquotedIndex(text: string, sep: string, from = 0): number {
+  let quoted = false;
+  for (let i = from; i < text.length; i++) {
+    const c = text.charAt(i);
+    if (c === '"') quoted = !quoted;
+    else if (c === sep && !quoted) return i;
+  }
+  return -1;
+}
+
+/** Splits on `sep` outside double quotes. */
+function unquotedSplit(text: string, sep: string): string[] {
+  const parts: string[] = [];
+  let start = 0;
+  let i = unquotedIndex(text, sep);
+  while (i >= 0) {
+    parts.push(text.slice(start, i));
+    start = i + 1;
+    i = unquotedIndex(text, sep, start);
+  }
+  parts.push(text.slice(start));
+  return parts;
+}
+
 function parseLine(line: string): Prop | null {
-  const colon = line.indexOf(":");
+  const colon = unquotedIndex(line, ":");
   if (colon < 0) return null;
-  const [name, ...rawParams] = line.slice(0, colon).split(";");
+  const [name, ...rawParams] = unquotedSplit(line.slice(0, colon), ";");
   const params: Record<string, string> = {};
   for (const p of rawParams) {
     const [k, v] = p.split("=");
     if (k && v !== undefined) params[k.toUpperCase()] = v.replace(/^"|"$/g, "");
   }
   return { name: (name ?? "").toUpperCase(), params, value: line.slice(colon + 1) };
+}
+
+/** A number written in a `geo:` value; NaN when there is none. */
+const coordinate = (text: string | undefined) => (text?.trim() ? Number(text) : Number.NaN);
+const inRange = (n: number, max: number) => Number.isFinite(n) && Math.abs(n) <= max;
+
+/** A `geo:lat,lon` value (RFC 5870) as coordinates, or undefined when it is not one. */
+export function geoPin(value: string | undefined): { lat: number; lon: number } | undefined {
+  const v = (value ?? "").trim();
+  if (v.slice(0, 4).toLowerCase() !== "geo:") return undefined;
+  // `geo:lat,lon[,alt][;params]`: only the first two numbers matter.
+  const [latText, lonText] = (v.slice(4).split(";").at(0) ?? "").split(",");
+  const lat = coordinate(latText);
+  const lon = coordinate(lonText);
+  if (!inRange(lat, 90) || !inRange(lon, 180) || (lat === 0 && lon === 0)) return undefined;
+  return { lat, lon };
 }
 
 const unescapeText = (v: string) => v.replace(/\\n/gi, "\n").replace(/\\([,;\\])/g, "$1");
@@ -124,6 +167,7 @@ export function parseIcs(text: string, fallbackTz: string): IcsEvent[] {
           location: get("LOCATION")
             ? unescapeText(get("LOCATION")?.value ?? "") || undefined
             : undefined,
+          pin: geoPin(get("X-APPLE-STRUCTURED-LOCATION")?.value),
           start,
           end,
           allDay,

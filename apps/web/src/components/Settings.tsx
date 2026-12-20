@@ -21,8 +21,10 @@ import { home } from "../places.js";
 import { archivedTasks, mealsOf } from "../planning.js";
 import type { SyncResult } from "../remote.js";
 import { useStore } from "../store.js";
+import { pastSubjectIds } from "../subjectTerm.js";
 import { ATTRIBUTION } from "../transit.js";
 import { Account } from "./Account.js";
+import { Appearance, useUi } from "./Appearance.js";
 import { Archived } from "./Archived.js";
 import { Backup } from "./Backup.js";
 import { Calendars, describe, healthy } from "./Calendars.js";
@@ -47,6 +49,8 @@ import { SectionOpen } from "./Section.js";
 import { Semester } from "./Semester.js";
 import { SyllabusImport } from "./SyllabusImport.js";
 import { ScreenEscape, useSettingsHistory } from "./settingsHistory.js";
+import { Actions, FieldRow, TextField } from "./ui/field.js";
+import { useFocusInPlace } from "./useFocusInPlace.js";
 import { WidgetSetup } from "./WidgetSetup.js";
 
 export type PageId =
@@ -65,6 +69,7 @@ export type PageId =
   | "ai"
   | "invites"
   | "backup"
+  | "appearance"
   | "about"
   | "demo"
   | "account";
@@ -92,7 +97,7 @@ const KEYWORDS: Record<PageId, string> = {
   routines: "rutinas gimnasio habito veces por semana minutos",
   archived: "archivadas archivar recuperar restaurar silos entregas actividades",
   rules: "reglas maximo materias por dia margen evento aviso",
-  detected: "horas detectado parcial entrega presentacion defensa examen minimo",
+  detected: "tiempo horas evaluacion detectado parcial entrega presentacion defensa examen minimo",
   places:
     "lugares casa facultad trabajo direccion alias traslados tiempos minutos auto omnibus bus rutas habituales",
   calendars:
@@ -102,6 +107,7 @@ const KEYWORDS: Record<PageId, string> = {
   ai: "ia gemini clave google ai studio",
   invites: "invitaciones invitar email amigos acceso",
   backup: "respaldo descargar cargar exportar importar json copia",
+  appearance: "apariencia liquid glass vidrio clasica legacy diseno estilo tema interfaz ui",
   about:
     "acerca de politica de privacidad datos legal atribucion fuente datos abiertos stm mtop intendencia montevideo teoricos horarios omnibus",
   demo: "demo de pruebas datos armados casos reiniciar ejemplo",
@@ -373,8 +379,6 @@ export function Settings({
   // Untouched fields follow the routine (e.g. holidays switched on or off here).
   const [wakeEdit, setWake] = useState<string | null>(null);
   const [bedEdit, setBed] = useState<string | null>(null);
-  const wakeId = useId();
-  const bedId = useId();
   const wake = wakeEdit ?? defaultWake;
   const bed = bedEdit ?? defaultBed;
   // Shown once «Reacomodar hoy» is refused; typing in either field clears it.
@@ -385,6 +389,7 @@ export function Settings({
   const [page, setPage] = useState<PageId | null>(initialPage ?? null);
   const [query, setQuery] = useState("");
   const searchBox = useRef<HTMLInputElement>(null);
+  useFocusInPlace(searchBox);
   const resultsId = useId();
   const replanned = useRef(false);
   const back = useRef<HTMLButtonElement>(null);
@@ -463,7 +468,9 @@ export function Settings({
       a.kind === "rutina" &&
       data.tasks.some((t) => t.activityId === a.id && t.kind === "habit" && t.status === "active"),
   ).length;
-  const subjects = data.activities.filter((a) => a.kind !== "rutina").length;
+  // «Anteriores» are not counted: the row says how many the list shows.
+  const past = pastSubjectIds(data, now);
+  const subjects = data.activities.filter((a) => a.kind !== "rutina" && !past.has(a.id)).length;
   const google = sync?.status.google;
   const icloud = sync?.status.icloud;
   const calendarsValue = sync
@@ -493,6 +500,7 @@ export function Settings({
   );
 
   const testDemo = !sync && isTestDemo();
+  const ui = useUi();
   const groups: { label: string; pages: (Page | false)[] }[] = [
     {
       label: "Planificar",
@@ -545,7 +553,7 @@ export function Settings({
         { id: "rules", title: "Reglas", icon: I.rules, content: <RuleSettings /> },
         {
           id: "detected",
-          title: "Horas para lo detectado",
+          title: "Tiempo por evaluación",
           icon: I.radar,
           content: <DetectedDefaults />,
         },
@@ -586,6 +594,18 @@ export function Settings({
           content: <WidgetSetup />,
         },
         !!sync && { id: "ai", title: "Tu IA (Gemini)", icon: I.spark, content: <GeminiKey /> },
+      ],
+    },
+    {
+      label: "Apariencia",
+      pages: [
+        {
+          id: "appearance",
+          title: "Apariencia",
+          icon: I.look,
+          value: ui === "glass" ? "Liquid Glass" : "Clásica",
+          content: <Appearance />,
+        },
       ],
     },
     {
@@ -753,83 +773,78 @@ export function Settings({
                 <h3>
                   <I.sun /> Hoy
                 </h3>
-                <p className="meta">
-                  Si te levantaste o te vas a acostar a otra hora, el día se reacomoda.
-                </p>
-                <div className="row">
-                  <label className="field time-field" htmlFor={wakeId}>
-                    <span>Me levanté a las</span>
-                    <input
-                      id={wakeId}
-                      type="time"
-                      value={wake}
-                      aria-invalid={dayError ? true : undefined}
-                      aria-describedby={dayError ? "day-error" : undefined}
-                      onChange={(e) => {
-                        setWake(e.target.value);
-                        setDayError(null);
-                      }}
-                    />
-                  </label>
-                  <label className="field time-field" htmlFor={bedId}>
-                    <span>Me acuesto a las</span>
-                    <input
-                      id={bedId}
-                      type="time"
-                      value={bed}
-                      aria-invalid={dayError ? true : undefined}
-                      aria-describedby={dayError ? "day-error" : undefined}
-                      onChange={(e) => {
-                        setBed(e.target.value);
-                        setDayError(null);
-                      }}
-                    />
-                  </label>
-                </div>
+                <p className="meta">Si cambia, el día se reacomoda.</p>
+                <FieldRow>
+                  <TextField
+                    label="Me levanté a las"
+                    className="time-field"
+                    type="time"
+                    value={wake}
+                    invalid={!!dayError}
+                    errorId="day-error"
+                    onChange={(e) => {
+                      setWake(e.target.value);
+                      setDayError(null);
+                    }}
+                  />
+                  <TextField
+                    label="Me acuesto a las"
+                    className="time-field"
+                    type="time"
+                    value={bed}
+                    invalid={!!dayError}
+                    errorId="day-error"
+                    onChange={(e) => {
+                      setBed(e.target.value);
+                      setDayError(null);
+                    }}
+                  />
+                </FieldRow>
                 <Problem id="day-error" text={dayError} />
-                <button
-                  type="button"
-                  className="btn primary"
-                  style={{ width: "100%" }}
-                  onClick={(e) => {
-                    // A wake-up typed here is today's: it cannot be later than now (a night
-                    // shift is set up in «Mi semana»). The untouched routine time is not checked.
-                    const woke = parseClock(wake);
-                    const future =
-                      wake !== defaultWake &&
-                      woke !== null &&
-                      woke > localParts(tz, now).minuteOfDay
-                        ? `Todavía no son las ${wake}.`
-                        : null;
-                    const over =
-                      bed !== defaultBed
-                        ? bedPassedProblem(wake, bed, localParts(tz, now).minuteOfDay)
-                        : null;
-                    const problem = future ?? awakeProblem(wake, bed) ?? over;
-                    if (problem) {
-                      setDayError(problem);
-                      // The fields are marked once drawn: the first one gets the focus then.
-                      focusInvalid(e.currentTarget);
-                      return;
-                    }
-                    // A double tap would apply it twice (two «Deshacer» for one change).
-                    if (replanned.current) return;
-                    replanned.current = true;
-                    dispatch({
-                      type: "override",
-                      // Keep whatever else today's override says (its routine).
-                      override: {
-                        ...override,
-                        date: today,
-                        wake: hhmmToMinutes(wake),
-                        bed: hhmmToMinutes(bed),
-                      },
-                    });
-                    onClose();
-                  }}
-                >
-                  Reacomodar hoy
-                </button>
+                <Actions>
+                  <button
+                    type="button"
+                    className="btn primary"
+                    onClick={(e) => {
+                      // A wake-up typed here is today's: it cannot be later than now (a night
+                      // shift is set up in «Mi semana»). The untouched routine time is not checked.
+                      const woke = parseClock(wake);
+                      const future =
+                        wake !== defaultWake &&
+                        woke !== null &&
+                        woke > localParts(tz, now).minuteOfDay
+                          ? `Todavía no son las ${wake}.`
+                          : null;
+                      const over =
+                        bed !== defaultBed
+                          ? bedPassedProblem(wake, bed, localParts(tz, now).minuteOfDay)
+                          : null;
+                      const problem = future ?? awakeProblem(wake, bed) ?? over;
+                      if (problem) {
+                        setDayError(problem);
+                        // The fields are marked once drawn: the first one gets the focus then.
+                        focusInvalid(e.currentTarget);
+                        return;
+                      }
+                      // A double tap would apply it twice (two «Deshacer» for one change).
+                      if (replanned.current) return;
+                      replanned.current = true;
+                      dispatch({
+                        type: "override",
+                        // Keep whatever else today's override says (its routine).
+                        override: {
+                          ...override,
+                          date: today,
+                          wake: hhmmToMinutes(wake),
+                          bed: hhmmToMinutes(bed),
+                        },
+                      });
+                      onClose();
+                    }}
+                  >
+                    Reacomodar hoy
+                  </button>
+                </Actions>
               </div>
 
               {groups.map((g) => {

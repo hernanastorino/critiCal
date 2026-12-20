@@ -60,8 +60,8 @@ describe.each(["pruebas", "demo"] as const)("sin materia: demo %s", (kind) => {
     );
     fireEvent.click(screen.getByRole("button", { name: /Silos/ }));
     fireEvent.click(screen.getByRole("button", { name: "Nueva actividad" }));
-    fireEvent.change(screen.getByLabelText("Horas estimadas"), { target: { value: "1" } });
-    fireEvent.change(screen.getByLabelText("Mínimo (horas)"), { target: { value: "0" } });
+    fireEvent.change(screen.getByLabelText("Estimación (h)"), { target: { value: "1" } });
+    fireEvent.change(screen.getByLabelText("Mínimo (h)"), { target: { value: "0" } });
     for (const pick of ["", "new"]) {
       fireEvent.change(screen.getByLabelText("Materia o actividad"), { target: { value: pick } });
       fireEvent.click(screen.getByRole("button", { name: "Repartir tiempo" }));

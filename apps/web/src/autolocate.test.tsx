@@ -75,7 +75,8 @@ it("times an event's address in the background and keeps it off the places", asy
   await waitFor(() => expect(asked).toEqual([["Instituto Anglo"]]));
   await waitFor(async () =>
     expect((await readLocal("me"))?.data.spots).toEqual([
-      { key: "instituto anglo", text: "Instituto Anglo", minutes: 12 },
+      // New: the Bandeja asks what to do with it, while the plan counts its minutes.
+      { key: "instituto anglo", text: "Instituto Anglo", minutes: 12, fresh: true },
     ]),
   );
   expect((await readLocal("me"))?.data.places?.map((p) => p.name)).toEqual(["Casa"]);
@@ -116,9 +117,11 @@ it("answers an address too long for the server without asking it", async () => {
       <Shell />
     </Connected>,
   );
-  await waitFor(async () =>
-    expect((await readLocal("me"))?.data.spots).toEqual([{ key: long, text: long, failed: true }]),
-  );
+  await waitFor(async () => {
+    expect((await readLocal("me"))?.data.spots).toEqual([
+      { key: long, text: long, failed: true, guessed: true },
+    ]);
+  });
   expect(calls).toBe(0);
 });
 
@@ -147,7 +150,7 @@ it("asks instead after a few failed tries", async () => {
     }
     await vi.waitFor(async () =>
       expect((await readLocal("me"))?.data.spots).toEqual([
-        { key: "instituto anglo", text: "Instituto Anglo", failed: true },
+        { key: "instituto anglo", text: "Instituto Anglo", failed: true, guessed: true },
       ]),
     );
     // Given up: no more tries.

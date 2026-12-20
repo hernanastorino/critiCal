@@ -130,7 +130,8 @@ describe("fechas del cuatrimestre", () => {
     set("Materia", taken);
     const alert = screen.getByRole("alert");
     expect(alert.textContent).toMatch(/Ya hay una materia o rutina/);
-    expect(alert.getAttribute("style")).toContain("--critical");
+    // Red from the stylesheet (`.problem`), not from an inline style.
+    expect(alert.classList.contains("problem")).toBe(true);
     set("Materia", "​​");
     // Said in its field (and refused on «Agregar materia»), not just a grey button.
     expect(screen.getByRole("alert").textContent).toBe("Poné un nombre.");

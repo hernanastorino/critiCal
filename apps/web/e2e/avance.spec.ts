@@ -20,7 +20,7 @@ test("doble toque en «Guardar avance» guarda una vez y no cambia de pestaña",
 
   const hoja = sheet(page);
   await expect(hoja.getByRole("heading", { name: "Entrega TP Programación" })).toBeVisible();
-  await hoja.getByLabel("Le dediqué (minutos)").fill("30");
+  await hoja.getByLabel("Le dediqué (min)").fill("30");
   await hoja.getByRole("button", { name: "Guardar avance" }).dblclick();
 
   await expect(toast(page)).toContainText("Avance guardado: 30m en Entrega TP Programación");

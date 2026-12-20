@@ -202,7 +202,10 @@ describe("la Bandeja deja una sola entrada con su rótulo", () => {
     render(
       <ToastProvider>
         <StoreProvider
-          initial={() => ({ ...base, spots: [{ key: spotKey(text), text, failed: true }] })}
+          initial={() => ({
+            ...base,
+            spots: [{ key: spotKey(text), text, failed: true, guessed: true }],
+          })}
           persist={false}
           fixedNow={NOW}
         >
@@ -212,7 +215,7 @@ describe("la Bandeja deja una sola entrada con su rótulo", () => {
       </ToastProvider>,
     );
   const typeMinutes = () => {
-    fireEvent.change(screen.getByLabelText("O minutos desde casa para Reunión"), {
+    fireEvent.change(screen.getByLabelText("O desde casa (min) para Reunión"), {
       target: { value: "20" },
     });
   };

@@ -26,7 +26,7 @@ test("Mi semana: un error nombra el campo como lo ve la persona", async ({ page 
   await sheet(page)
     .getByRole("button", { name: /^Guardar para/ })
     .click();
-  await expect(sheet(page).getByRole("alert")).toContainText("«Dura (min)» del desayuno");
+  await expect(sheet(page).getByRole("alert")).toContainText("«Dura» del desayuno");
 });
 
 test("un aviso no tapa controles: los toques lo atraviesan", async ({ page }) => {
@@ -96,7 +96,7 @@ test.describe("Silos › Nueva", () => {
 
   test("avisa que 130 h no entran en 3 días", async ({ page }) => {
     test.slow();
-    await sheet(page).getByLabel("Horas estimadas").fill("130");
+    await sheet(page).getByLabel("Estimación (h)").fill("130");
     await expect(sheet(page).getByText(/No entran 130 h antes de esa fecha/)).toBeVisible();
   });
 

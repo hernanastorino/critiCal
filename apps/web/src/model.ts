@@ -145,6 +145,8 @@ export interface AppEvent extends CalendarEvent {
   link?: string;
   /** `source:calendarExternalId` */
   calendarId?: string;
+  /** Where its location is, when the calendar keeps the place's map pin (Apple Maps). */
+  pin?: { lat: number; lon: number };
 }
 
 export interface CheckIn {
@@ -220,6 +222,13 @@ export interface Preferences {
   semester?: { start: string; end: string };
 }
 
+/** A materia kept in the lists (`shown`) or sent to «Anteriores» by hand, until a local date (inclusive). */
+export interface SubjectChoice {
+  id: string;
+  shown: boolean;
+  until: string;
+}
+
 export interface AppData {
   /** The signed-in user's id (from the database); absent in demo mode. */
   owner?: string;
@@ -288,6 +297,12 @@ export interface AppData {
    */
   removedSubjects?: string[];
   /**
+   * Materias shown or sent to «Anteriores» by hand (SPEC §18, «Materias anteriores»): each
+   * choice holds until `until` and then the automatic rule (classes or evaluations ahead)
+   * decides again.
+   */
+  subjectChoices?: SubjectChoice[];
+  /**
    * The saved bus routes (SPEC §15) as a backup file carries them (SPEC §18.20). They live
    * in their own table: the store never holds them, only the file and the import do.
    */
@@ -309,6 +324,20 @@ export interface Spot {
   manual?: boolean;
   /** The address could not be found or reached: the inbox asks. */
   failed?: boolean;
+  /**
+   * Not found as written, but a guess of where it is (the street without the venue, or
+   * its area) is this many minutes away: the inbox offers them, the plan does not use them.
+   */
+  suggested?: number;
+  /** The search that found that guess («Camacuá 575, Montevideo, Uruguay»). */
+  basis?: string;
+  /** The server already tried guesses for this failed address: it is not looked up again. */
+  guessed?: boolean;
+  /**
+   * Timed by the server and not answered yet: the Bandeja asks what to do with it (save it
+   * as a place, keep its minutes, or no trip). The plan uses its minutes meanwhile.
+   */
+  fresh?: boolean;
 }
 
 export interface EventTravel {

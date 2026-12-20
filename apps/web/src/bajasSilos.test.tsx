@@ -131,7 +131,7 @@ describe("la hoja de un silo", () => {
 
   it("la de un hábito no pide «Temas en total»", () => {
     open(/^Gym:/);
-    expect(screen.queryByLabelText("Temas en total")).toBeNull();
+    expect(screen.queryByLabelText("En total (temas)")).toBeNull();
   });
 
   it("no explica descuentos por descanso: un bloque cuenta lo que dura (SPEC §18.17)", () => {

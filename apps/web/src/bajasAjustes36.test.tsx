@@ -71,11 +71,11 @@ describe("Mi semana: marcar y desmarcar un día", () => {
 });
 
 describe("Mi semana: los errores usan el nombre que ve la persona", () => {
-  it("la duración de una comida se llama «Dura (min)» de esa comida", () => {
+  it("la duración de una comida se llama «Dura» de esa comida", () => {
     const found = weekProblems({ ...ok, breakfastMin: "999", dinnerMin: "2,5" });
     const text = found.map((p) => p.message).join(" ");
-    expect(text).toContain("«Dura (min)» del desayuno");
-    expect(text).toContain("«Dura (min)» de la cena");
+    expect(text).toContain("«Dura» del desayuno");
+    expect(text).toContain("«Dura» de la cena");
     expect(text).not.toContain("Dura (min), ");
   });
 });
@@ -156,7 +156,7 @@ describe("Nueva actividad", () => {
 
   it("avisa que 130 h no entran en 3 días (se puede guardar igual)", () => {
     open();
-    fireEvent.change(screen.getByLabelText("Horas estimadas"), { target: { value: "130" } });
+    fireEvent.change(screen.getByLabelText("Estimación (h)"), { target: { value: "130" } });
     expect(screen.getByText(/No entran 130 h antes de esa fecha/)).toBeTruthy();
   });
 
@@ -172,7 +172,7 @@ describe("Nueva actividad", () => {
     fireEvent.change(screen.getByLabelText("Fecha límite"), {
       target: { value: "2026-11-02T06:10" },
     });
-    fireEvent.change(screen.getByLabelText("Horas estimadas"), { target: { value: "2" } });
+    fireEvent.change(screen.getByLabelText("Estimación (h)"), { target: { value: "2" } });
     fireEvent.click(screen.getByRole("button", { name: /^Guardar/ }));
     expect(
       screen.getByText(/«Informe» pide 2 h y antes de esa hora solo quedan unos/),
@@ -238,7 +238,7 @@ describe("una materia eliminada mientras se editaba", () => {
     fireEvent.change(screen.getByLabelText("Nombre de la materia"), {
       target: { value: "Física I bis" },
     });
-    fireEvent.change(screen.getByLabelText("Estudio semanal (h), además de las evaluaciones"), {
+    fireEvent.change(screen.getByLabelText("Estudio semanal (h)"), {
       target: { value: "9" },
     });
     expect(hasSettingsDrafts()).toBe(true);

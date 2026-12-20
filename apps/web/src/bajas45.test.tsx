@@ -96,7 +96,10 @@ describe("2. aire entre «Repartir tiempo» y «Partes (opcional)»", () => {
     fireEvent.click(screen.getByRole("button", { name: "Nueva actividad" }));
     const legend = screen.getByText("Partes (opcional)");
     const fieldset = legend.closest("fieldset");
-    expect(fieldset?.getAttribute("style")).toContain("margin: var(--space-3) 0 0");
+    // No inline spacing: the fieldset takes its air from `.field.parts` in styles.css.
+    expect(fieldset?.getAttribute("style")).toBeNull();
+    expect(fieldset?.classList.contains("parts")).toBe(true);
+    expect(rule(".field.parts")).toMatch(/margin:\s*var\(--space-3\) 0 0/);
   });
 });
 

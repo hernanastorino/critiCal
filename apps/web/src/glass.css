@@ -1,0 +1,1566 @@
+/* Liquid Glass (SPEC §19): the look of docs/mockups/liquid-glass.html, chosen per device in
+   Ajustes › Apariencia. Every rule here hangs from html[data-ui="glass"] (glassScope.test.ts),
+   so with the switch off the app is exactly the classic one of styles.css. Tokens first:
+   most of the classic rules follow them; then only what changes shape or material. */
+
+/* Safari still needs the prefixed backdrop-filter, so both are written. */
+/* stylelint-disable property-no-vendor-prefix */
+
+:root[data-ui="glass"] {
+  /* The mockup's palette. Fills stay vivid; text uses the *-ink variants (AA, SPEC §14). */
+  --bg: rgb(242 243 247);
+  --surface: rgb(255 255 255);
+  --glass: rgb(120 120 128 / 12%);
+  --glass-strong: rgb(120 120 128 / 30%);
+  --line: rgb(60 60 67 / 12%);
+  --ink: rgb(28 28 30);
+  --ink-soft: rgb(108 108 112);
+  --critical: rgb(255 59 48);
+  --warn: rgb(255 138 31);
+  --ok: rgb(31 185 133);
+  --critical-ink: rgb(196 34 26);
+  --warn-ink: rgb(168 79 0);
+  --ok-ink: rgb(15 122 86);
+  --link-ink: rgb(31 90 230);
+  --focus: rgb(31 90 230);
+
+  /* The blue of actions, and the deeper red behind white text (5.4:1). */
+  --accent: rgb(47 107 255);
+  --accent-ink: rgb(31 90 230);
+  --accent-soft: rgb(47 107 255 / 12%);
+  --critical-fill: rgb(215 0 21);
+
+  /* Materials: .g (bars, buttons) and .g2 (sheets, menus) of the mockup. */
+  --lg: rgb(255 255 255 / 58%);
+  --lg-strong: rgb(255 255 255 / 62%);
+  --lg-edge: rgb(255 255 255 / 75%);
+  --lg-light: inset 0 1px 0 rgb(255 255 255 / 90%);
+  --lg-shadow: 0 6px 20px rgb(20 30 60 / 10%);
+  --lg-shadow-strong: 0 10px 36px rgb(20 30 60 / 16%);
+  --lg-blur: blur(22px) saturate(180%);
+  --lg-blur-strong: blur(26px) saturate(180%);
+
+  /* What sits on a sheet of glass: a lighter pane (mockup .inner), and the fields' grey. */
+  --lg-pane: rgb(255 255 255 / 70%);
+  --lg-field: rgb(120 120 128 / 12%);
+  --lg-card: rgb(255 255 255);
+  --lg-scrim: rgb(20 24 40 / 28%);
+
+  /* The sheet's grabber strip: clear at rest, so it reads as the same sheet and not as a band,
+     and close to solid once something scrolls under it. */
+  --lg-strip: transparent;
+  --lg-strip-on: color-mix(in srgb, var(--lg-card) 94%, transparent);
+
+  /* Shapes of the mockup: cards 26, sheets 40, the bar 31, fields 14, notices 24, panes 22. */
+  --radius-card: 26px;
+  --radius-sheet: 40px;
+  --radius-bar: 31px;
+  --radius-tab: 27px;
+  --radius-field: 14px;
+  --radius-toast: 24px;
+  --radius-pane: 22px;
+  --radius-icon: 9px;
+  --radius-roy: 4px;
+
+  /* The mockup's spring: a little more bounce than the classic one. */
+  --spring: cubic-bezier(0.32, 1.28, 0.5, 1);
+  --ease: cubic-bezier(0.25, 0.8, 0.25, 1);
+
+  /* The floating bar is 62 tall over a gap of at least 12 (a little less than the safe area on
+     an iPhone). The classic rules clear «--tab-h + --safe-b»: that sum is bar plus gap. */
+  --tab-gap: max(12px, calc(var(--safe-b) - 6px));
+  --tab-h: calc(62px + var(--tab-gap) - var(--safe-b));
+
+  background: var(--bg);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-ui="glass"] {
+    /* Dark glass (SPEC §19, decision 3): smoked panes over a near-black page. */
+    --bg: rgb(11 12 16);
+    --surface: rgb(28 29 35);
+    --glass: rgb(150 150 165 / 16%);
+    --glass-strong: rgb(150 150 165 / 32%);
+    --line: rgb(235 235 245 / 12%);
+    --ink: rgb(242 242 247);
+    --ink-soft: rgb(161 161 170);
+    --critical-ink: rgb(255 105 97);
+    --warn-ink: rgb(255 166 77);
+    --ok-ink: rgb(58 210 159);
+    --link-ink: rgb(122 168 255);
+    --focus: rgb(122 168 255);
+    --focus-halo: rgb(11 12 16);
+    --accent-ink: rgb(122 168 255);
+    --accent-soft: rgb(90 140 255 / 22%);
+    --lg: rgb(38 40 50 / 58%);
+    --lg-strong: rgb(34 36 46 / 66%);
+    --lg-edge: rgb(255 255 255 / 12%);
+    --lg-light: inset 0 1px 0 rgb(255 255 255 / 10%);
+    --lg-shadow: 0 6px 20px rgb(0 0 0 / 45%);
+    --lg-shadow-strong: 0 10px 36px rgb(0 0 0 / 55%);
+    --lg-pane: rgb(255 255 255 / 7%);
+    --lg-field: rgb(150 150 165 / 18%);
+    --lg-card: rgb(28 29 35);
+    --lg-scrim: rgb(0 0 0 / 50%);
+  }
+}
+
+/* «Reducir transparencia» and «Aumentar contraste» (SPEC §19): the same shapes, solid. */
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  :root[data-ui="glass"] {
+    --lg: var(--surface);
+    --lg-strong: var(--surface);
+    --lg-pane: var(--bg);
+    --lg-edge: var(--line);
+    --lg-blur: none;
+    --lg-blur-strong: none;
+    --lg-strip: var(--surface);
+    --lg-strip-on: var(--surface);
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root[data-ui="glass"] {
+    --line: rgb(60 60 67 / 36%);
+    --ink-soft: rgb(58 58 60);
+    --lg-field: rgb(120 120 128 / 20%);
+    --lg-edge: rgb(60 60 67 / 40%);
+  }
+}
+
+@media (prefers-contrast: more) and (prefers-color-scheme: dark) {
+  :root[data-ui="glass"] {
+    --line: rgb(235 235 245 / 40%);
+    --ink-soft: rgb(209 209 214);
+    --lg-edge: rgb(235 235 245 / 45%);
+  }
+}
+
+:root[data-ui="glass"] body {
+  background: var(--bg);
+}
+
+/* ---------- Fields ---------- */
+
+:root[data-ui="glass"] input,
+:root[data-ui="glass"] select,
+:root[data-ui="glass"] textarea {
+  background-color: var(--lg-field);
+  border-color: transparent;
+  border-radius: var(--radius-field);
+}
+
+:root[data-ui="glass"] [aria-invalid="true"] {
+  border-color: var(--critical-ink);
+}
+
+:root[data-ui="glass"] [type="checkbox"],
+:root[data-ui="glass"] [type="radio"] {
+  border-radius: var(--radius-round);
+  background-color: var(--surface);
+  border-color: color-mix(in srgb, var(--ink) 30%, transparent);
+}
+
+:root[data-ui="glass"] [type="checkbox"]:checked {
+  border-color: var(--accent);
+  background-color: var(--accent);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 7.4l2.6 2.6L11 4.4'/%3E%3C/svg%3E");
+}
+
+:root[data-ui="glass"] [type="radio"]:checked {
+  border-color: var(--accent);
+  background-image: radial-gradient(circle, var(--accent) 5px, transparent 5.5px);
+}
+
+:root[data-ui="glass"] .check.part [type="checkbox"]:checked {
+  border-color: var(--ok);
+  background-color: var(--ok);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 7.4l2.6 2.6L11 4.4'/%3E%3C/svg%3E");
+}
+
+/* An on/off setting is a switch (mockup .sw): the knob is drawn with a gradient, so it
+   needs no pseudo-element (an input has none in every browser). */
+:root[data-ui="glass"] [type="checkbox"][role="switch"],
+:root[data-ui="glass"] [type="checkbox"][role="switch"]:checked {
+  width: 51px;
+  height: 31px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background-color: rgb(120 120 128 / 25%);
+  background-image: radial-gradient(
+    circle at center,
+    rgb(255 255 255) 12.5px,
+    rgb(0 0 0 / 12%) 13px,
+    transparent 14.5px
+  );
+  background-size: 31px 31px;
+  background-repeat: no-repeat;
+  background-position: left center;
+  transition:
+    background-color 0.25s,
+    background-position var(--dur-spring) var(--spring);
+}
+
+:root[data-ui="glass"] [type="checkbox"][role="switch"]:checked {
+  background-color: var(--ok);
+  background-position: right center;
+}
+
+/* ---------- Buttons ---------- */
+
+:root[data-ui="glass"] .btn {
+  border-radius: var(--radius-pill);
+  background: var(--lg-field);
+  padding-inline: var(--space-4);
+  transition:
+    transform var(--dur-spring) var(--spring),
+    background-color 0.2s,
+    opacity 0.2s;
+}
+
+:root[data-ui="glass"] .btn:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+:root[data-ui="glass"] .btn.primary {
+  background: var(--accent);
+  color: rgb(255 255 255);
+}
+
+:root[data-ui="glass"] .btn.done {
+  background: color-mix(in srgb, var(--ok) 16%, transparent);
+  color: var(--ok-ink);
+}
+
+:root[data-ui="glass"] .btn.missed {
+  background: color-mix(in srgb, var(--critical) 12%, transparent);
+  color: var(--critical-ink);
+}
+
+:root[data-ui="glass"] .btn.danger {
+  color: var(--critical-ink);
+}
+
+:root[data-ui="glass"] .chip {
+  border-radius: var(--radius-pill);
+  background: var(--lg-field);
+}
+
+:root[data-ui="glass"] .chip.on {
+  background: var(--accent);
+  color: rgb(255 255 255);
+}
+
+:root[data-ui="glass"] .tag {
+  background: var(--lg-field);
+}
+
+:root[data-ui="glass"] .tag.critical,
+:root[data-ui="glass"] .badge,
+:root[data-ui="glass"] .snack.alert {
+  background: var(--critical-fill);
+  color: rgb(255 255 255);
+}
+
+:root[data-ui="glass"] .tag.warn {
+  background: color-mix(in srgb, var(--warn) 22%, transparent);
+  color: var(--warn-ink);
+}
+
+:root[data-ui="glass"] .icon-btn {
+  color: var(--ink);
+}
+
+:root[data-ui="glass"] .icon-btn.active {
+  background: var(--accent);
+  color: rgb(255 255 255);
+}
+
+/* The screen titles grow to the mockup's size (34 px); only they use --text-2xl, and the
+   week's range keeps its own clamp. */
+:root[data-ui="glass"] .header {
+  --text-2xl: min(2.125rem, 48px);
+}
+
+/* A lone tool in a header is a glass circle (mockup .ib on .g). */
+:root[data-ui="glass"] .header .icon-btn:not(.placeholder) {
+  background: var(--lg);
+  -webkit-backdrop-filter: var(--lg-blur);
+  backdrop-filter: var(--lg-blur);
+  box-shadow:
+    var(--lg-light),
+    0 2px 10px rgb(20 30 60 / 8%),
+    inset 0 0 0 1px var(--lg-edge);
+}
+
+:root[data-ui="glass"] .header .icon-btn.active {
+  background: var(--accent);
+  color: rgb(255 255 255);
+}
+
+/* A tool alone in a header (Ajustes on Silos and Bandeja) is as tall as the week's capsule,
+   so the gear sits at the same height on every tab. */
+:root[data-ui="glass"] .header > .icon-btn:not(.placeholder) {
+  width: 48px;
+  height: 48px;
+}
+
+/* The week's bar is two capsules of glass, as in the mockup: the range between its arrows on
+   the left, every tool in one capsule on the right. */
+:root[data-ui="glass"] .header:has(.week-nav) {
+  justify-content: space-between;
+}
+
+:root[data-ui="glass"] .week-nav,
+:root[data-ui="glass"] .week-tools {
+  flex: 0 1 auto;
+  min-width: 0;
+  min-height: 48px;
+  padding: 0 2px;
+  gap: 0;
+  border-radius: var(--radius-pill);
+  background: var(--lg);
+  -webkit-backdrop-filter: var(--lg-blur);
+  backdrop-filter: var(--lg-blur);
+  box-shadow:
+    var(--lg-light),
+    var(--lg-shadow),
+    inset 0 0 0 1px var(--lg-edge);
+}
+
+/* The tools sit apart, each 40 px wide and 44 tall to touch; on a 375 px iPhone both capsules
+   still fit by giving up some width (never under 32 px). */
+:root[data-ui="glass"] .week-tools {
+  padding: 0 4px;
+  gap: 2px;
+}
+
+:root[data-ui="glass"] .header .week-tools .icon-btn {
+  flex: 0 1 40px;
+  width: auto;
+  min-width: 32px;
+}
+
+/* The pressed tool (edit mode) is a round blue disc of 34 px, whatever the button's width:
+   a circle drawn in the middle, not the button's own oval. */
+:root[data-ui="glass"] .header .week-tools .icon-btn.active {
+  background-color: transparent;
+  background-image: radial-gradient(circle closest-side, var(--accent) 97%, transparent);
+  background-position: center;
+  background-size: 34px 34px;
+  background-repeat: no-repeat;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
+}
+
+/* The week's arrows are drawn 32 px wide, leaving the room to the tools. */
+:root[data-ui="glass"] .header .week-nav .icon-btn {
+  flex: 0 1 32px;
+  width: auto;
+  min-width: 28px;
+}
+
+/* Inside a capsule the buttons are plain: the capsule is the glass. */
+:root[data-ui="glass"] .header .week-nav .icon-btn,
+:root[data-ui="glass"] .header .week-tools .icon-btn:not(.active) {
+  margin: 0;
+  background: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
+}
+
+/* Undo shows only when there is something to undo; the capsule grows to hold it. */
+:root[data-ui="glass"] .header .week-tools .icon-btn.placeholder {
+  display: none;
+}
+
+:root[data-ui="glass"] .week-nav .range {
+  width: auto;
+  min-width: 92px;
+  padding-inline: 2px;
+  font-size: min(1.0625rem, 26px);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+:root[data-ui="glass"] .header .range.current {
+  color: var(--critical-ink);
+}
+
+/* ---------- Tab bar: a floating capsule of glass (SPEC §19, decision 1) ---------- */
+
+:root[data-ui="glass"] .tabs {
+  left: 16px;
+  right: 16px;
+  bottom: var(--tab-gap);
+  height: 62px;
+  padding: 4px;
+  gap: 2px;
+  border: 0;
+  border-radius: var(--radius-bar);
+  background: var(--lg);
+  -webkit-backdrop-filter: var(--lg-blur);
+  backdrop-filter: var(--lg-blur);
+  box-shadow:
+    var(--lg-light),
+    var(--lg-shadow),
+    inset 0 0 0 1px var(--lg-edge);
+}
+
+:root[data-ui="glass"] .tabs button {
+  height: 54px;
+  border-radius: var(--radius-tab);
+  gap: var(--space-0);
+  font-weight: 600;
+  color: var(--ink);
+  transition:
+    background-color 0.25s,
+    color 0.25s,
+    transform var(--dur-spring) var(--spring);
+}
+
+:root[data-ui="glass"] .tabs button:active {
+  transform: scale(0.94);
+}
+
+:root[data-ui="glass"] .tabs [aria-current="page"] {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+:root[data-ui="glass"] .badge {
+  border-radius: var(--radius-pill);
+}
+
+/* The bar is the same width on every tab; the week's round button floats just above its
+   right end, where the notices leave room for it (styles.css). */
+:root[data-ui="glass"] .fab {
+  right: 16px;
+  width: 54px;
+  height: 54px;
+  color: var(--ink);
+  background: var(--lg);
+  -webkit-backdrop-filter: var(--lg-blur);
+  backdrop-filter: var(--lg-blur);
+  box-shadow:
+    var(--lg-light),
+    var(--lg-shadow),
+    inset 0 0 0 1px var(--lg-edge);
+  transition: transform var(--dur-spring) var(--spring);
+}
+
+:root[data-ui="glass"] .fab:active {
+  transform: scale(0.9);
+}
+
+:root[data-ui="glass"] .fab.on {
+  background: var(--critical-fill);
+  color: rgb(255 255 255);
+}
+
+/* Notices take the full width above the bar, but leave the round button its corner. */
+:root[data-ui="glass"] .snacks {
+  right: 16px;
+}
+
+:root[data-ui="glass"] body:has(.fab) .snacks {
+  right: calc(16px + 54px + 8px);
+}
+
+:root[data-ui="glass"] .snacks.stacked > [role="status"] {
+  padding-right: 0;
+}
+
+/* A summary with a notice above it: the pair takes the full width, and only the summary,
+   level with the round button, keeps clear of it (as in the classic look). */
+:root[data-ui="glass"] body:has(.fab) .snacks.stacked {
+  right: 16px;
+}
+
+:root[data-ui="glass"] body:has(.fab) .snacks.stacked > [role="status"] {
+  padding-right: calc(54px + 8px);
+}
+
+/* ---------- Cards and lists ---------- */
+
+:root[data-ui="glass"] .card {
+  background: var(--lg-card);
+  border-radius: var(--radius-card);
+  padding: var(--space-4);
+  margin-bottom: var(--space-3);
+}
+
+:root[data-ui="glass"] .card.prefs {
+  background: none;
+  border-radius: 0;
+  padding: 0;
+  margin: 0;
+}
+
+/* A card on a sheet of glass: a solid row like the grouped lists beside it (HIG), no outline. */
+:root[data-ui="glass"] .sheet .card:not(.prefs) {
+  background: var(--lg-card);
+  border: 0;
+  border-radius: var(--radius-pane);
+}
+
+:root[data-ui="glass"] .sheet .calendars .card {
+  background: none;
+  border-radius: 0;
+  padding: 0;
+}
+
+:root[data-ui="glass"] .section-title {
+  font-size: var(--text-s);
+  letter-spacing: 0;
+  text-transform: none;
+  margin-inline: var(--space-4);
+}
+
+:root[data-ui="glass"] .notice {
+  border-radius: var(--radius-pane);
+  border: 0;
+  background: color-mix(in srgb, var(--warn) 14%, var(--lg-card));
+}
+
+:root[data-ui="glass"] .notice.critical,
+:root[data-ui="glass"] .notice.error {
+  background: color-mix(in srgb, var(--critical) 10%, var(--lg-card));
+}
+
+:root[data-ui="glass"] .suggestions,
+:root[data-ui="glass"] .fold > summary {
+  border-radius: var(--radius-field);
+  background: var(--lg-field);
+}
+
+:root[data-ui="glass"] .first-steps-bar,
+:root[data-ui="glass"] .pvd .track {
+  background: var(--lg-field);
+}
+
+/* ---------- Week ---------- */
+
+/* No line down each day; a faint line across every hour instead, as on the mockup. */
+:root[data-ui="glass"] .day::before {
+  content: none;
+}
+
+:root[data-ui="glass"] .day {
+  --hl: color-mix(in srgb, var(--line) 70%, transparent);
+
+  background-image: linear-gradient(
+    transparent var(--hour-at, 0%),
+    var(--hl) var(--hour-at, 0%) calc(var(--hour-at, 0%) + 1px),
+    transparent calc(var(--hour-at, 0%) + 1px)
+  );
+  background-size: 100% var(--hour, 100%);
+}
+
+/* Nothing floats over the week's corner any more: no room kept for it. */
+:root[data-ui="glass"] .week {
+  padding-bottom: var(--space-3);
+}
+
+/* The days' row is a capsule of glass (mockup .dayrow), drawn behind the names. Both grid
+   lines are named, because for a positioned box an «auto» end line is the grid's own edge. */
+:root[data-ui="glass"] .week::before {
+  content: "";
+  position: absolute;
+  inset: 0 4px var(--space-2);
+  grid-row: 1 / 2;
+  grid-column: 1 / -1;
+  border-radius: var(--radius-pane);
+  background: var(--lg);
+  -webkit-backdrop-filter: var(--lg-blur);
+  backdrop-filter: var(--lg-blur);
+  box-shadow:
+    var(--lg-light),
+    var(--lg-shadow),
+    inset 0 0 0 1px var(--lg-edge);
+  pointer-events: none;
+}
+
+:root[data-ui="glass"] .day-head {
+  position: relative;
+  padding: 5px 0;
+  margin-bottom: var(--space-2);
+  font-weight: 600;
+}
+
+/* The date in a circle; today's filled red, as on the mockup. */
+:root[data-ui="glass"] .day-head b {
+  width: 28px;
+  height: 28px;
+  margin: 1px auto 0;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-round);
+}
+
+:root[data-ui="glass"] .day-head.today {
+  color: var(--critical-ink);
+}
+
+:root[data-ui="glass"] .day-head.today b {
+  background: var(--critical-fill);
+  color: rgb(255 255 255);
+}
+
+/* Today's column, tinted blue from top to bottom. */
+:root[data-ui="glass"] .day.today {
+  border-radius: var(--radius-l);
+  background: rgb(47 107 255 / 6%);
+}
+
+:root[data-ui="glass"] .day-head.marked {
+  background: var(--accent-soft);
+  border-radius: var(--radius-m);
+}
+
+/* Blocks are wider tiles with soft corners, like the mockup's. */
+:root[data-ui="glass"] .pill {
+  border-radius: var(--radius-m);
+}
+
+:root[data-ui="glass"] .pill.planned {
+  width: 78%;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 35%);
+}
+
+:root[data-ui="glass"] .pill.fixed {
+  width: 78%;
+  background: color-mix(in srgb, var(--ink) 22%, var(--lg-card));
+  box-shadow: none;
+}
+
+:root[data-ui="glass"] .pill.fixed.free {
+  width: 22%;
+  box-shadow: none;
+}
+
+:root[data-ui="glass"] .pill.meal {
+  width: 78%;
+  background: rgb(244 193 93 / 55%);
+  box-shadow: none;
+}
+
+/* A meal on top of something fixed: dashed and striped (mockup .blk.over). */
+:root[data-ui="glass"] .pill.meal.over {
+  outline: 2px dashed var(--warn);
+  outline-offset: -1px;
+  background-image: repeating-linear-gradient(
+    135deg,
+    rgb(255 255 255 / 35%) 0 4px,
+    transparent 4px 8px
+  );
+}
+
+/* Each tall block shows its short name in white (mockup .blk); a fixed one in ink. */
+:root[data-ui="glass"] .pill.planned,
+:root[data-ui="glass"] .pill.fixed {
+  container-type: size;
+}
+
+:root[data-ui="glass"] .pill-label {
+  padding-top: 5px;
+  font-size: min(0.625rem, 14px);
+  font-weight: 700;
+  line-height: 1.1;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: clip;
+  color: rgb(255 255 255);
+  pointer-events: none;
+}
+
+:root[data-ui="glass"] .pill.fixed .pill-label {
+  color: var(--ink);
+}
+
+@container (min-height: 34px) and (min-width: 40px) {
+  :root[data-ui="glass"] .pill-label {
+    display: block;
+  }
+}
+
+:root[data-ui="glass"] .pill.past {
+  opacity: 0.38;
+}
+
+:root[data-ui="glass"] .pill.planned.critical {
+  box-shadow:
+    0 0 0 2px var(--bg),
+    0 0 0 4px var(--critical);
+}
+
+:root[data-ui="glass"] .pill.selected {
+  box-shadow:
+    0 0 0 2px var(--bg),
+    0 0 0 4px var(--accent),
+    0 4px 14px rgb(20 30 60 / 25%);
+}
+
+:root[data-ui="glass"] .pill.ghost {
+  outline-color: var(--accent);
+}
+
+:root[data-ui="glass"] .week.editing .pill.movable {
+  box-shadow:
+    inset 0 0 0 2px rgb(255 255 255 / 60%),
+    0 2px 8px rgb(20 30 60 / 18%);
+}
+
+:root[data-ui="glass"] .now-line,
+:root[data-ui="glass"] .now-line::before {
+  background: var(--critical);
+}
+
+:root[data-ui="glass"] .loupe {
+  border-radius: var(--radius-toast);
+  background: var(--lg-strong);
+  -webkit-backdrop-filter: var(--lg-blur-strong);
+  backdrop-filter: var(--lg-blur-strong);
+  box-shadow:
+    var(--lg-light),
+    var(--lg-shadow-strong),
+    inset 0 0 0 1px var(--lg-edge);
+}
+
+/* ---------- Silos: two cards a row, the capsule on the left of the words (mockup .silo) ---------- */
+
+:root[data-ui="glass"] .silos {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+
+  /* The card under the grid keeps the same gap as the cards inside it. */
+  margin-bottom: var(--space-3);
+}
+
+/* The capsule: a pale tint of its colour, filled solid; the amount is beside it, in words. */
+:root[data-ui="glass"] .tank {
+  width: 34px;
+  height: 128px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--c) 16%, var(--lg-card));
+  box-shadow: none;
+}
+
+:root[data-ui="glass"] .tank.critical,
+:root[data-ui="glass"] .tank.warn {
+  box-shadow: none;
+}
+
+:root[data-ui="glass"] .tank .total,
+:root[data-ui="glass"] .tank .left {
+  display: none;
+}
+
+:root[data-ui="glass"] .fill {
+  border-radius: var(--radius-pill);
+  background: var(--c);
+}
+
+:root[data-ui="glass"] .silo {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: 34px minmax(0, 1fr);
+  grid-auto-rows: min-content;
+  align-content: start;
+  justify-items: start;
+  gap: var(--space-1) var(--space-3);
+  min-height: 176px;
+  padding: 14px;
+  border-radius: var(--radius-card);
+  background: var(--lg-card);
+  text-align: left;
+  transition: transform var(--dur-spring) var(--spring);
+}
+
+:root[data-ui="glass"] .silo:active {
+  transform: scale(0.97);
+}
+
+:root[data-ui="glass"] .silo > .tank {
+  grid-column: 1;
+  grid-row: 1 / span 6;
+}
+
+:root[data-ui="glass"] .silo > :not(.tank) {
+  grid-column: 2;
+}
+
+:root[data-ui="glass"] .silo .name {
+  overflow-wrap: anywhere;
+  font-size: min(0.9375rem, 22px);
+  font-weight: 700;
+  text-align: left;
+}
+
+:root[data-ui="glass"] .silo .due {
+  font-size: var(--text-xs);
+}
+
+:root[data-ui="glass"] .silo .due.fit {
+  order: 1;
+}
+
+:root[data-ui="glass"] .silo-left {
+  display: block;
+  order: 2;
+  margin-top: var(--space-2);
+  font-size: min(1.375rem, 30px);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+:root[data-ui="glass"] .silo .due:not(.fit) {
+  order: 3;
+}
+
+/* «Nueva»: an empty card with a dashed edge, the plus in the middle. */
+:root[data-ui="glass"] .silo:has(> .add-tank) {
+  grid-template-columns: minmax(0, 1fr);
+  place-content: center;
+  justify-items: center;
+  background: transparent;
+  box-shadow: inset 0 0 0 2px var(--line);
+  color: var(--ink-soft);
+}
+
+:root[data-ui="glass"] .silo:has(> .add-tank) > * {
+  grid-column: 1;
+}
+
+:root[data-ui="glass"] .silo:has(> .add-tank) .name {
+  font-weight: 600;
+}
+
+/* A silo running out gets a red ring, as on the mockup. */
+:root[data-ui="glass"] .silo:has(.tank.critical) {
+  box-shadow: inset 0 0 0 2px var(--critical);
+}
+
+:root[data-ui="glass"] .add-tank {
+  width: auto;
+  height: auto;
+  border: 0;
+  line-height: 1;
+}
+
+:root[data-ui="glass"] .past-silos .tank {
+  height: 96px;
+}
+
+/* ---------- Bandeja: answers beside what they answer (labels: .section-title above) ---------- */
+
+/* The options: title and line on the left, «Elegir» on the right, with no drawing. */
+:root[data-ui="glass"] .card:has(> .roy-line + .btn) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: var(--space-3);
+  align-items: center;
+}
+
+:root[data-ui="glass"] .card:has(> .roy-line + .btn) > .btn {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  margin: 0;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+/* A card's own action on a line of its own («Editar rutina», «No hace falta traslado») is as
+   big as the buttons of a row in the card beside it; the answers on the right keep theirs. */
+:root[data-ui="glass"] .inbox .card .btn.small:not(.card:has(> .roy-line + .btn) > .btn) {
+  padding-block: var(--space-3);
+  font-size: inherit;
+}
+
+/* «¿Cómo te fue?»: the three answers are round buttons on the right of the block. */
+:root[data-ui="glass"] .card.swipeable {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: var(--space-3);
+  align-items: center;
+  margin-block: 0;
+  border-radius: 0;
+
+  /* Its colour is the dot before the title, as on every other card: no edge as well. */
+  padding: var(--space-3) var(--space-4);
+  background: var(--lg-card);
+}
+
+:root[data-ui="glass"] .card.swipeable > * {
+  grid-column: 1 / -1;
+}
+
+:root[data-ui="glass"] .card.swipeable > .title,
+:root[data-ui="glass"] .card.swipeable > .meta {
+  grid-column: 1;
+  margin-bottom: 0;
+}
+
+:root[data-ui="glass"] .card.swipeable > .row:has(> .btn.done) {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  gap: 6px;
+  margin: 0;
+}
+
+:root[data-ui="glass"] .card.swipeable > .row:has(> .btn.done) > .btn {
+  flex: none;
+  width: 40px;
+  min-width: 40px;
+  height: 40px;
+  min-height: 40px;
+  padding: 0;
+  border-radius: var(--radius-round);
+}
+
+/* A card's row of buttons in the Bandeja: each as wide as its words, and the last one goes to a
+   line of its own when they don't fit, instead of breaking «Planificar así» in two. */
+:root[data-ui="glass"] .inbox .card:not(.swipeable) .row:not(.fields) > .btn {
+  flex: 1 1 auto;
+}
+
+/* «¿Cómo te fue?» also reads as one card (mockup): the rows touch, each with its colour dot,
+   a hairline between them, and only the ends of the run are rounded. */
+:root[data-ui="glass"] .swipeable + .swipeable {
+  border-top: 1px solid var(--line);
+}
+
+:root[data-ui="glass"] .swipeable:not(:has(+ .swipeable)) {
+  margin-bottom: var(--space-3);
+  border-bottom-left-radius: var(--radius-card);
+  border-bottom-right-radius: var(--radius-card);
+}
+
+:root[data-ui="glass"] .swipeable:not(.swipeable + .swipeable) {
+  border-top-left-radius: var(--radius-card);
+  border-top-right-radius: var(--radius-card);
+}
+
+:root[data-ui="glass"] .card .roy-line .roy-slot {
+  display: none;
+}
+
+:root[data-ui="glass"] .card .roy-line .meta {
+  margin: 0;
+}
+
+/* ---------- Notices (toasts): glass capsules ---------- */
+
+:root[data-ui="glass"] .snack {
+  border-radius: var(--radius-toast);
+  background: var(--lg-strong);
+  -webkit-backdrop-filter: var(--lg-blur-strong);
+  backdrop-filter: var(--lg-blur-strong);
+  box-shadow:
+    var(--lg-light),
+    var(--lg-shadow-strong),
+    inset 0 0 0 1px var(--lg-edge);
+}
+
+:root[data-ui="glass"] .snack.alert {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: var(--lg-shadow-strong);
+}
+
+:root[data-ui="glass"] .snack-btn {
+  border-radius: var(--radius-pill);
+  color: var(--accent-ink);
+  background: rgb(120 120 128 / 16%);
+}
+
+:root[data-ui="glass"] .snack.alert .snack-btn {
+  color: rgb(255 255 255);
+  background: rgb(255 255 255 / 22%);
+}
+
+/* ---------- Popovers, sheets and menus ---------- */
+
+:root[data-ui="glass"] .scrim.dim {
+  background: var(--lg-scrim);
+}
+
+/* A popup holds text over the busy week: the regular, almost solid glass (Apple HIG,
+   Materials), not the clear one of the bars. */
+:root[data-ui="glass"] .bubble-card {
+  border-radius: var(--radius-toast);
+  background: var(--lg-strip-on);
+  -webkit-backdrop-filter: var(--lg-blur-strong);
+  backdrop-filter: var(--lg-blur-strong);
+  box-shadow:
+    var(--lg-light),
+    var(--lg-shadow-strong),
+    inset 0 0 0 1px var(--lg-edge);
+}
+
+/* A sheet floats 8 px from the edges, all corners round (mockup #sheet). */
+:root[data-ui="glass"] .sheet {
+  left: 8px;
+  right: 8px;
+  bottom: 8px;
+  border-radius: var(--radius-sheet);
+  padding-inline: var(--space-5);
+  background: var(--lg-strong);
+  -webkit-backdrop-filter: var(--lg-blur-strong);
+  backdrop-filter: var(--lg-blur-strong);
+  box-shadow:
+    var(--lg-light),
+    var(--lg-shadow-strong),
+    inset 0 0 0 1px var(--lg-edge);
+}
+
+/* A sheet opened from inside another (editing a routine from Ajustes) would show the page
+   under it through its glass, sharp on iPhone; it is almost solid, as the strip is. */
+:root[data-ui="glass"] .sheet .sheet {
+  background: var(--lg-strip-on);
+}
+
+/* A screen of Ajustes slides in by its offset, not a transform: a transform would hold a sheet
+   opened on it at once (a routine from the Bandeja) at the screen's top for the slide, and the
+   sheet would show there for a moment before dropping to the bottom. */
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-ui="glass"] .settings-page:not([hidden]) {
+    position: relative;
+    animation-name: glass-settings-in;
+  }
+}
+
+@keyframes glass-settings-in {
+  from {
+    left: 28%;
+    opacity: 0;
+  }
+}
+
+/* A section of Ajustes fades in without moving: a transform on it, while it rises, would hold
+   a sheet opened inside it (a routine from the Bandeja) at the section's top until it ends. */
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-ui="glass"] .card.prefs {
+    animation-name: glass-fade-in;
+  }
+}
+
+@keyframes glass-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* In Ajustes the title and the search sit on the strip: once it fills, it is solid, so no row
+   shows through behind the words. */
+:root[data-ui="glass"] .sheet.settings {
+  --lg-strip-on: var(--lg-card);
+}
+
+/* In an event's sheet the way there lines up with the title: the bubble's own inset is for the
+   bubble, and the sheet already has its margins. */
+:root[data-ui="glass"] .sheet .bubble-trip {
+  padding-inline: 0;
+}
+
+/* The grabber's strip is glass too: what scrolls under it blurs instead of showing. */
+:root[data-ui="glass"] .sheet::before {
+  margin: 0 calc(var(--space-5) * -1);
+  border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
+
+  --grab: color-mix(in srgb, var(--ink) 26%, var(--lg-card));
+
+  background:
+    radial-gradient(circle, var(--grab) 2.5px, transparent 3px) calc(50% - 17px) 10px / 6px 6px
+    no-repeat,
+    radial-gradient(circle, var(--grab) 2.5px, transparent 3px) calc(50% + 17px) 10px / 6px 6px
+    no-repeat,
+    linear-gradient(var(--grab), var(--grab)) center 10.5px / 34px 5px no-repeat,
+    var(--lg-strip);
+}
+
+/* A blur on the strip would sample only the sheet, not what is behind it, and show as a band;
+   so the strip fills in as the sheet scrolls, over its first 24 px. Like iOS's scroll edge,
+   it ends in a 24 px fade instead of a hard edge level with the close button, so what scrolls
+   up melts under it and there is room below the ✕. The longer strip takes its extra length
+   back from the flow, so nothing moves at rest. */
+@supports (animation-timeline: scroll()) {
+  :root[data-ui="glass"] .sheet::before {
+    height: 70px;
+    margin-bottom: -24px;
+    mask-image: linear-gradient(rgb(0 0 0) 46px, transparent);
+    animation: glass-strip linear both;
+    animation-timeline: scroll();
+    animation-range: 0 24px;
+  }
+}
+
+/* Where scroll-linked fills don't exist, the strip blurs as before. */
+@supports not (animation-timeline: scroll()) {
+  :root[data-ui="glass"] .sheet::before {
+    -webkit-backdrop-filter: var(--lg-blur-strong);
+    backdrop-filter: var(--lg-blur-strong);
+  }
+}
+
+@keyframes glass-strip {
+  to {
+    background-color: var(--lg-strip-on);
+  }
+}
+
+:root[data-ui="glass"] .sheet-close {
+  /* Over the title that shares its row (Ajustes), which would otherwise take its taps. */
+  z-index: 5;
+  margin-right: calc(var(--space-3) * -1 - 6px);
+  background-color: rgb(120 120 128 / 16%);
+  color: var(--ink);
+}
+
+/* Every sheet has one header, as Ajustes does: its title on the ✕'s row, kept clear of it.
+   The first line is centred on the ✕ whatever the text size; a long title wraps under. */
+:root[data-ui="glass"] .sheet > .sheet-close + h2 {
+  margin-top: calc(var(--space-2) * -1 - 38px);
+  padding-top: max(0px, calc((44px - 1.25em) / 2));
+  padding-right: 44px;
+  line-height: 1.25;
+}
+
+/* On a sheet a section's name lines up with the fields' labels; over a grouped list it keeps
+   the list's inset, as in iOS. */
+:root[data-ui="glass"] .sheet .section-title:not(:has(+ .settings-group)) {
+  margin-inline: 0;
+}
+
+/* In Ajustes the ✕ takes taps 6 px around its 44 px box, so a quick tap near it still closes
+   it; the search below starts lower, so the two never meet. */
+:root[data-ui="glass"] .sheet.settings > .sheet-close::before {
+  width: 56px;
+  height: 56px;
+}
+
+/* Like an iOS sheet's bar: in Ajustes the title («Ajustes», its first child) sits on the ✕'s
+   row and stays there while the sheet scrolls, over the strip, instead of going up under it. */
+:root[data-ui="glass"] .settings-list > :first-child {
+  position: sticky;
+  top: 8px;
+  z-index: 4;
+  height: 44px;
+  margin-top: calc(var(--space-2) * -1 - 38px);
+  padding-right: 44px;
+  overflow: hidden;
+  line-height: 44px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@supports (animation-timeline: scroll()) {
+  :root[data-ui="glass"] .sheet.settings:has(> .settings-list:not([hidden]))::before {
+    height: calc(118px + var(--space-2));
+    margin-bottom: calc(-92px - var(--space-2));
+    mask-image: linear-gradient(rgb(0 0 0) calc(96px + var(--space-2)), transparent);
+  }
+}
+
+:root[data-ui="glass"] .action-group {
+  border-radius: var(--radius-card);
+  background: var(--lg-strong);
+  -webkit-backdrop-filter: var(--lg-blur-strong);
+  backdrop-filter: var(--lg-blur-strong);
+  box-shadow:
+    var(--lg-light),
+    var(--lg-shadow-strong),
+    inset 0 0 0 1px var(--lg-edge);
+}
+
+:root[data-ui="glass"] .action {
+  background: transparent;
+  color: var(--accent-ink);
+}
+
+:root[data-ui="glass"] .action.danger {
+  color: var(--critical-ink);
+}
+
+:root[data-ui="glass"] .action.cancel {
+  border-radius: var(--radius-card);
+  background: var(--lg-card);
+}
+
+/* ---------- Ajustes: grouped lists of the mockup ---------- */
+
+:root[data-ui="glass"] .settings-group {
+  border: 0;
+  border-radius: var(--radius-card);
+  background: var(--lg-card);
+  margin-bottom: var(--space-4);
+}
+
+:root[data-ui="glass"] .settings-row {
+  min-height: 50px;
+  position: relative;
+  padding: var(--space-1) var(--space-4) var(--space-1) var(--space-3);
+}
+
+/* The hairline starts at the label, as in iOS: drawn, not masked with the page colour. */
+:root[data-ui="glass"] .settings-row + .settings-row {
+  box-shadow: none;
+}
+
+:root[data-ui="glass"] .settings-row + .settings-row::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 54px;
+  height: 1px;
+  background: var(--line);
+  pointer-events: none;
+}
+
+/* Each icon on a coloured tile (mockup .ic); the colours keep 3:1 with the white sign. */
+:root[data-ui="glass"] .settings-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-icon);
+  background: var(--tile, rgb(47 107 255));
+  color: rgb(255 255 255);
+}
+
+/* One colour per row, as in the mockup: the first row of each list keeps blue. */
+:root[data-ui="glass"] .settings-group > :nth-child(6n + 2) {
+  --tile: rgb(224 106 0);
+}
+
+:root[data-ui="glass"] .settings-group > :nth-child(6n + 3) {
+  --tile: rgb(22 149 106);
+}
+
+:root[data-ui="glass"] .settings-group > :nth-child(6n + 4) {
+  --tile: rgb(88 86 214);
+}
+
+:root[data-ui="glass"] .settings-group > :nth-child(6n + 5) {
+  --tile: rgb(161 79 214);
+}
+
+:root[data-ui="glass"] .settings-group > :nth-child(6n) {
+  --tile: rgb(108 108 112);
+}
+
+:root[data-ui="glass"] .settings-row.danger .settings-icon {
+  background: var(--critical-fill);
+}
+
+:root[data-ui="glass"] .settings-back {
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+
+:root[data-ui="glass"] .settings-row:focus-visible,
+:root[data-ui="glass"] .settings-back:focus-visible {
+  outline-color: var(--focus);
+}
+
+:root[data-ui="glass"] .settings-search {
+  border-radius: var(--radius-pill);
+  background: var(--lg-field);
+}
+
+/* The box is the field: the input inside it keeps no grey of its own. */
+:root[data-ui="glass"] .settings-search input {
+  background-color: transparent;
+}
+
+/* Apariencia's switch is one row of a grouped list, its note the footnote under it. */
+:root[data-ui="glass"] .settings-page > .check {
+  min-height: 50px;
+  padding: var(--space-1) var(--space-4);
+  border-radius: var(--radius-card);
+  background: var(--lg-card);
+}
+
+:root[data-ui="glass"] .settings-page > .check + .meta {
+  margin-inline: var(--space-4);
+}
+
+/* Rutinas: the routines are the rows of one white list, with the hairline of Ajustes. */
+:root[data-ui="glass"] .prefs > .routine-row {
+  position: relative;
+  min-height: 50px;
+  padding: var(--space-2) var(--space-4);
+  background: var(--lg-card);
+}
+
+:root[data-ui="glass"] .prefs > :not(.routine-row) + .routine-row {
+  margin-top: var(--space-3);
+  border-top-left-radius: var(--radius-card);
+  border-top-right-radius: var(--radius-card);
+}
+
+:root[data-ui="glass"] .prefs > .routine-row:not(:has(+ .routine-row)) {
+  border-bottom-left-radius: var(--radius-card);
+  border-bottom-right-radius: var(--radius-card);
+}
+
+:root[data-ui="glass"] .prefs > .routine-row + .routine-row::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: var(--space-4);
+  height: 1px;
+  background: var(--line);
+  pointer-events: none;
+}
+
+/* «Crear rutina nueva» is a row of its own in blue, the way iOS lists add an item. */
+:root[data-ui="glass"] .btn.add-row {
+  min-height: 50px;
+  padding-inline: var(--space-4);
+  border-radius: var(--radius-card);
+  background: var(--lg-card);
+  color: var(--accent-ink);
+  font-weight: 400;
+  text-align: left;
+}
+
+/* Inside a screen of Ajustes, «‹ Ajustes» is what stays on the ✕'s row. */
+:root[data-ui="glass"] .settings-page > .settings-back {
+  display: flex;
+  width: fit-content;
+  position: sticky;
+  top: 8px;
+  z-index: 4;
+  margin-top: calc(var(--space-2) * -1 - 38px);
+}
+
+/* A new routine has its own «‹ Rutinas» and no «‹ Ajustes» (styles.css): keep it hidden. */
+:root[data-ui="glass"] .settings-page:has(.routine-form-view) > .settings-back {
+  display: none;
+}
+
+/* The search floats under the title with its own glass and shadow, and what scrolls passes
+   under it; the strip reaches down past it so nothing shows around its edges. */
+:root[data-ui="glass"] .settings-list > .settings-search {
+  position: sticky;
+  top: calc(52px + var(--space-2));
+  z-index: 4;
+  background: var(--lg-strong);
+  -webkit-backdrop-filter: var(--lg-blur);
+  backdrop-filter: var(--lg-blur);
+  box-shadow:
+    var(--lg-light),
+    var(--lg-shadow),
+    inset 0 0 0 1px var(--lg-edge);
+}
+
+/* A field with its unit inside (components/ui/field.tsx): the group is the grey box. */
+:root[data-ui="glass"] [data-slot="input-group"] {
+  background-color: var(--lg-field);
+  border-color: transparent;
+  border-radius: var(--radius-field);
+}
+
+:root[data-ui="glass"] [data-slot="input-group"] > input {
+  background-color: transparent;
+}
+
+:root[data-ui="glass"] [data-slot="input-group"]:has(> [aria-invalid="true"]) {
+  border-color: var(--critical-ink);
+}
+
+/* ---------- Repartir tiempo ---------- */
+
+:root[data-ui="glass"] .rep-time {
+  border-radius: var(--radius-field);
+  background: var(--lg-field);
+}
+
+/* The slider draws its own track; the field grey would show as a box around it. */
+:root[data-ui="glass"] .rep-track [type="range"] {
+  background-color: transparent;
+}
+
+/* ---------- Waits: Roy as the mockup draws him, and the week while it loads ---------- */
+
+:root[data-ui="glass"] .roy-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 40px;
+  padding-top: 6px;
+}
+
+:root[data-ui="glass"] .roy-bars i {
+  width: 11px;
+  height: 30px;
+  border-radius: var(--radius-roy);
+  background: rgb(255 79 139);
+  animation: glass-sway 0.6s ease-in-out infinite alternate;
+}
+
+:root[data-ui="glass"] .roy-bars i:nth-child(2) {
+  background: rgb(255 138 31);
+  animation-delay: 80ms;
+}
+
+:root[data-ui="glass"] .roy-bars i:nth-child(3) {
+  background: rgb(244 193 93);
+  animation-delay: 160ms;
+}
+
+:root[data-ui="glass"] .roy-bars i:nth-child(4) {
+  background: rgb(31 185 133);
+  animation-delay: 240ms;
+}
+
+:root[data-ui="glass"] .roy-bars i:nth-child(5) {
+  background: rgb(47 107 255);
+  animation-delay: 320ms;
+}
+
+:root[data-ui="glass"] .roy-bars i:nth-child(6) {
+  background: rgb(122 92 255);
+  animation-delay: 400ms;
+}
+
+/* Next to a line of text, the mockup's own size. */
+:root[data-ui="glass"] .loading.inline .roy-bars {
+  gap: 2px;
+  height: 28px;
+}
+
+:root[data-ui="glass"] .loading.inline .roy-bars i {
+  width: 8px;
+  height: 22px;
+}
+
+@keyframes glass-sway {
+  from {
+    transform: translateY(0) rotate(-6deg);
+  }
+
+  to {
+    transform: translateY(-5px) rotate(6deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-ui="glass"] .roy-bars i {
+    animation: none;
+  }
+}
+
+/* The first load: the icon, Roy and the words in the middle, never under the status bar, over
+   the shape of the week to come (its days' capsule and its columns). */
+:root[data-ui="glass"] .login:has(> .week-skeleton) {
+  justify-content: safe center;
+  gap: var(--space-2);
+  padding-top: calc(var(--safe-t) + var(--space-5));
+}
+
+:root[data-ui="glass"] .login:has(> .week-skeleton) > img {
+  width: 88px;
+  height: 88px;
+  border-radius: var(--radius-xl);
+  box-shadow: var(--lg-shadow);
+}
+
+:root[data-ui="glass"] .week-skeleton {
+  max-width: 480px;
+  padding: var(--space-4) 0 0;
+}
+
+:root[data-ui="glass"] .week-skeleton .skeleton-days {
+  justify-content: space-around;
+  gap: 0;
+  padding: var(--space-2) var(--space-1);
+  border-radius: var(--radius-pane);
+  background: var(--lg);
+  -webkit-backdrop-filter: var(--lg-blur);
+  backdrop-filter: var(--lg-blur);
+  box-shadow:
+    var(--lg-light),
+    var(--lg-shadow),
+    inset 0 0 0 1px var(--lg-edge);
+}
+
+:root[data-ui="glass"] .week-skeleton .skeleton-day {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-round);
+  background: var(--lg-field);
+}
+
+/* The list of cards is the classic look's; the glass week shows its columns instead. */
+:root[data-ui="glass"] .week-skeleton > .skeleton {
+  display: none;
+}
+
+:root[data-ui="glass"] .week-skeleton::after {
+  content: "";
+  height: 200px;
+  background:
+    linear-gradient(
+      90deg,
+      transparent calc(50% - 0.5px),
+      var(--line) calc(50% - 0.5px) calc(50% + 0.5px),
+      transparent calc(50% + 0.5px)
+    )
+    0 0 / calc(100% / 7) 100%;
+  -webkit-mask-image: linear-gradient(rgb(0 0 0), transparent);
+  mask-image: linear-gradient(rgb(0 0 0), transparent);
+}
+
+/* ---------- Login and the skip link ---------- */
+
+:root[data-ui="glass"] .login .btn.primary,
+:root[data-ui="glass"] .dev-login .btn.primary {
+  background: var(--accent);
+  color: rgb(255 255 255);
+}
+
+:root[data-ui="glass"] .skip-link {
+  border-radius: var(--radius-pill);
+}
+
+/* Fixed classes take a soft tint of their subject's colour. */
+:root[data-ui="glass"] .pill.fixed[style*="--fc"] {
+  background: color-mix(in srgb, var(--fc) 32%, var(--lg-card));
+}
+
+/* In the dark, a mix in sRGB with the near-black card turns the colours olive and brown; in
+   OKLCH they keep their hue and life, a little brighter, and white text still reads on them. */
+@media (prefers-color-scheme: dark) {
+  :root[data-ui="glass"] .pill.fixed[style*="--fc"] {
+    background: color-mix(in oklch, var(--fc) 40%, var(--lg-card));
+  }
+
+  :root[data-ui="glass"] .pill.meal {
+    background: color-mix(in oklch, rgb(244 193 93) 46%, var(--lg-card));
+  }
+}
+
+/* Edit mode says it in one short line; the full help is kept for screen readers only. */
+:root[data-ui="glass"] .edit-hint-short {
+  display: inline;
+}
+
+:root[data-ui="glass"] .edit-hint-long {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+:root[data-ui="glass"] .edit-banner {
+  justify-content: space-between;
+}

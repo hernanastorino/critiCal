@@ -53,6 +53,7 @@ import {
 } from "./model.js";
 import { editedMinimum, improves } from "./need.js";
 import { travelOptions, withPlaces } from "./places.js";
+import { hiddenByHand, pastSubjectIds } from "./subjectTerm.js";
 
 const HORIZON_DAYS = 14;
 /** Never plan further than this, even for far deadlines. */
@@ -504,8 +505,15 @@ const scaled = (task: AppTask, minutes: number, ratio: number) =>
 export function progress(data: AppData, now: number, weekAt = now): TaskProgress[] {
   const tz = data.settings.timezone;
   const effort = samples(data);
+  // A materia in «Anteriores» (SPEC §18, «Materias anteriores») no longer asks its weekly
+  // study; one sent there by hand is not taken anymore, so its entregas still ahead go too
+  // (the ones already due stay, as history in Silos › «Ver anteriores»).
+  const past = pastSubjectIds(data, now);
+  const gone = (t: AppTask) =>
+    past.has(t.activityId) &&
+    (t.kind === "habit" || ((t.deadline ?? 0) > now && hiddenByHand(data, t.activityId, now)));
   return data.tasks
-    .filter((t) => isRunning(t, now))
+    .filter((t) => isRunning(t, now) && !(past.size > 0 && gone(t)))
     .map((task) => {
       if (task.kind === "habit") {
         // A weekly study silo whose total was split by hand (SPEC §18.18) keeps those minutes,
@@ -1484,7 +1492,12 @@ function nextWeekRoutines(
   const none = { blocks: [], missing: new Map<string, number>() };
   const tz = data.settings.timezone;
   const monday = zonedInstant(tz, nextWeekStart(tz, now), 0);
-  const habits = new Set(data.tasks.filter((t) => t.kind === "habit").map((t) => t.id));
+  // The «Anteriores» are worked out on the whole data: with the habits alone, a materia whose
+  // evaluations are all behind would read as new.
+  const past = pastSubjectIds(data, monday + 720 * MINUTE);
+  const habits = new Set(
+    data.tasks.filter((t) => t.kind === "habit" && !past.has(t.activityId)).map((t) => t.id),
+  );
   if (habits.size === 0) return none;
   // Counted as the first moment of that week: a routine left out «this week only» is back.
   const weekData = { ...data, tasks: data.tasks.filter((t) => habits.has(t.id)) };

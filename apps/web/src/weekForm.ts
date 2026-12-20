@@ -35,14 +35,14 @@ const mealRows = (f: WeekFormValues): { field: string; at: string; minutes: stri
 /** Every minutes field that is not a whole number from 0 to 240, each said for its field. */
 function minutesProblems(form: WeekFormValues): WeekProblem[] {
   // A figure out of range would be corrected without a word (−20 → 0, 999 → 240).
-  // What the person reads: the field says «Dura (min)» beside its meal, never its technical name.
+  // What the person reads: the field says «Dura» beside its meal (the unit is inside it), never its technical name.
   return (
     [
-      ["Arreglarse, traslado (min)", form.morning, "«Arreglarse, traslado (min)»"],
-      ["Dura (min), desayuno", form.breakfastMin, "«Dura (min)» del desayuno"],
-      ["Dura (min), almuerzo", form.lunchMin, "«Dura (min)» del almuerzo"],
-      ["Dura (min), merienda", form.snackMin, "«Dura (min)» de la merienda"],
-      ["Dura (min), cena", form.dinnerMin, "«Dura (min)» de la cena"],
+      ["Arreglarse, traslado (min)", form.morning, "«Arreglarse, traslado»"],
+      ["Dura (min), desayuno", form.breakfastMin, "«Dura» del desayuno"],
+      ["Dura (min), almuerzo", form.lunchMin, "«Dura» del almuerzo"],
+      ["Dura (min), merienda", form.snackMin, "«Dura» de la merienda"],
+      ["Dura (min), cena", form.dinnerMin, "«Dura» de la cena"],
     ] as const
   )
     .filter(([, v]) => v.trim() !== "" && !(isWhole(v) && Number(v) <= 240))

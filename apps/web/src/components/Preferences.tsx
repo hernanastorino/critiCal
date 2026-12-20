@@ -26,6 +26,7 @@ import { useScreenEscape } from "./settingsHistory.js";
 import { TaskDetail } from "./TaskDetail.js";
 import { editorDraft, TaskEditor } from "./TaskEditor.js";
 import { useToast } from "./Toast.js";
+import { Actions, TextField, type Unit } from "./ui/field.js";
 import { PLAN_KEYS, useUndoable } from "./useUndoable.js";
 
 const DAYS = ["D", "L", "M", "M", "J", "V", "S"];
@@ -77,9 +78,8 @@ export function WeekSettings() {
         <p
           key={p.message}
           id={p === problems[0] ? "week-error" : undefined}
-          className="meta field-help-wide"
+          className="meta field-help-wide problem"
           role="alert"
-          style={{ color: "var(--critical)" }}
         >
           {p.message}
         </p>
@@ -187,7 +187,8 @@ export function WeekSettings() {
           invalid={isBad("Me levanto")}
         />
         <Field
-          label="Arreglarse, traslado (min)"
+          label="Arreglarse, traslado"
+          unit="min"
           value={form.morning}
           onChange={set("morning")}
           invalid={isBad("Arreglarse, traslado (min)")}
@@ -201,7 +202,8 @@ export function WeekSettings() {
           invalid={isBad("Desayuno")}
         />
         <Field
-          label="Dura (min)"
+          label="Dura"
+          unit="min"
           name="Dura (min), desayuno"
           value={form.breakfastMin}
           onChange={set("breakfastMin")}
@@ -216,7 +218,8 @@ export function WeekSettings() {
           invalid={isBad("Almuerzo")}
         />
         <Field
-          label="Dura (min)"
+          label="Dura"
+          unit="min"
           name="Dura (min), almuerzo"
           value={form.lunchMin}
           onChange={set("lunchMin")}
@@ -231,7 +234,8 @@ export function WeekSettings() {
           invalid={isBad("Merienda")}
         />
         <Field
-          label="Dura (min)"
+          label="Dura"
+          unit="min"
           name="Dura (min), merienda"
           value={form.snackMin}
           onChange={set("snackMin")}
@@ -246,7 +250,8 @@ export function WeekSettings() {
           invalid={isBad("Cena")}
         />
         <Field
-          label="Dura (min)"
+          label="Dura"
+          unit="min"
           name="Dura (min), cena"
           value={form.dinnerMin}
           onChange={set("dinnerMin")}
@@ -270,20 +275,21 @@ export function WeekSettings() {
         {msgFor("Nada de estudio desde", "Me acuesto")}
       </div>
       <Unsaved show={dirty} />
-      <button
-        ref={saveButton}
-        type="button"
-        className="btn primary"
-        style={{ width: "100%" }}
-        // «Guardar para L M M J V» reads as loose letters: VoiceOver gets the day names.
-        aria-label={`Guardar para ${days.length === 7 ? "todos los días" : days.map((d) => DAY_NAMES[d]).join(", ")}`}
-        onClick={(e) => {
-          save();
-          askFocus(e.currentTarget);
-        }}
-      >
-        {`Guardar para ${days.length === 7 ? "todos los días" : days.map((d) => DAYS_SHORT[d]).join(" ")}`}
-      </button>
+      <Actions>
+        <button
+          ref={saveButton}
+          type="button"
+          className="btn primary"
+          // «Guardar para L M M J V» reads as loose letters: VoiceOver gets the day names.
+          aria-label={`Guardar para ${days.length === 7 ? "todos los días" : days.map((d) => DAY_NAMES.at(d)).join(", ")}`}
+          onClick={(e) => {
+            save();
+            askFocus(e.currentTarget);
+          }}
+        >
+          {`Guardar para ${days.length === 7 ? "todos los días" : days.map((d) => DAYS_SHORT.at(d)).join(" ")}`}
+        </button>
+      </Actions>
     </Section>
   );
 }
@@ -410,11 +416,16 @@ export function RuleSettings() {
     saved({ maxActivities: String(max), margin: String(margin), warn: toHours(warn) });
     toast.show("Reglas guardadas");
   };
-  const field = (k: keyof typeof form, label: string, help: string, hours?: boolean) => (
+  const field = (
+    k: keyof typeof form,
+    label: string,
+    opts: { unit?: Unit; help?: string; hours?: boolean } = {},
+  ) => (
     <Field
-      hours={hours}
+      hours={opts.hours}
+      unit={opts.unit}
       label={label}
-      help={help}
+      help={opts.help}
       value={form[k]}
       onChange={set(k)}
       invalid={problem?.field === k}
@@ -423,44 +434,38 @@ export function RuleSettings() {
   );
   return (
     <Section>
-      <div className="grid2">
-        {field(
-          "maxActivities",
-          "Máximo de materias por día",
-          "Cuántas materias distintas entran en un mismo día.",
-        )}
-        {field(
-          "margin",
-          "Margen antes de cada evento (min)",
-          "Se suma al traslado para llegar con tiempo.",
-        )}
-        {field(
-          "warn",
-          "Avisar cuando el margen baja de (h)",
-          "El margen es el tiempo que te sobra para cumplir una entrega.",
-          true,
-        )}
+      {/* One under the other: two of the three carry a help line, and side by side the boxes
+          would not line up. */}
+      <div>
+        {field("maxActivities", "Máximo de materias por día")}
+        {field("margin", "Margen antes de cada evento", {
+          unit: "min",
+          help: "Se suma al traslado.",
+        })}
+        {field("warn", "Avisar cuando el margen baja de", {
+          unit: "h",
+          help: "El margen es lo que te sobra antes de una entrega.",
+          hours: true,
+        })}
       </div>
       {problem && (
-        <p id="rules-error" className="meta" role="alert" style={{ color: "var(--critical)" }}>
+        <p id="rules-error" className="meta problem" role="alert">
           {problem.message}
         </p>
       )}
       <Unsaved show={dirty} />
-      <button
-        type="button"
-        className="btn primary"
-        style={{ width: "100%" }}
-        onClick={(e) => {
-          save();
-          askFocus(e.currentTarget);
-        }}
-      >
-        Guardar reglas
-      </button>
-      <p className="meta">
-        De 1 a 10 materias por día, margen de hasta 240 min y aviso de hasta 168 h.
-      </p>
+      <Actions>
+        <button
+          type="button"
+          className="btn primary"
+          onClick={(e) => {
+            save();
+            askFocus(e.currentTarget);
+          }}
+        >
+          Guardar reglas
+        </button>
+      </Actions>
     </Section>
   );
 }
@@ -525,67 +530,60 @@ export function DetectedDefaults() {
       { tasks: data.tasks.filter((t) => t.sourceEventId) },
     );
   };
+  const formByKind = new Map(Object.entries(form));
   return (
     <Section>
-      <p className="meta">
-        Cuánto le planifico a cada evento nuevo de tus calendarios hasta que lo ajustes.
-      </p>
+      <p className="meta">Lo que te planifico para cada evaluación nueva de tus calendarios.</p>
       {KINDS.map(({ kind, label }) => {
+        const values = formByKind.get(kind);
         const problem = problems[kind];
         const set = (key: "estimate" | "min", value: string) =>
           setForm({ ...form, [kind]: { ...form[kind], [key]: value } as never });
+        const bad = (key: "estimate" | "min") => problem?.fields.includes(key);
         return (
           <div key={kind}>
             <div className="grid3">
               <span className="grid3-label">{label}</span>
-              <label className="field">
-                <span>Horas</span>
-                <input
-                  inputMode="text"
-                  aria-label={`Horas de ${label}`}
-                  value={form[kind]?.estimate}
-                  aria-invalid={problem?.fields.includes("estimate") ? true : undefined}
-                  aria-describedby={
-                    problem?.fields.includes("estimate") ? `detected-${kind}` : undefined
-                  }
-                  onChange={(e) => set("estimate", e.target.value)}
-                />
-              </label>
-              <label className="field">
-                <span>Mínimo</span>
-                <input
-                  inputMode="text"
-                  aria-label={`Mínimo de ${label}`}
-                  value={form[kind]?.min}
-                  aria-invalid={problem?.fields.includes("min") ? true : undefined}
-                  aria-describedby={
-                    problem?.fields.includes("min") ? `detected-${kind}` : undefined
-                  }
-                  onChange={(e) => set("min", e.target.value)}
-                />
-              </label>
+              <TextField
+                label="Total"
+                name={`Horas de ${label}`}
+                unit="h"
+                inputMode="text"
+                value={values?.estimate}
+                invalid={bad("estimate")}
+                errorId={`detected-${kind}`}
+                onChange={(e) => set("estimate", e.target.value)}
+              />
+              <TextField
+                label="Mínimo"
+                name={`Mínimo de ${label}`}
+                unit="h"
+                inputMode="text"
+                value={values?.min}
+                invalid={bad("min")}
+                errorId={`detected-${kind}`}
+                onChange={(e) => set("min", e.target.value)}
+              />
             </div>
             <Problem id={`detected-${kind}`} text={problem?.text ?? null} />
           </div>
         );
       })}
       <Unsaved show={dirty} />
-      <button
-        type="button"
-        className="btn primary"
-        style={{ width: "100%" }}
-        onClick={(e) => save(e.currentTarget)}
-      >
-        Guardar horas
-      </button>
-      <button
-        type="button"
-        className="btn"
-        style={{ width: "100%", marginTop: 8 }}
-        onClick={resetDetected}
-      >
-        Volver todo lo detectado a estas horas
-      </button>
+      <Actions>
+        <button
+          type="button"
+          className="btn primary"
+          onClick={(e) => {
+            save(e.currentTarget);
+          }}
+        >
+          Guardar horas
+        </button>
+        <button type="button" className="btn" onClick={resetDetected}>
+          Aplicar a las evaluaciones que ya tengo
+        </button>
+      </Actions>
     </Section>
   );
 }
@@ -651,7 +649,7 @@ export function Routines({ openId }: { openId?: string }) {
             <span className="swatch" style={{ background: r.color }} />
             {/* A long description wraps; the name never shrinks to a letter per line. */}
             <span style={{ flex: 1, minWidth: "35%" }}>{r.name}</span>
-            <span className="meta" style={{ margin: 0 }}>
+            <span className="meta flush">
               {h.paused ? "pausada · " : skipped(h) ? "salteada · " : ""}
               {h.sessionsPerWeek}× {sessionShown(h.sessionMinutes ?? 0, data.settings.slotMinutes)}
               {r.validHours ? ` · ${describeHours(r.validHours)}` : ""}
@@ -659,15 +657,18 @@ export function Routines({ openId }: { openId?: string }) {
           </button>
         );
       })}
-      <button
-        ref={createButton}
-        type="button"
-        className="btn"
-        style={{ width: "100%" }}
-        onClick={() => setCreating(true)}
-      >
-        Crear rutina nueva
-      </button>
+      <Actions>
+        <button
+          ref={createButton}
+          type="button"
+          className="btn add-row"
+          onClick={() => {
+            setCreating(true);
+          }}
+        >
+          Crear rutina nueva
+        </button>
+      </Actions>
     </>
   );
   return (

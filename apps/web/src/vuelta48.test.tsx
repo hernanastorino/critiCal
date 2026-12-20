@@ -39,7 +39,7 @@ describe.each(NOWS)("48.ª vuelta (%s)", (_name, now) => {
       </StoreProvider>,
     );
     fireEvent.click(screen.getByRole("button", { name: /^Física I/ }));
-    const weekly = screen.getByLabelText("Estudio semanal (h), además de las evaluaciones");
+    const weekly = screen.getByLabelText("Estudio semanal (h)");
     expect(weekly.getAttribute("inputmode")).toBe("text");
     fireEvent.change(weekly, { target: { value: "999" } });
     expect(document.body.textContent).toContain(HINT);

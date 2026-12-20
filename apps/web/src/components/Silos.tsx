@@ -15,6 +15,7 @@ import {
 import { useStore } from "../store.js";
 import { weekLeft } from "../week-review.js";
 import { CountUp } from "./CountUp.js";
+import { HeaderSettings } from "./HeaderSettings.js";
 import { TaskDetail } from "./TaskDetail.js";
 import { editorDraft, TaskEditor } from "./TaskEditor.js";
 import { useToast } from "./Toast.js";
@@ -109,6 +110,10 @@ export function Silos() {
           )}
         </div>
         <span className="name">{p.task.title}</span>
+        {/* The amount in large type beside the capsule: drawn only by Liquid Glass (glass.css). */}
+        <span className="silo-left" aria-hidden="true">
+          {hours(p.remainingMinutes)}
+        </span>
         <span className={`due${overdue ? " overdue" : ""}`}>
           {overdue ? `Venció · ${due}` : due}
         </span>
@@ -130,6 +135,7 @@ export function Silos() {
         <h1 ref={titleRef} tabIndex={-1}>
           Lo que falta
         </h1>
+        <HeaderSettings />
       </div>
       <div className="scroll">
         {items.length === 0 && off.length === 0 && (
@@ -202,11 +208,11 @@ export function Silos() {
                     {r.title}
                     {r.routine && <span className="meta"> · rutina</span>}
                   </span>
-                  <span className="meta" style={{ margin: 0 }}>
+                  <span className="meta flush">
                     <CountUp value={r.left} /> / <CountUp value={r.assigned} />
                   </span>
                   {r.routine && short.get(r.taskId) && (
-                    <span className="meta fit" style={{ gridColumn: "1 / -1", margin: 0 }}>
+                    <span className="meta fit flush" style={{ gridColumn: "1 / -1" }}>
                       {short.get(r.taskId)}
                     </span>
                   )}

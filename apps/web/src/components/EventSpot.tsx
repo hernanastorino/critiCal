@@ -17,9 +17,7 @@ export function EventSpot({ event }: { event: AppEvent }) {
   return (
     <div className="bubble-trip">
       <div className="row fields">
-        <span className="meta" style={{ flex: 1 }}>
-          Minutos desde casa
-        </span>
+        <span className="meta flush grow">Desde casa</span>
         <MinutesInput
           label={`Minutos desde casa para ${title}`}
           value={spot.minutes}
@@ -36,11 +34,11 @@ export function EventSpot({ event }: { event: AppEvent }) {
           className="btn small"
           aria-label={`Olvidar el traslado de ${title}`}
           onClick={() => {
-            undoable(`Traslado de «${title}» olvidado`, { type: "forgetSpot", key }, [
-              ...PLAN_KEYS,
-              "spots",
-              "eventTravel",
-            ]);
+            undoable(
+              `Traslado de «${title}» olvidado · queda sin traslado`,
+              { type: "forgetSpot", key },
+              [...PLAN_KEYS, "spots", "eventTravel", "noTravel"],
+            );
           }}
         >
           Olvidar

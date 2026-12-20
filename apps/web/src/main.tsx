@@ -5,7 +5,12 @@ import { ErrorBoundary } from "./components/ErrorBoundary.js";
 import { watchRootFontSize } from "./fontCap.js";
 import { startMonitoring } from "./monitoring.js";
 import { registerWorker } from "./registerWorker.js";
+// First: the UI SDK's cascade layer, so every rule of ours wins over its few defaults.
+import "@ui-sdk/core/layer.css";
 import "./styles.css";
+// After styles.css: the Liquid Glass look only adds rules under html[data-ui="glass"].
+import "./glass.css";
+import { applyUi } from "./ui.js";
 import { watchUpdates } from "./updates.js";
 
 // iOS ignores user-scalable=no for pinch gestures; block them so the app never
@@ -13,6 +18,9 @@ import { watchUpdates } from "./updates.js";
 for (const type of ["gesturestart", "gesturechange"]) {
   document.addEventListener(type, (e) => e.preventDefault(), { passive: false });
 }
+
+// The look this device chose (SPEC §19), before the first paint so it never flashes.
+applyUi();
 
 // The text follows the system size, up to a cap.
 watchRootFontSize();

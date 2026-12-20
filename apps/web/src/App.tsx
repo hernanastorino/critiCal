@@ -4,6 +4,7 @@ import { ACCESS_LOST, Connected } from "./Connected.js";
 import { BusPrefetch } from "./components/BusPrefetch.js";
 import { Celebrations } from "./components/Celebrations.js";
 import { resumeFirstSteps } from "./components/FirstSteps.js";
+import { OpenSettings } from "./components/HeaderSettings.js";
 import { Inbox } from "./components/Inbox.js";
 import { InboxIcon, SiloIcon, WeekIcon } from "./components/icons.js";
 import { RoyLine } from "./components/Roy.js";
@@ -11,6 +12,7 @@ import { type PageId, Settings } from "./components/Settings.js";
 import { Silos } from "./components/Silos.js";
 import { editorDraft } from "./components/TaskEditor.js";
 import { ToastProvider, useToast } from "./components/Toast.js";
+import { TextField } from "./components/ui/field.js";
 import { Week } from "./components/Week.js";
 import { WeeklyPlan } from "./components/WeeklyPlan.js";
 import { demoKind, isTestDemo, setDemoKind } from "./demoPruebas.js";
@@ -123,7 +125,11 @@ export function Shell({
         </a>
         <main className="main">
           {tab === "week" && <Week day={day} onSettings={(page) => setSettings(page ?? true)} />}
-          {tab === "silos" && <Silos />}
+          {tab === "silos" && (
+            <OpenSettings.Provider value={setSettings}>
+              <Silos />
+            </OpenSettings.Provider>
+          )}
           {tab === "inbox" && (
             <Inbox
               onDay={(date) => {
@@ -137,6 +143,9 @@ export function Shell({
               onRoutine={(id, page = "subjects") => {
                 setSettingsActivity(id);
                 setSettings(page);
+              }}
+              onSettings={() => {
+                setSettings(true);
               }}
             />
           )}
@@ -230,26 +239,22 @@ export function DevLogin({ client }: { client: SupabaseClient }) {
       }}
     >
       <p className="meta">Solo en desarrollo: cuenta de prueba local</p>
-      <label className="field">
-        <span>Email</span>
-        <input
-          type="email"
-          autoComplete="username"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          required
-        />
-      </label>
-      <label className="field">
-        <span>Contraseña</span>
-        <input
-          type="password"
-          autoComplete="current-password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          required
-        />
-      </label>
+      <TextField
+        label="Email"
+        type="email"
+        autoComplete="username"
+        value={email}
+        onChange={(e) => setEmail(e.target.value)}
+        required
+      />
+      <TextField
+        label="Contraseña"
+        type="password"
+        autoComplete="current-password"
+        value={password}
+        onChange={(e) => setPassword(e.target.value)}
+        required
+      />
       {error && (
         <p className="meta" role="alert">
           {error}

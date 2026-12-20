@@ -105,13 +105,13 @@ describe("Bandeja: «¿Dónde es?»", () => {
         </ToastProvider>
       </StoreProvider>,
     );
-    fireEvent.change(screen.getByLabelText("O minutos desde casa para Inglés"), {
+    fireEvent.change(screen.getByLabelText("O desde casa (min) para Inglés"), {
       target: { value: "15" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Usar" }));
-    expect(screen.queryByLabelText("O minutos desde casa para Inglés")).toBeNull();
+    expect(screen.queryByLabelText("O desde casa (min) para Inglés")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Deshacer" }));
-    expect(screen.getByLabelText("O minutos desde casa para Inglés")).toBeTruthy();
+    expect(screen.getByLabelText("O desde casa (min) para Inglés")).toBeTruthy();
   });
 });
 

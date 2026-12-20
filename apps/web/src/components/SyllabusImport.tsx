@@ -10,13 +10,14 @@ import {
   NAME_MAX,
   TITLE_MAX,
 } from "../limits.js";
-import { CRITICAL, newId, nextColor } from "../model.js";
+import { newId, nextColor } from "../model.js";
 import { readSyllabus } from "../remote.js";
 import { useStore } from "../store.js";
 import { editedHours, type PlannedAssessment, type Syllabus, syllabusTasks } from "../syllabus.js";
 import { Loading } from "./Loading.js";
 import { RoyLine } from "./Roy.js";
 import { Section } from "./Section.js";
+import { Actions, QuantityInput, TextField } from "./ui/field.js";
 
 const MAX_BYTES = 3_000_000;
 
@@ -69,10 +70,10 @@ function HoursInput({
 }) {
   const [text, setText] = useState<string | null>(null);
   return (
-    <input
+    <QuantityInput
+      name={label}
+      unit="h"
       inputMode="text"
-      style={{ width: 56 }}
-      aria-label={label}
       value={text ?? String(value)}
       onChange={(e) => setText(e.target.value)}
       onBlur={() => {
@@ -190,30 +191,31 @@ export function SyllabusImport() {
   return (
     <Section>
       <p className="meta">
-        Gemini lee el programa y propone unidades, horas y evaluaciones. Revisás todo antes de crear
-        nada. Usa el plan gratis de Google AI Studio (Google puede usar el PDF para mejorar sus
-        modelos: no subas datos personales).
+        Gemini lee el programa y propone unidades, horas y evaluaciones; revisás todo antes de crear
+        nada. Google puede usar el PDF para mejorar sus modelos: no subas datos personales.
       </p>
       {!draft && (
-        <label className="btn" style={{ width: "100%", textAlign: "center" }}>
-          {busy ? "Leyendo…" : "Elegir PDF"}
-          <input
-            type="file"
-            accept="application/pdf"
-            hidden
-            aria-label="Programa en PDF"
-            disabled={busy}
-            onChange={(e) => {
-              const f = e.target.files?.[0];
-              e.target.value = "";
-              if (f) void read(f);
-            }}
-          />
-        </label>
+        <Actions>
+          <label className="btn">
+            {busy ? "Leyendo…" : "Elegir PDF"}
+            <input
+              type="file"
+              accept="application/pdf"
+              hidden
+              aria-label="Programa en PDF"
+              disabled={busy}
+              onChange={(e) => {
+                const f = Array.from(e.target.files ?? []).at(0);
+                e.target.value = "";
+                if (f) void read(f);
+              }}
+            />
+          </label>
+        </Actions>
       )}
       {busy && <Loading kind="ai" label="Leyendo el programa (puede tardar un rato)" />}
       {error && (
-        <div role="alert" style={{ color: CRITICAL }}>
+        <div role="alert" className="problem">
           <RoyLine anim="desarmado">{error}</RoyLine>
         </div>
       )}
@@ -225,16 +227,14 @@ export function SyllabusImport() {
       {done && <p className="meta">{done}</p>}
       {draft && (
         <>
-          <label className="field">
-            <span>Materia</span>
-            <input
-              value={draft.subject}
-              maxLength={NAME_MAX}
-              onChange={(e) => set({ subject: e.target.value })}
-              aria-label="Nombre de la materia"
-            />
-          </label>
-          <div className="title">Unidades (horas de estudio)</div>
+          <TextField
+            label="Materia"
+            name="Nombre de la materia"
+            value={draft.subject}
+            maxLength={NAME_MAX}
+            onChange={(e) => set({ subject: e.target.value })}
+          />
+          <div className="title">Unidades</div>
           {draft.units.map((u, i) => (
             <label key={u.title} className="check">
               <input
@@ -248,7 +248,7 @@ export function SyllabusImport() {
                   })
                 }
               />
-              <span style={{ flex: 1 }}>{u.title}</span>
+              <span className="grow">{u.title}</span>
               {u.keep && u.hours === 0 && <span className="meta">0 h: no se crea</span>}
               <HoursInput
                 label={`Horas de ${u.title}`}
@@ -275,7 +275,7 @@ export function SyllabusImport() {
                   }
                 />
                 <input
-                  style={{ flex: 1 }}
+                  className="grow"
                   aria-label={`Nombre de ${a.key}`}
                   maxLength={TITLE_MAX}
                   value={a.title}
@@ -310,7 +310,7 @@ export function SyllabusImport() {
               </p>
               {covered(a).length === 0 && (
                 <div className="check">
-                  <span style={{ flex: 1 }}>Horas de preparación</span>
+                  <span className="grow">Preparación</span>
                   <HoursInput
                     label={`Horas de preparación de ${a.key}`}
                     value={a.hours}
@@ -326,7 +326,7 @@ export function SyllabusImport() {
               )}
             </div>
           ))}
-          <div className="row">
+          <Actions>
             <button
               type="button"
               className="btn primary"
@@ -338,7 +338,7 @@ export function SyllabusImport() {
             <button type="button" className="btn" onClick={() => setDraft(null)}>
               Descartar
             </button>
-          </div>
+          </Actions>
         </>
       )}
     </Section>

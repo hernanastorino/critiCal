@@ -1,6 +1,6 @@
 import { type CSSProperties, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useSync } from "../Connected.js";
-import { isTentative, visibleEvents } from "../calendars.js";
+import { isTentative, normalize, visibleEvents } from "../calendars.js";
 import { dropTarget, keyboardLanding, nearestFree } from "../drag.js";
 import {
   addDays,
@@ -44,6 +44,7 @@ import {
 } from "../planning.js";
 import { blockRuns } from "../runs.js";
 import { useStore } from "../store.js";
+import { subjectFor } from "../subjects.js";
 import { BlockSheet } from "./BlockSheet.js";
 import { SyncDot } from "./Calendars.js";
 import { EventTrip, PlaceClash } from "./EventTrip.js";
@@ -63,6 +64,7 @@ import {
 import { useModal } from "./modal.js";
 import type { PageId } from "./Settings.js";
 import { useToast } from "./Toast.js";
+import { FieldRow, TextField } from "./ui/field.js";
 import { useEditEscape } from "./useEditEscape.js";
 import { useSwipe } from "./useSwipe.js";
 
@@ -188,6 +190,36 @@ const clock = (m: number) => {
   const h = Math.floor(m / 60) % 24;
   return m % 60 === 0 ? `${h}` : `${h}:${String(m % 60).padStart(2, "0")}`;
 };
+
+/** The first word of a title, drawn inside a tall block in the Liquid Glass look (glass.css). */
+export function shortTitle(title: string): string {
+  // A long word keeps its first four letters, as the mockup writes «Prog» or «Lab».
+  const word = title.trim().split(/[\s(]/)[0] ?? "";
+  return word.length > 8 ? word.slice(0, 4) : word;
+}
+
+/** Where the hours fall, for the hour lines of the Liquid Glass look (glass.css). */
+function hourLines(startMin: number, span: number): CSSProperties {
+  return {
+    "--hour": `${(60 / span) * 100}%`,
+    "--hour-at": `${(((60 - (startMin % 60)) % 60) / 60) * 100}%`,
+  } as CSSProperties;
+}
+
+/** A day's column; today's is tinted in the Liquid Glass look. */
+function dayClass(d: string, today: string): string {
+  return d === today ? "day today" : "day";
+}
+
+/** A tall block's short name (glass.css draws it); none on a block to review or slept through. */
+function PillLabel({ title, review, slept }: { title: string; review?: boolean; slept: boolean }) {
+  if (review || slept) return null;
+  return (
+    <span className="pill-label" aria-hidden="true">
+      {shortTitle(title)}
+    </span>
+  );
+}
 
 /** The week view: the plan and the calendar day by day, with drag-and-drop to pin blocks. */
 export function Week({
@@ -1234,9 +1266,14 @@ export function Week({
       {editing && (
         <div className="edit-banner">
           <span role="status">
-            Arrastrá los bloques a donde quieras, o con el bloque enfocado usá las flechas del
-            teclado. Quedan fijados y el resto se reacomoda. Las comidas se mueven igual, solo
-            dentro de su día.
+            {/* Liquid Glass shows one short line; the full help stays for screen readers. */}
+            <span className="edit-hint-short" aria-hidden="true">
+              Arrastrá un bloque para moverlo.
+            </span>
+            <span className="edit-hint-long">
+              Arrastrá los bloques o usá las flechas del teclado. Quedan fijados y el resto se
+              reacomoda.
+            </span>
           </span>
           <button
             type="button"
@@ -1256,6 +1293,7 @@ export function Week({
         aria-busy={!weekReady || undefined}
         className={`week${weekReady ? "" : " unloaded"}${critical ? " critical-mode" : ""}${editing ? " editing" : ""}${drag?.active ? " dragging-on" : ""}`}
         data-testid="week"
+        style={hourLines(startMin, span)}
       >
         <div />
         {dates.map((d) => {
@@ -1299,7 +1337,7 @@ export function Week({
           const lane = dayLanes(d);
           const gaps = dayGaps(d, lane);
           return (
-            <div key={d} className="day" data-date={d}>
+            <div key={d} className={dayClass(d, today)} data-date={d}>
               {inReadingOrder([
                 trips.map((t) => {
                   const style = position(d, t);
@@ -1462,9 +1500,21 @@ export function Week({
                             : `, sigue el ${weekdayShort(tz, zonedInstant(tz, d, 720))}`
                         }${isTentative(item.event) ? ", tentativo" : ""}`}
                         className={`pill fixed${item.event.busy ? "" : " free"}${isTentative(item.event) ? " tentative" : ""}${past ? " past" : ""}${bubble?.item.id === item.id ? " selected" : ""}`}
-                        style={style}
+                        style={{
+                          ...style,
+                          ["--fc" as string]: (
+                            subjectFor(data, item.event.title) ??
+                            data.activities.find(
+                              (a) =>
+                                a.academic &&
+                                normalize(item.event.title).includes(normalize(a.name)),
+                            )
+                          )?.color,
+                        }}
                         onClick={(e) => openBubble(e, item)}
-                      />
+                      >
+                        <PillLabel title={item.event.title} review={false} slept={false} />
+                      </button>
                     );
                   }
                   const b = item.block;
@@ -1577,6 +1627,7 @@ export function Week({
                           dormías
                         </span>
                       )}
+                      <PillLabel title={titleOf(b)} review={b.review} slept={sleptIds.has(b.id)} />
                       {b.review && !sleptIds.has(b.id) && (
                         <span className="rev-ic" data-testid="rev-ic">
                           <RepeatIcon />
@@ -2137,7 +2188,6 @@ function MealCard({
         {kind && !past && (
           <>
             <form
-              className="row fields"
               onSubmit={(e) => {
                 e.preventDefault();
                 if (!at) return;
@@ -2157,22 +2207,23 @@ function MealCard({
                 choose({ start }, `${name} a las ${at}, solo ese día`);
               }}
             >
-              <label style={{ flex: 1 }}>
-                <span className="meta">Mover a</span>
-                <input
+              <FieldRow>
+                <TextField
+                  label="Mover a"
+                  name={`Mover ${name.toLowerCase()} a`}
                   type="time"
-                  aria-label={`Mover ${name.toLowerCase()} a`}
+                  className="time-field"
                   value={at}
-                  aria-invalid={moveError ? true : undefined}
+                  invalid={!!moveError}
                   onChange={(e) => {
                     setAt(e.target.value);
                     setMoveError(null);
                   }}
                 />
-              </label>
-              <button type="submit" className="btn small" disabled={!at}>
-                Mover
-              </button>
+                <button type="submit" className="btn small" disabled={!at}>
+                  Mover
+                </button>
+              </FieldRow>
             </form>
             {moveError && (
               <p className="meta" role="alert">

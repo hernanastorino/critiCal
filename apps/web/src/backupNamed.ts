@@ -452,6 +452,13 @@ const routeOk: Ok = (r, d) => {
   );
 };
 
+/** A materia kept in the lists or sent to «Anteriores» by hand, until a date. */
+const subjectChoiceTests: Test[] = [
+  ["id", str],
+  ["shown", bool],
+  ["until", isRealDate],
+];
+
 /** How an optional top-level key is read: a list or an object of entries, or one value. */
 type Kind = "list" | "record" | "value";
 /** Optional top-level keys: `[key, kind, valid entry, what it is, for the notice]`. */
@@ -470,6 +477,7 @@ const extras: Extra[] = [
   ["noTravel", "list", text, "lugares sin traslado"],
   ["notSubjects", "list", text, "clases que no son materia"],
   ["removedSubjects", "list", text, "materias eliminadas"],
+  ["subjectChoices", "list", shape(subjectChoiceTests), "materias mostradas u ocultadas a mano"],
   ["busRoutes", "list", routeOk, "rutas de ómnibus"],
   ["freeTimeUntil", "value", instant, "tiempo libre permitido"],
   ["relaxContextUntil", "value", instant, "permiso de cambiar de materia"],
@@ -509,8 +517,13 @@ export function dropBadExtras(d: Rec): { data: Rec; dropped: string[] } {
   return { data, dropped };
 }
 
+/** A map pin: a latitude and a longitude in range. */
+const pinOk: Ok = (v) =>
+  isRec(v) && num(v.lat) && num(v.lon) && Math.abs(v.lat) <= 90 && Math.abs(v.lon) <= 180;
+
 const eventRules: Rule[] = [
   ["location", opt(text), "tiene una ubicación que no es texto"],
+  ["pin", opt(pinOk), "tiene un pin de mapa que no es válido"],
   ["link", opt(text), "tiene un enlace que no es texto"],
   ["calendarId", opt(text), "tiene un calendario que no es texto"],
   ["source", opt(oneOf("google", "icloud", "demo")), "tiene un origen desconocido"],

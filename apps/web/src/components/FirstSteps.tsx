@@ -129,7 +129,7 @@ export function FirstStepsCard({
         </div>
         <Roy anim="festejo" size={72} once />
         <div className="first-steps-bar" aria-hidden="true">
-          <div style={{ width: "100%" }} />
+          <div className="full" />
         </div>
         <ol className="first-steps-list">
           {STEP_TEXTS.map((t) => (

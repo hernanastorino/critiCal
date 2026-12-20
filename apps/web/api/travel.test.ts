@@ -106,6 +106,77 @@ describe("event addresses", () => {
     expect(writes).toEqual([]);
   });
 
+  it("offers minutes to a guess when the address is not found as written", async () => {
+    places = [{ id: "casa", address: null, lat: -34.8, lon: -56.2, is_home: true }];
+    const asked: string[] = [];
+    vi.stubGlobal("fetch", async (url: string) => {
+      if (!url.includes("nominatim"))
+        return Response.json({
+          durations: [
+            [0, 540],
+            [600, 0],
+          ],
+        });
+      const q = new URL(url).searchParams.get("q") ?? "";
+      asked.push(q);
+      // Found without the venue; the region a country-wide guess finds is no use.
+      if (q === "Camacuá 575, Montevideo, Uruguay")
+        return Response.json([{ lat: "-34.9", lon: "-56.2", place_rank: 30 }]);
+      if (q === "Uruguay") return Response.json([{ lat: "-33", lon: "-56", place_rank: 4 }]);
+      return Response.json([]);
+    });
+    const res = await handle(
+      req({
+        spots: ["Sala Camacuá Camacuá 575, 11000 Montevideo Montevideo, Uruguay", "X, Uruguay"],
+      }),
+      env,
+      vi.fn().mockResolvedValue(undefined),
+    );
+    expect(await res.json()).toEqual({
+      ok: true,
+      spots: [
+        {
+          text: "Sala Camacuá Camacuá 575, 11000 Montevideo Montevideo, Uruguay",
+          minutes: null,
+          suggested: 10,
+          basis: "Camacuá 575, Montevideo, Uruguay",
+        },
+        { text: "X, Uruguay", minutes: null },
+      ],
+    });
+    expect(asked).toEqual([
+      "Sala Camacuá Camacuá 575, 11000 Montevideo Montevideo, Uruguay",
+      "Camacuá 575, Montevideo, Uruguay",
+      "X, Uruguay",
+      "Uruguay",
+    ]);
+    expect(writes).toEqual([]);
+  });
+
+  it("stops guessing when the call runs long", async () => {
+    places = [{ id: "casa", address: null, lat: -34.8, lon: -56.2, is_home: true }];
+    const asked: string[] = [];
+    let clock = 0;
+    vi.spyOn(Date, "now").mockImplementation(() => clock);
+    vi.stubGlobal("fetch", async (url: string) => {
+      asked.push(new URL(url).searchParams.get("q") ?? "");
+      clock += 20_000;
+      return Response.json([]);
+    });
+    const res = await handle(
+      req({ spots: ["Sala Camacuá 575, Montevideo"] }),
+      env,
+      vi.fn().mockResolvedValue(undefined),
+    );
+    vi.restoreAllMocks();
+    expect(await res.json()).toEqual({
+      ok: true,
+      spots: [{ text: "Sala Camacuá 575, Montevideo", minutes: null }],
+    });
+    // The address as written only: guesses would make the app give up waiting.
+    expect(asked).toEqual(["Sala Camacuá 575, Montevideo"]);
+  });
+
   it("looks up a home without coordinates without saving them", async () => {
     places = [{ id: "casa", address: "Casa 1", lat: null, lon: null, is_home: true }];
     vi.stubGlobal("fetch", async (url: string) => {
@@ -446,5 +517,123 @@ describe("proveedores: URL de heigit y errores cortos", () => {
     expect(sent.join("")).toContain('"value":"provider_gone:ors"');
     expect(sent.join("")).toContain('"level":"error"');
     expect(sent.join("")).not.toContain("<html>");
+  });
+});
+
+describe("event places by pin or by name", () => {
+  const routes = () =>
+    Response.json({
+      durations: [
+        [0, 720],
+        [780, 0],
+      ],
+    });
+
+  it("times a calendar's map pin without looking the address up", async () => {
+    places = [{ id: "casa", address: null, lat: -34.8, lon: -56.2, is_home: true }];
+    const hosts: string[] = [];
+    let sent: unknown;
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      hosts.push(new URL(url).hostname);
+      sent = typeof init?.body === "string" ? JSON.parse(init.body) : undefined;
+      return routes();
+    });
+    const text = "Sala Camacuá\nCamacuá 575, 11000 Montevideo, Uruguay";
+    const res = await handle(
+      req({ spots: [{ text, lat: -34.907, lon: -56.2011 }] }),
+      env,
+      vi.fn().mockResolvedValue(undefined),
+    );
+    expect(await res.json()).toEqual({ ok: true, spots: [{ text, minutes: 13 }] });
+    expect(hosts).toEqual(["api.heigit.org"]);
+    expect(sent).toEqual({
+      locations: [
+        [-56.2, -34.8],
+        [-56.2011, -34.907],
+      ],
+      metrics: ["duration"],
+    });
+  });
+
+  it("refuses a pin that is not one", async () => {
+    for (const spot of [
+      { text: "Sala", lat: 91, lon: 0 },
+      { text: "Sala", lat: -34.9 },
+      { text: "Sala", lat: "-34.9", lon: "-56.2" },
+      { text: "", lat: -34.9, lon: -56.2 },
+    ]) {
+      const res = await handle(req({ spots: [spot] }), env, vi.fn().mockResolvedValue(undefined));
+      expect(res.status).toBe(400);
+    }
+  });
+
+  it("finds a venue by its name near home when its address is not found", async () => {
+    places = [{ id: "casa", address: null, lat: -34.8, lon: -56.2, is_home: true }];
+    const named: string[] = [];
+    vi.stubGlobal("fetch", async (url: string) => {
+      const u = new URL(url);
+      if (u.hostname === "nominatim.openstreetmap.org") return Response.json([]);
+      if (u.hostname === "api.heigit.org") return routes();
+      named.push([u.searchParams.get("q"), u.searchParams.get("lat")].join(" @"));
+      return Response.json({
+        features: [
+          // A namesake far away, then the town, then the venue.
+          {
+            geometry: { coordinates: [-58.4, -34.6] },
+            properties: { name: "La Pasiva", type: "house", city: "Buenos Aires" },
+          },
+          {
+            geometry: { coordinates: [-56.2, -34.9] },
+            properties: { name: "Montevideo", type: "city" },
+          },
+          {
+            geometry: { coordinates: [-56.15, -34.91] },
+            properties: {
+              name: "La Pasiva",
+              street: "Bulevar España",
+              housenumber: "2511",
+              city: "Montevideo",
+              type: "house",
+            },
+          },
+        ],
+      });
+    });
+    const res = await handle(
+      req({ spots: ["La Pasiva"] }),
+      env,
+      vi.fn().mockResolvedValue(undefined),
+    );
+    expect(await res.json()).toEqual({
+      ok: true,
+      spots: [
+        {
+          text: "La Pasiva",
+          minutes: null,
+          suggested: 13,
+          basis: "La Pasiva, Bulevar España 2511, Montevideo",
+        },
+      ],
+    });
+    expect(named).toEqual(["La Pasiva @-34.8"]);
+  });
+
+  it("still guesses from the address when the name search fails", async () => {
+    places = [{ id: "casa", address: null, lat: -34.8, lon: -56.2, is_home: true }];
+    vi.spyOn(console, "warn").mockImplementationOnce(vi.fn());
+    vi.stubGlobal("fetch", async (url: string) => {
+      const u = new URL(url);
+      if (u.hostname === "photon.komoot.io") return new Response("down", { status: 502 });
+      if (u.hostname === "api.heigit.org") return routes();
+      return u.searchParams.get("q") === "Camacuá 575, Montevideo, Uruguay"
+        ? Response.json([{ lat: "-34.9", lon: "-56.2", place_rank: 30 }])
+        : Response.json([]);
+    });
+    const text = "Sala Camacuá\nCamacuá 575, 11000 Montevideo, Uruguay";
+    const res = await handle(req({ spots: [text] }), env, vi.fn().mockResolvedValue(undefined));
+    expect(await res.json()).toEqual({
+      ok: true,
+      spots: [{ text, minutes: null, suggested: 13, basis: "Camacuá 575, Montevideo, Uruguay" }],
+    });
   });
 });

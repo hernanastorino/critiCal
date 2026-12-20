@@ -36,6 +36,7 @@ interface State {
   mealsFrozenThrough?: string;
   notSubjects?: string[];
   removedSubjects?: string[];
+  subjectChoices?: AppData["subjectChoices"];
   movedEvents?: AppData["movedEvents"];
   tentativeSeen?: AppData["tentativeSeen"];
   tentativeHoldUntil?: number;
@@ -46,6 +47,11 @@ const ms = (iso: string) => Date.parse(iso);
 const iso = (t: number) => new Date(t).toISOString();
 
 type Row = Record<string, unknown>;
+
+/** A row's map pin, when it has a whole one. */
+function pinOf(lat: unknown, lon: unknown): AppEvent["pin"] {
+  return typeof lat === "number" && typeof lon === "number" ? { lat, lon } : undefined;
+}
 
 export const eventOf = (e: Row): AppEvent => ({
   id: `${e.source}:${e.external_id}`,
@@ -59,6 +65,7 @@ export const eventOf = (e: Row): AppEvent => ({
   source: e.source as AppEvent["source"],
   link: (e.link as string) ?? undefined,
   calendarId: e.calendar_id ? `${e.source}:${e.calendar_id}` : undefined,
+  pin: pinOf(e.lat, e.lon),
 });
 
 export const overrideOf = (o: Row): DayOverride => ({
@@ -228,6 +235,7 @@ export function rowsToData(r: {
     ),
     notSubjects: state.notSubjects,
     removedSubjects: state.removedSubjects,
+    subjectChoices: state.subjectChoices,
     movedEvents: state.movedEvents,
     tentativeSeen: state.tentativeSeen,
     tentativeHoldUntil: state.tentativeHoldUntil,
@@ -638,6 +646,7 @@ export function diffData(prev: AppData, next: AppData): Writes {
       prev.mealsFrozenThrough,
       prev.notSubjects,
       prev.removedSubjects,
+      prev.subjectChoices,
       prev.movedEvents,
       prev.tentativeSeen,
       prev.tentativeHoldUntil,
@@ -660,6 +669,7 @@ export function diffData(prev: AppData, next: AppData): Writes {
       next.mealsFrozenThrough,
       next.notSubjects,
       next.removedSubjects,
+      next.subjectChoices,
       next.movedEvents,
       next.tentativeSeen,
       next.tentativeHoldUntil,
@@ -687,6 +697,7 @@ export function diffData(prev: AppData, next: AppData): Writes {
             mealsFrozenThrough: next.mealsFrozenThrough,
             notSubjects: next.notSubjects,
             removedSubjects: next.removedSubjects,
+            subjectChoices: next.subjectChoices,
             movedEvents: next.movedEvents,
             tentativeSeen: next.tentativeSeen,
             tentativeHoldUntil: next.tentativeHoldUntil,

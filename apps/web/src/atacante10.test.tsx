@@ -79,11 +79,11 @@ describe("1. Avance por temas: un límite de partes", () => {
   it("the form says topics cannot be more than the minutes", () => {
     const task = plainTask(120);
     inside(<TaskDetail task={task} onEdit={() => {}} onClose={() => {}} />, withTask(task));
-    set("Temas en total", "500");
-    expect(screen.getByLabelText("Temas en total").getAttribute("aria-invalid")).toBe("true");
+    set("En total (temas)", "500");
+    expect(screen.getByLabelText("En total (temas)").getAttribute("aria-invalid")).toBe("true");
     expect(alerts().join(" ")).toMatch(/120/);
-    set("Temas en total", "120");
-    expect(screen.getByLabelText("Temas en total").getAttribute("aria-invalid")).toBeNull();
+    set("En total (temas)", "120");
+    expect(screen.getByLabelText("En total (temas)").getAttribute("aria-invalid")).toBeNull();
   });
 
   it("the form's parts and the backup share one maximum", () => {
@@ -183,7 +183,7 @@ describe("6. maxDuration de las funciones lentas", () => {
   });
 });
 
-describe("7. Horas para lo detectado", () => {
+describe("7. Tiempo por evaluación", () => {
   it("0 h is an error in the hours field", () => {
     expect(detectedProblem("0", "0")).toMatchObject({ field: "estimate" });
     expect(detectedProblem("2", "0")).toBeNull();
@@ -210,12 +210,12 @@ describe("9. Nueva entrega con dos errores", () => {
   it("announces once, and the fields point at their text", () => {
     inside(<TaskEditor onClose={() => {}} />);
     set("Nombre", "Entrega");
-    set("Horas estimadas", "abc");
-    set("Mínimo (horas)", "xyz");
-    expect(screen.getByLabelText("Horas estimadas").getAttribute("aria-invalid")).toBe("true");
-    expect(screen.getByLabelText("Mínimo (horas)").getAttribute("aria-invalid")).toBe("true");
+    set("Estimación (h)", "abc");
+    set("Mínimo (h)", "xyz");
+    expect(screen.getByLabelText("Estimación (h)").getAttribute("aria-invalid")).toBe("true");
+    expect(screen.getByLabelText("Mínimo (h)").getAttribute("aria-invalid")).toBe("true");
     expect(screen.getAllByRole("alert")).toHaveLength(1);
-    const id = screen.getByLabelText("Horas estimadas").getAttribute("aria-describedby") as string;
+    const id = screen.getByLabelText("Estimación (h)").getAttribute("aria-describedby") as string;
     expect(document.getElementById(id)?.textContent).toMatch(/horas/);
   });
 });

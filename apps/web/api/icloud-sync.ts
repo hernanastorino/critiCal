@@ -161,6 +161,9 @@ export async function syncICloudFor(
             start_at: new Date(e.start).toISOString(),
             end_at: new Date(e.end).toISOString(),
             location: clip(e.location, SYNC_LOCATION_MAX),
+            // Apple's pin for a place picked from Maps; only with a location to go with it.
+            lat: e.location ? (e.pin?.lat ?? null) : null,
+            lon: e.location ? (e.pin?.lon ?? null) : null,
             busy: e.busy,
             tentative: e.tentative,
             all_day: e.allDay,

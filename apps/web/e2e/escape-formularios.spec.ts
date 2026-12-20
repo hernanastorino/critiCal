@@ -152,8 +152,8 @@ const casos: Caso[] = [
     cambiar: cambiarCampo,
   },
   {
-    nombre: "Ajustes: Horas para lo detectado",
-    abrir: (page) => openSettingsPage(page, "Horas para lo detectado"),
+    nombre: "Ajustes: Tiempo por evaluación",
+    abrir: (page) => openSettingsPage(page, "Tiempo por evaluación"),
     vuelve: "Ajustes",
     cambiar: cambiarCampo,
   },
@@ -165,8 +165,8 @@ const casos: Caso[] = [
     },
     vuelve: null,
     cambiar: async (page) => {
-      await sheet(page).getByLabel("Le dediqué (minutos)").fill("90");
-      return async () => expect(sheet(page).getByLabel("Le dediqué (minutos)")).toHaveValue("90");
+      await sheet(page).getByLabel("Le dediqué (min)").fill("90");
+      return async () => expect(sheet(page).getByLabel("Le dediqué (min)")).toHaveValue("90");
     },
   },
   {
@@ -181,8 +181,8 @@ const casos: Caso[] = [
     },
     vuelve: null,
     cambiar: async (page) => {
-      await sheet(page).getByLabel("Le dediqué (minutos)").fill("45");
-      return async () => expect(sheet(page).getByLabel("Le dediqué (minutos)")).toHaveValue("45");
+      await sheet(page).getByLabel("Le dediqué (min)").fill("45");
+      return async () => expect(sheet(page).getByLabel("Le dediqué (min)")).toHaveValue("45");
     },
   },
   {

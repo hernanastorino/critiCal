@@ -59,7 +59,7 @@ test("Enter en los minutos de la Bandeja no salta al buscador de lugar de otra t
   });
   await reload(page);
   await goTab(page, "Bandeja");
-  const minutos = page.getByLabel(/^O minutos desde casa para/).first();
+  const minutos = page.getByLabel(/^O desde casa \(min\) para/).first();
   await minutos.fill("15");
   await minutos.press("Enter");
   const enfocado = await page.evaluate(() => {

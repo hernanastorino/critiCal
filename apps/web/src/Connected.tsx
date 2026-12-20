@@ -877,7 +877,10 @@ function AutoLocate({ client, flush }: { client: SupabaseClient; flush: () => Pr
         // The server reads the home from the database: a home just saved must be there.
         // A save that did not go through is not the address's fault.
         if (!(await flush())) return cool(false);
-        const r = await timeSpots(client, texts);
+        const r = await timeSpots(
+          client,
+          batch.map((u) => ({ text: u.text, pin: u.event.pin })),
+        );
         // Timed from a home that is no longer this one: ask again for the current one.
         if (currentHome.current !== asked) return;
         if (r.ok && r.spots) {

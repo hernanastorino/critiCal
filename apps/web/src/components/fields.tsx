@@ -1,15 +1,12 @@
 // Small pieces shared by the forms of Ajustes.
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { parseHoursText } from "../format.js";
+import { TextField, type Unit } from "./ui/field.js";
 
 /** What is typed and not saved yet: it stays until saved, even if Ajustes is closed. */
 export function Unsaved({ show = true }: { show?: boolean }) {
   // Always there, empty until needed: the button under it does not move with the first letter.
-  return (
-    <p className="meta" style={{ margin: "6px 0 0" }}>
-      {show ? "Cambios sin guardar" : " "}
-    </p>
-  );
+  return <p className="meta unsaved">{show ? "Cambios sin guardar" : " "}</p>;
 }
 
 /**
@@ -31,10 +28,14 @@ export function useFocusInvalid(): (from: Element | null) => void {
   const [n, setN] = useState(0);
   const root = useRef<Element | null>(null);
   useEffect(() => {
-    if (n) focusFirstInvalid(root.current);
+    // The nearest box around the button that holds an invalid field: the button may sit in
+    // its own group (Actions), apart from the fields.
+    for (let box = root.current?.parentElement; n && box; box = box.parentElement) {
+      if (focusFirstInvalid(box)) return;
+    }
   }, [n]);
   return (from) => {
-    root.current = from?.parentElement ?? null;
+    root.current = from;
     setN((c) => c + 1);
   };
 }
@@ -57,6 +58,10 @@ export const clampMinutes = (v: string, min: number, max: number) => {
 export const toHours = (m: number) => String(Math.round((m / 60) * 100) / 100);
 export const fromHours = (v: string) => Math.max(0, Math.round(parseHoursText(v) * 60) || 0);
 
+/**
+ * A field of Ajustes: the app's one TextField (components/ui/field.tsx) with the props these
+ * forms share. A quantity passes its `unit`, drawn inside the box, never in the label.
+ */
 export function Field({
   label,
   name,
@@ -66,8 +71,10 @@ export function Field({
   invalid,
   errorId = "week-error",
   help,
-  helpId: outerHelpId,
+  helpId,
   hours,
+  unit,
+  className,
 }: {
   label: string;
   /** What a screen reader says when several fields share the same visible label. */
@@ -79,38 +86,33 @@ export function Field({
   invalid?: boolean;
   /** The id of the error text shown for it. */
   errorId?: string;
-  /** A short line under the field for what its label does not say (what it is for, an example). */
+  /** A short line under the field, only for what its label cannot say. */
   help?: string;
   /** The id of a help line shown apart from the field (a full row under its pair in a grid). */
   helpId?: string;
   /** An hours field: it reads «3h15» and «3:15», so it opens the text keyboard, not the numeric one. */
   hours?: boolean;
+  /** The unit of the quantity, inside the field at the right. */
+  unit?: Unit;
+  className?: string;
 }) {
-  const ownHelpId = useId();
-  const helpId = outerHelpId ?? ownHelpId;
-  const inputId = useId();
-  const box = (children: React.ReactNode) =>
-    help ? <div className="field-with-help">{children}</div> : children;
-  return box(
-    <>
-      <label className="field" htmlFor={inputId}>
-        <span>{label}</span>
-        <input
-          id={inputId}
-          type={type}
-          aria-label={name}
-          inputMode={type === "text" ? (hours ? "text" : "numeric") : undefined}
-          value={value}
-          onChange={onChange}
-          aria-invalid={invalid ? true : undefined}
-          aria-describedby={describedBy(
-            invalid ? errorId : undefined,
-            help || outerHelpId ? helpId : undefined,
-          )}
-        />
-      </label>
-      {help && <Help id={helpId} text={help} />}
-    </>,
+  // Hours take «1h 30»; any other text field here holds a plain number.
+  const textMode = hours ? "text" : "numeric";
+  return (
+    <TextField
+      label={label}
+      name={name}
+      type={type}
+      value={value}
+      onChange={onChange}
+      invalid={invalid}
+      errorId={errorId}
+      help={help}
+      describedBy={helpId}
+      unit={unit}
+      className={className}
+      inputMode={type === "text" ? textMode : undefined}
+    />
   );
 }
 
@@ -137,7 +139,7 @@ export function ProblemSlot({ children }: { children: React.ReactNode }) {
 
 export function Problem({ id, text }: { id: string; text: string | null }) {
   return text ? (
-    <p id={id} className="meta" role="alert" style={{ color: "var(--critical)" }}>
+    <p id={id} className="meta problem" role="alert">
       {text}
     </p>
   ) : null;

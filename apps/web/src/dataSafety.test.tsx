@@ -209,8 +209,8 @@ describe("the silo form says what is wrong, beside the field", { timeout: 30_000
     pickMateria();
     return {
       name: screen.getByLabelText("Nombre"),
-      estimate: screen.getByLabelText("Horas estimadas"),
-      minimum: screen.getByLabelText("Mínimo (horas)"),
+      estimate: screen.getByLabelText("Estimación (h)"),
+      minimum: screen.getByLabelText("Mínimo (h)"),
       save: screen.getByRole("button", { name: "Guardar" }) as HTMLButtonElement,
     };
   }
