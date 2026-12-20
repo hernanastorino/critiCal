@@ -31,6 +31,9 @@ beforeEach(() => {
   localStorage.clear();
   localStorage.setItem("critical.mode", "demo");
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  // jsdom 31.2 implements pointer capture and throws for the synthetic pointers of fireEvent,
+  // which are never active; the other drag tests stub it the same way.
+  HTMLElement.prototype.setPointerCapture = vi.fn();
 });
 afterEach(() => {
   vi.useRealTimers();
