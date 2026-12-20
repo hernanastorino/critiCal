@@ -1192,10 +1192,8 @@ function SplitCard({ routine, from }: { routine: Activity; from: Activity }) {
   const { data } = useStore();
   const answer = useUndoable();
   const silos = data.tasks.filter((t) => t.activityId === from.id);
-  const rest =
-    silos.length === 0
-      ? ", sin nada más"
-      : `, con ${silos.length === 1 ? "su silo" : `sus ${silos.length} silos`}`;
+  const its = silos.length === 1 ? "su silo" : `sus ${silos.length} silos`;
+  const rest = silos.length === 0 ? ", sin nada más" : `, con ${its}`;
   return (
     <div className="card" data-block-id={routine.id} style={{ ["--c" as string]: routine.color }}>
       <div className="title">{routine.name}</div>
@@ -1208,13 +1206,13 @@ function SplitCard({ routine, from }: { routine: Activity; from: Activity }) {
         <button
           type="button"
           className="btn small"
-          onClick={() =>
+          onClick={() => {
             answer(
               `${clipName(from.name)} sigue en Materias`,
               { type: "keepSplit", routine: routine.id },
               ["routineSplits"],
-            )
-          }
+            );
+          }}
         >
           Dejar la materia
         </button>
@@ -1223,7 +1221,7 @@ function SplitCard({ routine, from }: { routine: Activity; from: Activity }) {
           className="btn small danger"
           onClick={() => {
             answer(
-              `${clipName(from.name)} eliminada${silos.length ? `, con ${silos.length === 1 ? "su silo" : `sus ${silos.length} silos`}` : ""}`,
+              `${clipName(from.name)} eliminada${silos.length === 0 ? "" : `, con ${its}`}`,
               { type: "deleteActivity", activityId: from.id },
               [...GONE_KEYS, "removedSubjects", "routineSplits"],
               { tasks: silos },
@@ -1233,9 +1231,7 @@ function SplitCard({ routine, from }: { routine: Activity; from: Activity }) {
             for (const t of silos) dropEditorDraftOf(t.id);
           }}
         >
-          {silos.length === 0
-            ? "Borrar la materia"
-            : `Borrar la materia y ${silos.length === 1 ? "su silo" : `sus ${silos.length} silos`}`}
+          {silos.length === 0 ? "Borrar la materia" : `Borrar la materia y ${its}`}
         </button>
       </div>
     </div>

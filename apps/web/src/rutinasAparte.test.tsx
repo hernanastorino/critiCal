@@ -172,14 +172,14 @@ describe("la Bandeja pregunta una vez por la materia", () => {
   const openInbox = (data: AppData = bound()) => {
     render(<App fixedNow={NOW} initial={() => data} />);
     fireEvent.click(screen.getByRole("button", { name: /^Bandeja/ }));
-    return screen.getByText("Ir a ver a la abuela").closest(".card") as HTMLElement;
   };
 
   it("«Dejar la materia» deja todo y no vuelve a preguntar", () => {
-    const card = openInbox();
-    expect(card.textContent).toContain("Ahora es una rutina aparte");
-    expect(card.textContent).toContain("Antes colgaba de Cálculo II");
-    fireEvent.click(within(card).getByRole("button", { name: "Dejar la materia" }));
+    openInbox();
+    expect(
+      screen.getByText(/Ahora es una rutina aparte.*Antes colgaba de Cálculo II/),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Dejar la materia" }));
     expect(screen.queryByText("Rutinas aparte")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /^Semana/ }));
     fireEvent.click(screen.getByLabelText("Ajustes"));
@@ -190,8 +190,8 @@ describe("la Bandeja pregunta una vez por la materia", () => {
   });
 
   it("«Borrar la materia» la borra con lo suyo, deja la rutina y se puede deshacer", () => {
-    const card = openInbox();
-    fireEvent.click(within(card).getByRole("button", { name: "Borrar la materia y su silo" }));
+    openInbox();
+    fireEvent.click(screen.getByRole("button", { name: "Borrar la materia y su silo" }));
     expect(screen.queryByText("Rutinas aparte")).toBeNull();
     expect(screen.getByText(/Cálculo II eliminada, con su silo/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Deshacer" }));

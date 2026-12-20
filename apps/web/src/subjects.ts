@@ -196,7 +196,7 @@ const isStudyOf = (t: AppTask, a: Activity) => !!t.study || t.title === studyTit
  */
 function holdsRoutines(data: AppData, a: Activity): boolean {
   if (a.kind === "materia") return true;
-  if (a.kind || hasClasses(data) || isNoSubject(a)) return false;
+  if (a.kind !== undefined || hasClasses(data) || isNoSubject(a)) return false;
   // One of no kind with nothing but habits (a gym from before rutinas) is a rutina already
   // (`habitsAsRoutines`), not a materia: it is left as it is.
   const own = data.tasks.filter((t) => t.activityId === a.id);
@@ -233,33 +233,18 @@ export function splitRoutines(data: AppData, owner?: string): AppData {
   const bound = boundRoutines(data);
   const has = new Set(data.activities.map((a) => a.id));
   const asked = data.routineSplits;
-  const live = asked?.filter((s) => has.has(s.routine) && has.has(s.from));
+  const live = asked?.filter((s) => has.has(s.routine) && has.has(s.from)) ?? [];
   if (bound.length === 0) {
-    if (!asked || live?.length === asked.length) return data;
-    return { ...data, routineSplits: live && live.length > 0 ? live : undefined };
+    if (!asked || live.length === asked.length) return data;
+    return { ...data, routineSplits: live.length > 0 ? live : undefined };
   }
   let activities = data.activities;
-  const splits: RoutineSplit[] = [...(live ?? [])];
+  const splits: RoutineSplit[] = [...live];
   const moved = new Map<string, string>();
   for (const { task, from } of bound) {
     const id = splitRoutineId(task.id, owner);
-    if (!activities.some((a) => a.id === id)) {
-      const minutes = task.sessionMinutes ?? 60;
-      const name = (task.title.trim() || from.name).slice(0, NAME_MAX);
-      activities = [
-        ...activities,
-        {
-          id,
-          name,
-          color: nextColor(activities),
-          academic: false,
-          kind: "rutina",
-          // The limits a new routine of those minutes gets (`saveRoutine`).
-          maxSessionMinutes: Math.max(minutes, 30),
-          minBlockMinutes: Math.min(minutes, 60),
-        },
-      ];
-    }
+    if (!activities.some((a) => a.id === id))
+      activities = [...activities, routineOf(task, from, id, activities)];
     moved.set(task.id, id);
     if (!splits.some((s) => s.routine === id)) splits.push({ routine: id, from: from.id });
   }
@@ -268,6 +253,21 @@ export function splitRoutines(data: AppData, owner?: string): AppData {
     return id ? fitRoutine({ ...t, activityId: id }) : t;
   });
   return { ...data, activities, tasks, routineSplits: splits };
+}
+
+/** The rutina a habit of a materia becomes: its name, and the limits `saveRoutine` gives those minutes. */
+function routineOf(task: AppTask, from: Activity, id: string, taken: Activity[]): Activity {
+  const minutes = task.sessionMinutes ?? 60;
+  const title = task.title.trim();
+  return {
+    id,
+    name: (title.length > 0 ? title : from.name).slice(0, NAME_MAX),
+    color: nextColor(taken),
+    academic: false,
+    kind: "rutina",
+    maxSessionMinutes: Math.max(minutes, 30),
+    minBlockMinutes: Math.min(minutes, 60),
+  };
 }
 
 /** The rutinas that came out of a materia still there, for the Bandeja to ask about it once. */
