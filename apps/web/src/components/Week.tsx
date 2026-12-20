@@ -1271,9 +1271,8 @@ export function Week({
               Arrastrá un bloque para moverlo.
             </span>
             <span className="edit-hint-long">
-              Arrastrá los bloques a donde quieras, o con el bloque enfocado usá las flechas del
-              teclado. Quedan fijados y el resto se reacomoda. Las comidas se mueven igual, solo
-              dentro de su día.
+              Arrastrá los bloques o usá las flechas del teclado. Quedan fijados y el resto se
+              reacomoda.
             </span>
           </span>
           <button

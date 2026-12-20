@@ -773,9 +773,7 @@ export function Settings({
                 <h3>
                   <I.sun /> Hoy
                 </h3>
-                <p className="meta">
-                  Si te levantaste o te vas a acostar a otra hora, el día se reacomoda.
-                </p>
+                <p className="meta">Si cambia, el día se reacomoda.</p>
                 <FieldRow>
                   <TextField
                     label="Me levanté a las"
