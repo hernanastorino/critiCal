@@ -314,12 +314,8 @@ describe("Ajustes › Materias", () => {
 
   it("lists this cuatrimestre's materias and keeps the others behind «Ver anteriores (2)»", () => {
     screenOf(term());
-    const heads = () =>
-      [...document.querySelectorAll<HTMLElement>("[data-activity-head]")].map(
-        (e) => `${e.textContent}`,
-      );
-    expect(heads().some((t) => t.includes("Redes"))).toBe(true);
-    expect(heads().some((t) => t.includes("Álgebra"))).toBe(false);
+    expect(screen.getByRole("button", { name: /Redes/ })).toBeTruthy();
+    expect(screen.queryByText(/Álgebra/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Ver anteriores (2)" }));
     const past = screen.getByRole("region", { name: "Materias anteriores" });
     expect(within(past).getByText("Álgebra Lineal")).toBeTruthy();
