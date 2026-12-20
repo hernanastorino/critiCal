@@ -67,9 +67,16 @@ describe("app", () => {
     expect(title().textContent).toBe("2 – 8 nov");
     expect(title().className).toContain("current");
     fireEvent.click(screen.getByLabelText("Semana siguiente"));
-    expect(title().textContent).toBe("9 – 15 nov");
+    expect(title().textContent).toBe("9 – 15 novIr a hoy");
     expect(title().className).not.toContain("current");
     fireEvent.click(screen.getByLabelText("Semana anterior"));
+    expect(title().className).toContain("current");
+    expect(title().textContent).toBe("2 – 8 nov");
+    // From any other week, a tap on the title goes back to this one (and its line goes away).
+    fireEvent.click(screen.getByLabelText("Semana siguiente"));
+    fireEvent.click(screen.getByLabelText("Semana siguiente"));
+    fireEvent.click(screen.getByRole("button", { name: "16 – 22 nov. Ir a hoy" }));
+    expect(title().textContent).toBe("2 – 8 nov");
     expect(title().className).toContain("current");
   });
 
@@ -77,8 +84,8 @@ describe("app", () => {
     renderApp();
     const title = () => screen.getByRole("heading", { level: 1 });
     for (let i = 0; i < 52; i++) fireEvent.click(screen.getByLabelText("Semana anterior"));
-    expect(title().textContent).toBe("3 – 9 nov2025");
-    expect(screen.getByLabelText("3 – 9 nov 2025. Volver a esta semana")).toBeTruthy();
+    expect(title().textContent).toBe("3 – 9 nov2025 · Ir a hoy");
+    expect(screen.getByLabelText("3 – 9 nov 2025. Ir a hoy")).toBeTruthy();
     fireEvent.click(screen.getByTitle("Volver a esta semana"));
     expect(title().textContent).toBe("2 – 8 nov");
   });

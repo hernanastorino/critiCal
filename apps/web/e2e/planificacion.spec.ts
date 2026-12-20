@@ -42,7 +42,7 @@ test.describe("planificación semanal un domingo", () => {
 
     // La semana siguiente tiene las 3 sesiones de Gym, cada una un día distinto.
     await page.getByRole("button", { name: "Semana siguiente" }).click();
-    await expect(page.getByRole("button", { name: /Volver a esta semana/ })).toContainText("23");
+    await expect(page.getByRole("button", { name: /Ir a hoy/ })).toContainText("23");
     const gym = async () => {
       const labels = await page
         .getByTestId("week")
