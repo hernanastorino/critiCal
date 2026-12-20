@@ -106,6 +106,9 @@ export function withNewIds(d: AppData, fresh: () => string = newId): AppData {
     ...(d.subjectChoices && {
       subjectChoices: d.subjectChoices.map((c) => ({ ...c, id: id(c.id) })),
     }),
+    ...(d.routineSplits && {
+      routineSplits: d.routineSplits.map((r) => ({ routine: id(r.routine), from: id(r.from) })),
+    }),
     ...(d.planHistory && {
       planHistory: d.planHistory.map((v) => ({
         ...v,

@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useSync } from "../Connected.js";
 import { subjectName, visibleEvents } from "../calendars.js";
+import { dropDrafts, dropEditorDraftOf } from "../drafts.js";
 import {
   type Activity,
   localParts,
@@ -49,8 +50,8 @@ import {
 } from "../planning.js";
 import { hoursRange, preferenceMisfits } from "../preferredHours.js";
 import { hoursTooShort } from "../routineHours.js";
-import { useStore } from "../store.js";
-import { newClassTitles, unassignedTasks, unsortedActivities } from "../subjects.js";
+import { GONE_KEYS, useStore } from "../store.js";
+import { newClassTitles, pendingSplits, unassignedTasks, unsortedActivities } from "../subjects.js";
 import { BlockSheet } from "./BlockSheet.js";
 import { Problem } from "./fields.js";
 import { HeaderSettings } from "./HeaderSettings.js";
@@ -195,6 +196,7 @@ export function Inbox({
   const classes = newClassTitles(data);
   const unassigned = unassignedTasks(data);
   const unsorted = unsortedActivities(data);
+  const splits = pendingSplits(data);
   const misfits = preferenceMisfits(data);
   const offers = mealOffers(data, now);
   // Only decisions something can still be undone in (free-time ones never had tasks),
@@ -404,6 +406,11 @@ export function Inbox({
               Nueva materia: {subjectName(t.title)}
             </button>
           </div>
+        ))}
+
+        {splits.length > 0 && <div className="section-title">Rutinas aparte</div>}
+        {splits.map(({ routine, from }) => (
+          <SplitCard key={routine.id} routine={routine} from={from} />
         ))}
 
         {unsorted.length > 0 && <div className="section-title">Ordenar tus actividades</div>}
@@ -1173,6 +1180,64 @@ function LateNightCard({ late }: { late: NonNullable<ReturnType<typeof lateNight
         </button>
       </FieldRow>
       <Problem id={errorId} text={problem} />
+    </div>
+  );
+}
+
+/**
+ * A rutina that came out of the materia it hung from (SPEC §18, «Rutinas aparte»): it already
+ * stands alone; the person says whether the materia stays or goes (with what is left of it).
+ */
+function SplitCard({ routine, from }: { routine: Activity; from: Activity }) {
+  const { data } = useStore();
+  const answer = useUndoable();
+  const silos = data.tasks.filter((t) => t.activityId === from.id);
+  const rest =
+    silos.length === 0
+      ? ", sin nada más"
+      : `, con ${silos.length === 1 ? "su silo" : `sus ${silos.length} silos`}`;
+  return (
+    <div className="card" data-block-id={routine.id} style={{ ["--c" as string]: routine.color }}>
+      <div className="title">{routine.name}</div>
+      <p className="meta">
+        Ahora es una rutina aparte, en Ajustes › Rutinas, con sus veces por semana y lo que ya
+        hiciste. Antes colgaba de {from.name}, que sigue en Materias{rest}. ¿La borrás y te quedás
+        solo con la rutina?
+      </p>
+      <div className="row">
+        <button
+          type="button"
+          className="btn small"
+          onClick={() =>
+            answer(
+              `${clipName(from.name)} sigue en Materias`,
+              { type: "keepSplit", routine: routine.id },
+              ["routineSplits"],
+            )
+          }
+        >
+          Dejar la materia
+        </button>
+        <button
+          type="button"
+          className="btn small danger"
+          onClick={() => {
+            answer(
+              `${clipName(from.name)} eliminada${silos.length ? `, con ${silos.length === 1 ? "su silo" : `sus ${silos.length} silos`}` : ""}`,
+              { type: "deleteActivity", activityId: from.id },
+              [...GONE_KEYS, "removedSubjects", "routineSplits"],
+              { tasks: silos },
+            );
+            // What was being typed for it, or for its silos, goes with it.
+            dropDrafts(`activity:${from.id}`);
+            for (const t of silos) dropEditorDraftOf(t.id);
+          }}
+        >
+          {silos.length === 0
+            ? "Borrar la materia"
+            : `Borrar la materia y ${silos.length === 1 ? "su silo" : `sus ${silos.length} silos`}`}
+        </button>
+      </div>
     </div>
   );
 }

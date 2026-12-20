@@ -191,10 +191,15 @@ export function TaskEditor({
   // A new habit is a routine: the form is Ajustes > Rutinas', saved by the same code.
   const newRoutine = !task && kind === "habit";
   const routineDraft = useRoutineDraft(`${SHEET_PREFIX}routine`);
-  // Rutinas have no parciales or entregas: they are offered for a habit only (or when the
-  // task already belongs to one).
-  const choices = offered.filter(
-    (a) => kind === "habit" || a.kind !== "rutina" || a.id === task?.activityId,
+  // A rutina stands on its own (SPEC §18, «Rutinas aparte»): its habit is never moved under a
+  // materia, nor anything else under it (rutinas have no parciales or entregas). The rest
+  // (entregas, a materia's weekly study) go to materias only.
+  const ownRoutineId = data.activities.find(
+    (a) => a.id === task?.activityId && a.kind === "rutina",
+  )?.id;
+  const routineHabit = !!ownRoutineId && kind === "habit";
+  const choices = offered.filter((a) =>
+    routineHabit ? a.id === ownRoutineId : a.kind !== "rutina" || a.id === task?.activityId,
   );
   // With several to pick from, none is chosen for the person: «» until they do.
   const fallback =
@@ -752,27 +757,31 @@ export function TaskEditor({
                 role={alertRole}
               />
             )}
-            <SelectField
-              label="Materia o actividad"
-              value={activityId}
-              invalid={tried && activityMissing}
-              errorId="pick-error"
-              onChange={(e) => setActivityId(e.target.value)}
-            >
-              {activityMissing && (
-                <option value="" disabled>
-                  Elegí…
-                </option>
-              )}
-              {choices.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name}
-                </option>
-              ))}
-              <option value="new">+ Nueva…</option>
-            </SelectField>
-            {tried && activityMissing && (
-              <FieldError id="pick-error" text="Elegí la materia" role={alertRole} />
+            {!routineHabit && (
+              <>
+                <SelectField
+                  label="Materia o actividad"
+                  value={activityId}
+                  invalid={tried && activityMissing}
+                  errorId="pick-error"
+                  onChange={(e) => setActivityId(e.target.value)}
+                >
+                  {activityMissing && (
+                    <option value="" disabled>
+                      Elegí…
+                    </option>
+                  )}
+                  {choices.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.name}
+                    </option>
+                  ))}
+                  <option value="new">+ Nueva…</option>
+                </SelectField>
+                {tried && activityMissing && (
+                  <FieldError id="pick-error" text="Elegí la materia" role={alertRole} />
+                )}
+              </>
             )}
             {activityId === "new" && (
               <TextField

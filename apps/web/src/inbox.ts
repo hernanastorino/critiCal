@@ -22,7 +22,7 @@ import {
   routineShortfalls,
 } from "./planning.js";
 import { preferenceMisfits } from "./preferredHours.js";
-import { newClassTitles, unassignedTasks, unsortedActivities } from "./subjects.js";
+import { newClassTitles, pendingSplits, unassignedTasks, unsortedActivities } from "./subjects.js";
 
 /** The verb of a meal, as the Bandeja says it: «Sin lugar para almorzar». */
 export const EAT: Record<MealKind, string> = {
@@ -98,6 +98,9 @@ function subjectCards(data: AppData): InboxCard[] {
     cards.push({ title: t.title, detail: "¿De qué materia es?" });
   for (const a of unsortedActivities(data)) {
     cards.push({ title: a.name, detail: "Ordenar tus actividades", color: a.color });
+  }
+  for (const { routine } of pendingSplits(data)) {
+    cards.push({ title: routine.name, detail: "Rutina aparte", color: routine.color });
   }
   for (const t of data.tasks.filter((x) => x.needsReview && x.status === "active")) {
     cards.push({

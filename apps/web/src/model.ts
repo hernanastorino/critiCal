@@ -303,6 +303,11 @@ export interface AppData {
    */
   subjectChoices?: SubjectChoice[];
   /**
+   * Rutinas that came out of a materia they used to hang from (SPEC §18, «Rutinas aparte»):
+   * the Bandeja asks once whether that materia can go. Answered, the entry goes.
+   */
+  routineSplits?: RoutineSplit[];
+  /**
    * The saved bus routes (SPEC §15) as a backup file carries them (SPEC §18.20). They live
    * in their own table: the store never holds them, only the file and the import do.
    */
@@ -473,6 +478,12 @@ export function stableId(seed: string): string {
     .join("");
   // Version 8 ("custom") and RFC 4122 variant bits, so it is a valid UUID.
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-8${hex.slice(13, 16)}-${((Number.parseInt(hex[16] ?? "0", 16) & 3) | 8).toString(16)}${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+}
+
+/** A rutina (`routine`) taken out of the materia it hung from (`from`), both activity ids. */
+export interface RoutineSplit {
+  routine: string;
+  from: string;
 }
 
 export function newId(): string {
