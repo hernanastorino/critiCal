@@ -113,6 +113,7 @@ import {
   studyTitle,
   validRoutine,
 } from "./subjects.js";
+import { choose } from "./subjectTerm.js";
 import { hold } from "./updates.js";
 
 /**
@@ -185,6 +186,8 @@ export type Action =
   | { type: "saveActivity"; activity: Activity; now: number }
   /** A materia (or routine) goes away with everything of it: silos, check-ins, blocks. */
   | { type: "deleteActivity"; activityId: string; now: number }
+  /** A materia kept in the lists or sent to «Anteriores» by hand (SPEC §18, «Materias anteriores»). */
+  | { type: "subjectShown"; activityId: string; shown: boolean; now: number }
   /** Takes back a `deleteActivity`: what it removed, as it was. */
   | { type: "restoreActivity"; removed: RemovedActivity; now: number }
   /**
@@ -1243,6 +1246,9 @@ function apply(data: AppData, action: Action): AppData {
       });
       return refresh({ ...next, tasks }, now);
     }
+    case "subjectShown":
+      if (!data.activities.some((a) => a.id === action.activityId)) return data;
+      return refresh(choose(data, action.activityId, action.shown, now), now);
     case "saveActivity": {
       const old = data.activities.find((a) => a.id === action.activity.id);
       // A second tap on «Agregar» (a new id, the same name) does not add it twice.
@@ -2389,6 +2395,8 @@ function sortingLabel(
       return `cambiar estudio semanal de ${activity(action.activityId)}`;
     case "unarchive":
       return `recuperar ${task(action.taskId)}`;
+    case "subjectShown":
+      return `${action.shown ? "volver a mostrar" : "pasar a anteriores"} ${activity(action.activityId)}`;
     default:
       return settingLabel(action, task);
   }

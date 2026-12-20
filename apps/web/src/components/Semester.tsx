@@ -8,6 +8,7 @@ import { dateError, deadlineMaxYear, isBlank, stripInvisible, TITLE_MAX } from "
 import { type AppTask, newId, nextColor } from "../model.js";
 import { useStore } from "../store.js";
 import { hasClasses, sameName, subjectsOf } from "../subjects.js";
+import { isPastSubject, withoutPast } from "../subjectTerm.js";
 import { focusFirstInvalid, Problem, useFocusInvalid } from "./fields.js";
 import { Section, useSectionOpen } from "./Section.js";
 import { useToast } from "./Toast.js";
@@ -55,7 +56,8 @@ export function Semester() {
     weeklyDirty ||
     examDirty;
   const holidaysOn = data.preferences?.holidaysOff !== false;
-  const subjects = subjectsOf(data);
+  // The parcial is for a materia of this cuatrimestre: the ones in «Anteriores» are not offered.
+  const subjects = withoutPast(data, subjectsOf(data), now);
   // A kept draft may name a materia that is gone since.
   const exam = subjects.some((a) => a.id === typedExam.activityId)
     ? typedExam
@@ -93,7 +95,10 @@ export function Semester() {
   const prefs = (patch: Partial<NonNullable<typeof data.preferences>>) =>
     dispatch({ type: "preferences", preferences: { ...data.preferences, ...patch } });
 
-  const repeated = data.activities.some((a) => sameName(a.name, subject));
+  const same = data.activities.find((a) => sameName(a.name, subject));
+  // A materia of an earlier cuatrimestre taken again: «Agregar» brings it back (SPEC §18).
+  const again = same && isPastSubject(data, same.id, now) ? same : undefined;
+  const repeated = !!same && !again;
   const subjectField = useRef<HTMLInputElement>(null);
   // Blank means no weekly silo; otherwise a figure of at most a whole week (as in Materias).
   const hoursNum = parseHoursText(weekly);
@@ -136,6 +141,25 @@ export function Semester() {
       return;
     }
     if (repeated) return;
+    if (again) {
+      const minutes = Math.round(parseHoursText(weekly) * 60);
+      dispatch({
+        type: "batch",
+        label: `volver a mostrar ${clipName(again.name, 24)}`,
+        actions: [
+          { type: "subjectShown", activityId: again.id, shown: true },
+          ...(weekly.trim()
+            ? [{ type: "weeklyStudy" as const, activityId: again.id, minutes }]
+            : []),
+        ],
+      });
+      setSubject("");
+      setWeekly("");
+      setNameTried(false);
+      toast.show(`${clipName(again.name)} volvió de Anteriores`);
+      subjectField.current?.focus();
+      return;
+    }
     const activity = {
       id: newId(),
       name,
@@ -334,6 +358,12 @@ export function Semester() {
             id="semester-name-error"
             text={repeated && subject.trim() ? "Ya hay una materia o rutina con ese nombre." : null}
           />
+          {again && subject.trim() && (
+            <p className="meta">
+              {clipName(again.name)} está en Anteriores: «Agregar materia» la vuelve a mostrar, con
+              lo que tenía.
+            </p>
+          )}
           <Actions>
             <button
               type="button"

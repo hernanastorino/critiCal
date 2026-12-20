@@ -452,6 +452,13 @@ const routeOk: Ok = (r, d) => {
   );
 };
 
+/** A materia kept in the lists or sent to «Anteriores» by hand, until a date. */
+const subjectChoiceTests: Test[] = [
+  ["id", str],
+  ["shown", bool],
+  ["until", isRealDate],
+];
+
 /** How an optional top-level key is read: a list or an object of entries, or one value. */
 type Kind = "list" | "record" | "value";
 /** Optional top-level keys: `[key, kind, valid entry, what it is, for the notice]`. */
@@ -470,6 +477,7 @@ const extras: Extra[] = [
   ["noTravel", "list", text, "lugares sin traslado"],
   ["notSubjects", "list", text, "clases que no son materia"],
   ["removedSubjects", "list", text, "materias eliminadas"],
+  ["subjectChoices", "list", shape(subjectChoiceTests), "materias mostradas u ocultadas a mano"],
   ["busRoutes", "list", routeOk, "rutas de ómnibus"],
   ["freeTimeUntil", "value", instant, "tiempo libre permitido"],
   ["relaxContextUntil", "value", instant, "permiso de cambiar de materia"],

@@ -10,5 +10,5 @@
   "impossible": [
     "entrega-corta"
   ],
-  "recommendations": "1c1db7e9e93f"
+  "recommendations": "0a9259d078d2"
 }

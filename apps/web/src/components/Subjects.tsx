@@ -4,9 +4,10 @@ import type { Activity } from "../engine.js";
 import { clipName, minutesToHhmm, parseClock, parseHoursText } from "../format.js";
 import { useFreshSave } from "../freshSave.js";
 import { isBlank, NAME_MAX, stripInvisible } from "../limits.js";
-import { nextColor, PALETTE } from "../model.js";
+import { nextColor, PALETTE, type PlanVersion } from "../model.js";
 import { type RemovedActivity, removedWith, useStore } from "../store.js";
 import { sameName, studyOf, subjectsOf } from "../subjects.js";
+import { isTermSubject, pastSubjectIds } from "../subjectTerm.js";
 import {
   clampMinutes,
   Field,
@@ -146,14 +147,33 @@ export function ActivitySettings({
   /** A row that starts open (the Bandeja sends you to edit a routine). */
   openId?: string;
 }) {
-  const { data, dispatch } = useStore();
+  const { data, now, dispatch } = useStore();
   const toast = useToast();
   // A routine left without its silo (old data) is not in «Rutinas» and not here either.
-  const subjects = data.activities.filter(
+  const all = data.activities.filter(
     (a) =>
       a.kind !== "rutina" ||
       data.tasks.some((t) => t.activityId === a.id && t.kind === "habit" && t.status === "active"),
   );
+  // Materias with nothing ahead go to «Anteriores» (SPEC §18): out of the list, a tap away.
+  const pastIds = pastSubjectIds(data, now);
+  const subjects = all.filter((a) => !pastIds.has(a.id));
+  const past = all.filter((a) => pastIds.has(a.id));
+  const [showPast, setShowPast] = useState(false);
+  const show = (a: Activity, shown: boolean) => {
+    let made: PlanVersion | undefined;
+    dispatch({ type: "subjectShown", activityId: a.id, shown }, (after) => {
+      made = after.planHistory?.at(-1);
+    });
+    toast.show(
+      shown ? `${clipName(a.name)} volvió a Materias` : `${clipName(a.name)} pasó a Anteriores`,
+      {
+        undo: () => {
+          if (made) dispatch({ type: "undoPlan", only: made });
+        },
+      },
+    );
+  };
   /** Where focus goes once a row is gone: the next (or previous) row, else the empty note. */
   const [focusId, setFocusId] = useState<string | null>(null);
   useEffect(() => {
@@ -207,8 +227,9 @@ export function ActivitySettings({
       <p className="meta">Cada una tiene su color en la semana y en los silos.</p>
       {subjects.length === 0 && (
         <p className="meta" id="subjects-empty" tabIndex={-1}>
-          No tenés materias ni rutinas. Las materias se crean en «Inicio de cuatrimestre» y las
-          rutinas en «Rutinas».
+          {past.length > 0
+            ? "No tenés materias de este cuatrimestre. Las de antes están en «Ver anteriores»; las nuevas se crean en «Inicio de cuatrimestre»."
+            : "No tenés materias ni rutinas. Las materias se crean en «Inicio de cuatrimestre» y las rutinas en «Rutinas»."}
         </p>
       )}
       {subjects.length === 0 && onOpen && (
@@ -234,8 +255,61 @@ export function ActivitySettings({
         </Actions>
       )}
       {subjects.map((a) => (
-        <ActivityRow key={a.id} activity={a} open0={a.id === openId} onRemove={() => remove(a)} />
+        <ActivityRow
+          key={a.id}
+          activity={a}
+          open0={a.id === openId}
+          onRemove={() => {
+            remove(a);
+          }}
+          onPast={
+            isTermSubject(a)
+              ? () => {
+                  show(a, false);
+                }
+              : undefined
+          }
+        />
       ))}
+      {past.length > 0 && (
+        <>
+          <button
+            type="button"
+            className="btn past-toggle"
+            aria-expanded={showPast}
+            onClick={() => {
+              setShowPast(!showPast);
+            }}
+          >
+            {showPast ? "Ocultar anteriores" : `Ver anteriores (${past.length})`}
+          </button>
+          {showPast && (
+            <section className="past-subjects" aria-label="Materias anteriores">
+              <p className="meta">
+                Sin clases ni entregas por delante: no se planifican. Vuelven solas si aparece una
+                clase o una entrega nueva.
+              </p>
+              {past.map((a) => (
+                <div key={a.id} className="activity-row past-subject">
+                  <span className="activity-head" data-activity-head={a.id} tabIndex={-1}>
+                    <span className="swatch" style={{ background: a.color }} />
+                    {a.name}
+                  </span>
+                  <button
+                    type="button"
+                    className="btn past-subject-action"
+                    onClick={() => {
+                      show(a, true);
+                    }}
+                  >
+                    Volver a mostrar
+                  </button>
+                </div>
+              ))}
+            </section>
+          )}
+        </>
+      )}
     </Section>
   );
 }
@@ -244,10 +318,13 @@ function ActivityRow({
   activity,
   open0,
   onRemove,
+  onPast,
 }: {
   activity: Activity;
   open0?: boolean;
   onRemove: () => void;
+  /** «Ya no la curso»: to «Anteriores» by hand (materias only). */
+  onPast?: () => void;
 }) {
   const { data, now, dispatch } = useStore();
   const toast = useToast();
@@ -504,6 +581,11 @@ function ActivityRow({
             >
               Eliminar{named}
             </button>
+            {onPast && (
+              <button type="button" className="btn" onClick={onPast}>
+                Ya no la curso
+              </button>
+            )}
           </Actions>
         </div>
       )}

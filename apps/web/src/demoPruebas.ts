@@ -90,6 +90,48 @@ export function pruebasData(now: number): AppData {
     minBlockMinutes: 60,
   });
 
+  // A materia of the cuatrimestre before (SPEC §18, «Materias anteriores»): its weekly study was
+  // never turned off, but nothing of it is ahead, so it waits in Ajustes › Materias › «Ver anteriores».
+  activities.push({
+    id: "alg",
+    name: "Álgebra Lineal",
+    color: PALETTE[3],
+    academic: true,
+    kind: "materia",
+    maxSessionMinutes: 120,
+    minBlockMinutes: 60,
+  });
+  const before = addDays(today, -115);
+  const oldTasks: AppTask[] = [
+    {
+      id: "estudio-alg",
+      activityId: "alg",
+      title: "Estudio Álgebra Lineal",
+      study: true,
+      kind: "habit",
+      estimateMinutes: 120,
+      minMinutes: 120,
+      sessionsPerWeek: 2,
+      sessionMinutes: 60,
+      priority: 2,
+      status: "active",
+      units: [],
+    },
+    {
+      id: "parcial-alg",
+      activityId: "alg",
+      title: "Parcial Álgebra Lineal",
+      kind: "deliverable",
+      exam: true,
+      deadline: at(before, "09:00"),
+      estimateMinutes: 360,
+      minMinutes: 240,
+      priority: 2,
+      status: "done",
+      units: [],
+    },
+  ];
+
   const nextTasks: AppTask[] = [
     // Next week (Planificación semanal): a parcial with weighted parts and two entregas.
     {
@@ -265,7 +307,7 @@ export function pruebasData(now: number): AppData {
   return {
     ...base,
     activities,
-    tasks: [...tasks, ...nextTasks],
+    tasks: [...tasks, ...nextTasks, ...oldTasks],
     events,
     places: [
       {

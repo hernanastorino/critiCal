@@ -21,6 +21,7 @@ import { home } from "../places.js";
 import { archivedTasks, mealsOf } from "../planning.js";
 import type { SyncResult } from "../remote.js";
 import { useStore } from "../store.js";
+import { pastSubjectIds } from "../subjectTerm.js";
 import { ATTRIBUTION } from "../transit.js";
 import { Account } from "./Account.js";
 import { Appearance, useUi } from "./Appearance.js";
@@ -467,7 +468,9 @@ export function Settings({
       a.kind === "rutina" &&
       data.tasks.some((t) => t.activityId === a.id && t.kind === "habit" && t.status === "active"),
   ).length;
-  const subjects = data.activities.filter((a) => a.kind !== "rutina").length;
+  // «Anteriores» are not counted: the row says how many the list shows.
+  const past = pastSubjectIds(data, now);
+  const subjects = data.activities.filter((a) => a.kind !== "rutina" && !past.has(a.id)).length;
   const google = sync?.status.google;
   const icloud = sync?.status.icloud;
   const calendarsValue = sync
