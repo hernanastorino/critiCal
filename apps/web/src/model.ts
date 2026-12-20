@@ -222,6 +222,13 @@ export interface Preferences {
   semester?: { start: string; end: string };
 }
 
+/** A materia kept in the lists (`shown`) or sent to «Anteriores» by hand, until a local date (inclusive). */
+export interface SubjectChoice {
+  id: string;
+  shown: boolean;
+  until: string;
+}
+
 export interface AppData {
   /** The signed-in user's id (from the database); absent in demo mode. */
   owner?: string;
@@ -289,6 +296,12 @@ export interface AppData {
    * bring the subject (or its tasks) back from the calendar.
    */
   removedSubjects?: string[];
+  /**
+   * Materias shown or sent to «Anteriores» by hand (SPEC §18, «Materias anteriores»): each
+   * choice holds until `until` and then the automatic rule (classes or evaluations ahead)
+   * decides again.
+   */
+  subjectChoices?: SubjectChoice[];
   /**
    * The saved bus routes (SPEC §15) as a backup file carries them (SPEC §18.20). They live
    * in their own table: the store never holds them, only the file and the import do.

@@ -21,6 +21,7 @@ import { openSheet } from "../repartir.js";
 import { formOfHours, type HoursForm, readHours } from "../routineHours.js";
 import { reducer, useStore } from "../store.js";
 import { sameName } from "../subjects.js";
+import { pastSubjectIds } from "../subjectTerm.js";
 import {
   awakeWeekMinutes,
   durationLabel,
@@ -151,7 +152,10 @@ export function TaskEditor({
   // A new delivery starts from the hours of the earlier ones (SPEC §18.1); the fixed ones
   // stand without history.
   // (The materia the form starts on: the only one there is, else none is chosen yet.)
-  const materias = data.activities.filter((a) => a.kind !== "rutina");
+  // Materias in «Anteriores» are not offered (SPEC §18), unless the task is already theirs.
+  const past = pastSubjectIds(data, now);
+  const offered = data.activities.filter((a) => !past.has(a.id) || a.id === task?.activityId);
+  const materias = offered.filter((a) => a.kind !== "rutina");
   const firstActivity = materias.length === 1 ? materias[0]?.id : undefined;
   const startLearned = task ? null : learnedHours(data.tasks, false, firstActivity);
   // What the form is when untouched, and what it was left as (a draft of this same task).
@@ -189,7 +193,7 @@ export function TaskEditor({
   const routineDraft = useRoutineDraft(`${SHEET_PREFIX}routine`);
   // Rutinas have no parciales or entregas: they are offered for a habit only (or when the
   // task already belongs to one).
-  const choices = data.activities.filter(
+  const choices = offered.filter(
     (a) => kind === "habit" || a.kind !== "rutina" || a.id === task?.activityId,
   );
   // With several to pick from, none is chosen for the person: «» until they do.

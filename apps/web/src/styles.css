@@ -1989,6 +1989,23 @@ input[type="datetime-local"] {
   text-align: left;
 }
 
+/* A materia in «Anteriores» (Ajustes › Materias): its name, and «Volver a mostrar» beside it. */
+.past-subject {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.past-subject .activity-head {
+  flex: 1;
+  min-width: 0;
+  color: var(--ink-soft);
+}
+
+.past-subject-action {
+  flex: none;
+}
+
 .swatch {
   width: 16px;
   height: 16px;

@@ -56,7 +56,7 @@ export function WeeklyPlan({
   const short = dueIn(result.status, data, from, to);
   const noFit = unfitCount(data, decisions, from);
   const titleOf = (id: string) => data.tasks.find((t) => t.id === id)?.title ?? "—";
-  const typeLine = weekTypeLine(data);
+  const typeLine = weekTypeLine(data, now);
   const max = Math.max(60, ...days.map((d) => d.minutes));
   const sheet = useRef<HTMLDivElement>(null);
 
