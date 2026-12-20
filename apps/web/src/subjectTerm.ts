@@ -6,7 +6,7 @@
 import { eventRole, normalize } from "./calendars.js";
 import type { Activity } from "./engine.js";
 import { addDays, localParts, zonedInstant } from "./engine.js";
-import type { AppData, SubjectChoice } from "./model.js";
+import type { AppData, AppTask, SubjectChoice } from "./model.js";
 import { hasClasses, isNoSubject, subjectFor } from "./subjects.js";
 
 /** Without a cuatrimestre saved, a weekly study counts if the materia was used this many days back. */
@@ -61,54 +61,80 @@ function lastClassOf(data: AppData): Map<string, number> {
  */
 export type CurrentReason = "kept" | "classes" | "tasks" | "new" | "study";
 
-function reasonsOf(data: AppData, now: number): Map<string, CurrentReason | null> {
+/** The moments the rule compares with, worked out once for all the materias. */
+interface TermFrame {
+  now: number;
+  today: string;
+  /** Monday of this week: an evaluation due since then still shows in the silos. */
+  since: number;
+  /** When the cuatrimestre began (without one saved, 4 weeks back). */
+  termStart: number;
+  /** The saved cuatrimestre has not ended (or none is saved). */
+  termOn: boolean;
+  lastClass: Map<string, number>;
+  /** The last record of each task (not counting the ones taken back). */
+  records: Map<string, number>;
+}
+
+function frameOf(data: AppData, now: number): TermFrame {
   const tz = data.settings.timezone;
   const { date: today, weekday } = localParts(tz, now);
-  // Monday of this week (planning.ts's weekStart; not imported, planning imports this file).
-  const since = zonedInstant(tz, addDays(today, -((weekday + 6) % 7)), 0);
   const semester = data.preferences?.semester;
-  // Saved for a cuatrimestre that has not begun yet, nothing of the one before counts either.
-  const termStart = semester ? zonedInstant(tz, semester.start, 0) : now - RECENT_DAYS * 86_400_000;
-  const termOn = !semester || today <= semester.end;
-  const lastClass = lastClassOf(data);
   const records = new Map<string, number>();
   for (const c of data.checkIns) {
-    if (c.status === "retired") continue;
-    records.set(c.taskId, Math.max(records.get(c.taskId) ?? 0, c.createdAt));
+    if (c.status !== "retired")
+      records.set(c.taskId, Math.max(records.get(c.taskId) ?? 0, c.createdAt));
   }
-  const out = new Map<string, CurrentReason | null>();
-  for (const a of data.activities.filter(isTermSubject)) {
-    const choice = choiceOf(data, a.id, today);
-    if (choice) {
-      out.set(a.id, choice.shown ? "kept" : null);
-      continue;
-    }
-    const tasks = data.tasks.filter((t) => t.activityId === a.id);
-    const deliverables = tasks.filter((t) => t.kind === "deliverable");
-    const lastRecord = Math.max(0, ...tasks.map((t) => records.get(t.id) ?? 0));
-    const last = lastClass.get(a.id);
-    let reason: CurrentReason | null = null;
-    if (last !== undefined && last > now) reason = "classes";
-    else if (deliverables.some((t) => t.status === "active" && (t.deadline ?? 0) >= since))
-      reason = "tasks";
-    else if (
-      last === undefined &&
-      lastRecord === 0 &&
-      tasks.every((t) => t.status === "active") &&
-      deliverables.every((t) => (t.deadline ?? 0) >= since)
-    )
-      reason = "new";
-    else if (
-      termOn &&
-      tasks.some((t) => t.kind === "habit" && t.status === "active") &&
-      (lastRecord >= termStart ||
-        (last !== undefined && last >= termStart) ||
-        deliverables.some((t) => (t.deadline ?? 0) >= termStart))
-    )
-      reason = "study";
-    out.set(a.id, reason);
-  }
-  return out;
+  return {
+    now,
+    today,
+    // planning.ts's weekStart; not imported, planning imports this file.
+    since: zonedInstant(tz, addDays(today, -((weekday + 6) % 7)), 0),
+    // Saved for a cuatrimestre that has not begun yet, nothing of the one before counts either.
+    termStart: semester ? zonedInstant(tz, semester.start, 0) : now - RECENT_DAYS * 86_400_000,
+    termOn: !semester || today <= semester.end,
+    lastClass: lastClassOf(data),
+    records,
+  };
+}
+
+/** Nothing of it yet: no class, no record, nothing done, dropped or due before this week. */
+function isNew(tasks: AppTask[], last: number | undefined, lastRecord: number, since: number) {
+  if (last !== undefined || lastRecord > 0) return false;
+  return tasks.every(
+    (t) => t.status === "active" && (t.kind !== "deliverable" || (t.deadline ?? 0) >= since),
+  );
+}
+
+/** Its weekly study counts: the cuatrimestre goes on and the materia was used in it. */
+function studied(tasks: AppTask[], last: number | undefined, lastRecord: number, f: TermFrame) {
+  if (!f.termOn || !tasks.some((t) => t.kind === "habit" && t.status === "active")) return false;
+  const used = [
+    lastRecord,
+    last ?? 0,
+    ...tasks.map((t) => (t.kind === "deliverable" ? (t.deadline ?? 0) : 0)),
+  ];
+  return used.some((at) => at >= f.termStart);
+}
+
+/** Why one materia is of this cuatrimestre, or `null`. */
+function reasonOf(data: AppData, a: Activity, f: TermFrame): CurrentReason | null {
+  const choice = choiceOf(data, a.id, f.today);
+  if (choice) return choice.shown ? "kept" : null;
+  const tasks = data.tasks.filter((t) => t.activityId === a.id);
+  const last = f.lastClass.get(a.id);
+  if (last !== undefined && last > f.now) return "classes";
+  const due = (t: AppTask) =>
+    t.kind === "deliverable" && t.status === "active" && (t.deadline ?? 0) >= f.since;
+  if (tasks.some(due)) return "tasks";
+  const lastRecord = Math.max(0, ...tasks.map((t) => f.records.get(t.id) ?? 0));
+  if (isNew(tasks, last, lastRecord, f.since)) return "new";
+  return studied(tasks, last, lastRecord, f) ? "study" : null;
+}
+
+function reasonsOf(data: AppData, now: number): Map<string, CurrentReason | null> {
+  const f = frameOf(data, now);
+  return new Map(data.activities.filter(isTermSubject).map((a) => [a.id, reasonOf(data, a, f)]));
 }
 
 const cache = new WeakMap<AppData, { now: number; reasons: Map<string, CurrentReason | null> }>();

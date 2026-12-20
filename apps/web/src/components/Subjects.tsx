@@ -259,8 +259,16 @@ export function ActivitySettings({
           key={a.id}
           activity={a}
           open0={a.id === openId}
-          onRemove={() => remove(a)}
-          onPast={isTermSubject(a) ? () => show(a, false) : undefined}
+          onRemove={() => {
+            remove(a);
+          }}
+          onPast={
+            isTermSubject(a)
+              ? () => {
+                  show(a, false);
+                }
+              : undefined
+          }
         />
       ))}
       {past.length > 0 && (
@@ -269,7 +277,9 @@ export function ActivitySettings({
             type="button"
             className="btn past-toggle"
             aria-expanded={showPast}
-            onClick={() => setShowPast(!showPast)}
+            onClick={() => {
+              setShowPast(!showPast);
+            }}
           >
             {showPast ? "Ocultar anteriores" : `Ver anteriores (${past.length})`}
           </button>
@@ -288,7 +298,9 @@ export function ActivitySettings({
                   <button
                     type="button"
                     className="btn past-subject-action"
-                    onClick={() => show(a, true)}
+                    onClick={() => {
+                      show(a, true);
+                    }}
                   >
                     Volver a mostrar
                   </button>

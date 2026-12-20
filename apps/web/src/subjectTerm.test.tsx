@@ -140,6 +140,11 @@ function term(now = NOW, extra: Partial<AppData> = {}): AppData {
   };
 }
 
+function need<T>(x: T | null | undefined): T {
+  if (x === null || x === undefined) throw new Error("missing");
+  return x;
+}
+
 const plannedIds = (data: AppData, now = NOW) => toEngineTasks(data, now).map((t) => t.id);
 
 beforeEach(() => {
@@ -310,9 +315,11 @@ describe("Ajustes › Materias", () => {
   it("lists this cuatrimestre's materias and keeps the others behind «Ver anteriores (2)»", () => {
     screenOf(term());
     const heads = () =>
-      [...document.querySelectorAll<HTMLElement>("[data-activity-head]")].map((e) => e.textContent);
-    expect(heads().some((t) => t?.includes("Redes"))).toBe(true);
-    expect(heads().some((t) => t?.includes("Álgebra"))).toBe(false);
+      [...document.querySelectorAll<HTMLElement>("[data-activity-head]")].map(
+        (e) => e.textContent ?? "",
+      );
+    expect(heads().some((t) => t.includes("Redes"))).toBe(true);
+    expect(heads().some((t) => t.includes("Álgebra"))).toBe(false);
     fireEvent.click(screen.getByRole("button", { name: "Ver anteriores (2)" }));
     const past = screen.getByRole("region", { name: "Materias anteriores" });
     expect(within(past).getByText("Álgebra Lineal")).toBeTruthy();
@@ -323,8 +330,10 @@ describe("Ajustes › Materias", () => {
     screenOf(term());
     fireEvent.click(screen.getByRole("button", { name: "Ver anteriores (2)" }));
     const past = screen.getByRole("region", { name: "Materias anteriores" });
-    const row = within(past).getByText("Álgebra Lineal").closest(".past-subject") as HTMLElement;
-    fireEvent.click(within(row).getByRole("button", { name: "Volver a mostrar" }));
+    const pastRow = need(
+      within(past).getByText("Álgebra Lineal").closest<HTMLElement>(".past-subject"),
+    );
+    fireEvent.click(within(pastRow).getByRole("button", { name: "Volver a mostrar" }));
     expect(screen.getByText("Álgebra Lineal volvió a Materias")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Ocultar anteriores" })).toBeTruthy();
     expect(
@@ -382,7 +391,7 @@ describe("Inicio de cuatrimestre: a materia taken again", () => {
     fireEvent.change(screen.getByLabelText(/Estudio semanal/), { target: { value: "4" } });
     fireEvent.click(screen.getByRole("button", { name: "Agregar materia" }));
     expect(screen.getByText("Física I volvió de Anteriores")).toBeTruthy();
-    const d = latest as AppData;
+    const d = need(latest);
     // The same materia (no copy), shown again, with its weekly study at the new hours.
     expect(d.activities.filter((a) => a.name === "Física I")).toHaveLength(1);
     expect(currentReason(d, "fis", NOW)).toBe("kept");
