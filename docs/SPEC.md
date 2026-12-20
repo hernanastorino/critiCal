@@ -341,6 +341,7 @@ Pedidos del usuario del 2026-11-06. Lo que dice «a decidir» se resuelve pregun
    - Ética: nada de urgencia, escasez, progreso ni resultados falsos.
 2. ✅ **Comidas siempre presentes**: la regla nueva está en §5.1. Decidido:
    - **«Hoy no»**: al tocar una comida, «Hoy no almuerzo» la saca solo ese día (con Deshacer, §14). El plan usa ese tiempo y al día siguiente vuelve.
+   - **«Durante el evento»**: una comida que está encima de un evento ofrece además «Durante «Ensayo»» (o «Durante esos eventos» si hay varios). Deja de dibujarse ese día, sin quedar atada a ese evento: queda atada al rato donde estaba (el que tenía por las reglas, o al que la moviste a mano). Mientras algún evento ocupe parte de ese rato sigue oculta; cuando el rato queda libre (se borró, se acortó o se movió el evento) vuelve ahí: a la hora a la que la habías movido, o con las reglas de siempre si no la habías movido. Vale para las cuatro comidas. El evento la nombra en su burbuja («Cena durante este evento», con «Mostrarla»), y tiene Deshacer.
    - **Merienda opcional**: una cuarta comida en Mi semana, con hora y duración (0 = sin merienda), que se ubica con la misma regla que las otras. Va entre el almuerzo y la cena.
    - El ayuno se maneja con esas dos opciones y con duración 0 en la rutina. No hay una ventana de ayuno aparte (se puede sumar más adelante).
 3. ✅ **Eventos superpuestos lado a lado**: cuando dos o más bloques se pisan, se dibujan en columnas más angostas, una al lado de la otra, como en Calendario de iOS, nunca uno encima del otro.

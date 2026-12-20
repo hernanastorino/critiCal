@@ -313,11 +313,18 @@ const placesProblem: Check = (d) => {
   return null;
 };
 
+// Eaten during an event: where the meal was, a stretch of that day (minutes).
+const mealSpanOk: Ok = (v) =>
+  isRec(v) &&
+  int(0, 2880)(v.start) &&
+  int(0, 2880)(v.end) &&
+  (v.end as number) > (v.start as number);
 const mealTests: Test[] = [
   ["kind", oneOf(...MEALS)],
   ["start", opt(int(0, 2880))],
   ["skip", opt(bool)],
   ["asked", opt(bool)],
+  ["during", opt(mealSpanOk)],
 ];
 const mealChoice: Ok = (v) => shape(mealTests)(v);
 

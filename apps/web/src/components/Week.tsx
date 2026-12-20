@@ -12,6 +12,7 @@ import {
   zonedInstant,
 } from "../engine.js";
 import {
+  clipName,
   dayAndTime,
   dayRange,
   hhmmToMinutes,
@@ -27,10 +28,12 @@ import { deadlineMaxYear } from "../limits.js";
 import type { AppData, AppEvent, PlanVersion } from "../model.js";
 import { type MoveBounds, moveBounds, moveRefusal, pinRefusal } from "../moveBounds.js";
 import {
+  eventsUnder,
   isPinned,
   MEAL_NAMES,
   mealOutOfOrder,
   mealOverPin,
+  mealsDuring,
   mealTimes,
   onFixedOrTrip,
   pinId,
@@ -177,7 +180,7 @@ function changedWeek(
   // Meal choices: those only in one of the two lists (by what they say).
   if (v.mealChoices) {
     const key = (c: (typeof now.meals)[number]) =>
-      `${c.date}|${c.kind}|${c.skip ?? ""}|${c.start ?? ""}`;
+      `${c.date}|${c.kind}|${c.skip ?? ""}|${c.start ?? ""}|${c.during?.start ?? ""}`;
     const [a, b] = [new Set(v.mealChoices.map(key)), new Set(now.meals.map(key))];
     for (const c of v.mealChoices) if (!b.has(key(c))) days.push(c.date);
     for (const c of now.meals) if (!a.has(key(c))) days.push(c.date);
@@ -1923,6 +1926,7 @@ function BubbleCard({
           <p className="more">Abrir evento ›</p>
         </button>
         <PlaceClash event={item.event} />
+        <EventMeals event={item.event} />
         <EventTrip event={item.event} />
       </BubbleDialog>
     );
@@ -2021,6 +2025,45 @@ function BubbleCard({
   );
 }
 
+/**
+ * The meals eaten during this event (not drawn while an event is at their time), each
+ * with a way to show it again.
+ */
+function EventMeals({ event }: { event: AppEvent }) {
+  const { data, now, dispatch } = useStore();
+  const meals = mealsDuring(data, event).filter((m) => m.at.end > now);
+  if (meals.length === 0) return null;
+  return (
+    <>
+      {meals.map((m) => {
+        const name = MEAL_NAMES[m.kind];
+        const her = m.kind === "cena" || m.kind === "merienda";
+        return (
+          <div key={`${m.date}-${m.kind}`} className="bubble-pin">
+            <span>{name} durante este evento</span>
+            <button
+              type="button"
+              className="btn small"
+              aria-label={`Volver a mostrar ${name.toLowerCase()}`}
+              onClick={() =>
+                dispatch({
+                  type: "mealChoice",
+                  date: m.date,
+                  kind: m.kind,
+                  ...(m.start !== undefined ? { start: m.start } : {}),
+                  label: `volver a mostrar ${name.toLowerCase()}`,
+                })
+              }
+            >
+              {her ? "Mostrarla" : "Mostrarlo"}
+            </button>
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
 /** The blocks of a day by start time, so a screen reader reads them in the order of the day. */
 function inReadingOrder(groups: (React.ReactElement | null)[][]) {
   return groups
@@ -2115,17 +2158,26 @@ function MealCard({
     return m < wake && m + 1440 + length <= bed ? m + 1440 : m;
   };
   const [moveError, setMoveError] = useState<string | null>(null);
+  // The events at its time: it can be eaten during them, and then it is not drawn.
+  const under = eventsUnder(data, meal.at);
+  const underName =
+    under.length === 1 ? `«${clipName(under[0]?.title ?? "", 24)}»` : "esos eventos";
   const today = meal.date === localParts(tz, now).date;
   const dayWord = today ? "Hoy" : `El ${weekdayShort(tz, meal.at.start)}`;
-  const choose = (choice: { start?: number; skip?: boolean }, said: string) => {
+  const choose = (
+    choice: { start?: number; skip?: boolean; during?: { start: number; end: number } },
+    said: string,
+  ) => {
     if (!kind) return;
     const before = data.mealChoices?.find((c) => c.date === meal.date && c.kind === kind);
-    // Skipping a meal that was moved keeps its time, to come back to it.
+    // Skipping a meal that was moved, or eating it during an event, keeps its time, to
+    // come back to it.
+    const kept = choice.skip || choice.during ? before?.start : undefined;
     dispatch({
       type: "mealChoice",
       date: meal.date,
       kind,
-      ...(choice.skip && before?.start !== undefined ? { start: before.start } : {}),
+      ...(kept !== undefined ? { start: kept } : {}),
       ...choice,
     });
     onClose();
@@ -2245,6 +2297,23 @@ function MealCard({
               >
                 {dayWord} no {name.toLowerCase()}
               </button>
+              {under.length > 0 && (
+                <button
+                  type="button"
+                  className="btn small"
+                  aria-label={`${name} durante ${underName}`}
+                  onClick={() => {
+                    const midnight = zonedInstant(tz, meal.date, 0);
+                    const minute = (t: number) => Math.round((t - midnight) / MINUTE);
+                    choose(
+                      { during: { start: minute(meal.at.start), end: minute(meal.at.end) } },
+                      `${name} durante ${underName} · vuelve si ese rato queda libre`,
+                    );
+                  }}
+                >
+                  Durante {underName}
+                </button>
+              )}
               {meal.chosen && (
                 <button
                   type="button"
