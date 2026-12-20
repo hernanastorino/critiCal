@@ -316,7 +316,7 @@ describe("Ajustes › Materias", () => {
     screenOf(term());
     const heads = () =>
       [...document.querySelectorAll<HTMLElement>("[data-activity-head]")].map(
-        (e) => e.textContent ?? "",
+        (e) => `${e.textContent}`,
       );
     expect(heads().some((t) => t.includes("Redes"))).toBe(true);
     expect(heads().some((t) => t.includes("Álgebra"))).toBe(false);
