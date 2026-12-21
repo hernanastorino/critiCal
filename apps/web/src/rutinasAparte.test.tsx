@@ -314,7 +314,8 @@ describe("a rutina is not a materia in Ajustes", () => {
         </ToastProvider>
       </StoreProvider>,
     );
-    fireEvent.click(screen.getByRole("button", { name: new RegExp(`^${name}\\W+rutina`) }));
+    expect(name).toBe("Gym");
+    fireEvent.click(screen.getByRole("button", { name: /^Gym\W+rutina/ }));
     expect(screen.getByRole("button", { name: `Color ${gym?.color}` })).toBeTruthy();
     expect(screen.getByLabelText("Prefiero desde")).toBeTruthy();
   });
