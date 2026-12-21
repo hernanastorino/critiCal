@@ -37,6 +37,7 @@ interface State {
   notSubjects?: string[];
   removedSubjects?: string[];
   subjectChoices?: AppData["subjectChoices"];
+  routineSplits?: AppData["routineSplits"];
   movedEvents?: AppData["movedEvents"];
   tentativeSeen?: AppData["tentativeSeen"];
   tentativeHoldUntil?: number;
@@ -236,6 +237,7 @@ export function rowsToData(r: {
     notSubjects: state.notSubjects,
     removedSubjects: state.removedSubjects,
     subjectChoices: state.subjectChoices,
+    routineSplits: state.routineSplits,
     movedEvents: state.movedEvents,
     tentativeSeen: state.tentativeSeen,
     tentativeHoldUntil: state.tentativeHoldUntil,
@@ -647,6 +649,7 @@ export function diffData(prev: AppData, next: AppData): Writes {
       prev.notSubjects,
       prev.removedSubjects,
       prev.subjectChoices,
+      prev.routineSplits,
       prev.movedEvents,
       prev.tentativeSeen,
       prev.tentativeHoldUntil,
@@ -670,6 +673,7 @@ export function diffData(prev: AppData, next: AppData): Writes {
       next.notSubjects,
       next.removedSubjects,
       next.subjectChoices,
+      next.routineSplits,
       next.movedEvents,
       next.tentativeSeen,
       next.tentativeHoldUntil,
@@ -698,6 +702,7 @@ export function diffData(prev: AppData, next: AppData): Writes {
             notSubjects: next.notSubjects,
             removedSubjects: next.removedSubjects,
             subjectChoices: next.subjectChoices,
+            routineSplits: next.routineSplits,
             movedEvents: next.movedEvents,
             tentativeSeen: next.tentativeSeen,
             tentativeHoldUntil: next.tentativeHoldUntil,
