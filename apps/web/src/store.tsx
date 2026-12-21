@@ -188,6 +188,8 @@ export type Action =
   | { type: "deleteActivity"; activityId: string; now: number }
   /** A materia kept in the lists or sent to «Anteriores» by hand (SPEC §18, «Materias anteriores»). */
   | { type: "subjectShown"; activityId: string; shown: boolean; now: number }
+  /** The materia a rutina came out of stays (SPEC §18, «Rutinas aparte»): the Bandeja stops asking. */
+  | { type: "keepSplit"; routine: string; now: number }
   /** Takes back a `deleteActivity`: what it removed, as it was. */
   | { type: "restoreActivity"; removed: RemovedActivity; now: number }
   /**
@@ -1260,6 +1262,11 @@ function apply(data: AppData, action: Action): AppData {
         return { ...t, estimateMinutes: d.estimate, minMinutes: d.min };
       });
       return refresh({ ...next, tasks }, now);
+    }
+    case "keepSplit": {
+      const left = data.routineSplits?.filter((s) => s.routine !== action.routine);
+      if (!left || left.length === data.routineSplits?.length) return data;
+      return { ...data, routineSplits: left.length > 0 ? left : undefined };
     }
     case "subjectShown":
       if (!data.activities.some((a) => a.id === action.activityId)) return data;

@@ -4,6 +4,7 @@ import type { AppData } from "./model.js";
 import { newId, stableId, uniqueColors } from "./model.js";
 import { keepPast } from "./pastGuard.js";
 import { endOfDay, isPinned, refreshPlan, settledPlan, settleUnits } from "./planning.js";
+import { splitRoutines } from "./subjects.js";
 
 /** Imports calendar tasks and re-plans from `now`; shared by the app and the server. */
 export function refresh(raw: AppData, now: number): AppData {
@@ -25,10 +26,14 @@ export function refresh(raw: AppData, now: number): AppData {
       (e) => e.id === m.eventId && e.start === m.from && (m.end > now || e.end > now),
     ),
   );
-  const imported = importFromCalendars(
-    movedEvents?.length === raw.movedEvents?.length ? input : { ...input, movedEvents },
-    now,
-    ids,
+  // A habit that hung from a materia is a rutina of its own (before the plan reads it).
+  const imported = splitRoutines(
+    importFromCalendars(
+      movedEvents?.length === raw.movedEvents?.length ? input : { ...input, movedEvents },
+      now,
+      ids,
+    ),
+    owner,
   );
   const activities = uniqueColors(imported.activities);
   const data = activities === imported.activities ? imported : { ...imported, activities };

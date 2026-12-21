@@ -28,24 +28,42 @@ const withRoutine = (d: AppData) =>
     NOW,
   );
 
+// A habit that cannot fit even alone, of an activity from before materias and rutinas were
+// told apart (a habit of a materia would be a rutina of its own, «Rutinas aparte»).
 const withFormulas = (d: AppData) =>
-  reducer(d, {
-    type: "saveTask",
-    task: {
-      id: "formulas",
-      activityId: "calc",
-      title: "Repasar fórmulas",
-      kind: "habit",
-      estimateMinutes: 14 * 1440,
-      minMinutes: 14 * 1440,
-      sessionsPerWeek: 14,
-      sessionMinutes: 1440,
-      priority: 2,
-      status: "active",
-      units: [],
+  reducer(
+    {
+      ...d,
+      activities: [
+        ...d.activities,
+        {
+          id: "formulas-act",
+          name: "Fórmulas",
+          color: "#123456",
+          academic: false,
+          maxSessionMinutes: 120,
+          minBlockMinutes: 60,
+        },
+      ],
     },
-    now: NOW,
-  });
+    {
+      type: "saveTask",
+      task: {
+        id: "formulas",
+        activityId: "formulas-act",
+        title: "Repasar fórmulas",
+        kind: "habit",
+        estimateMinutes: 14 * 1440,
+        minMinutes: 14 * 1440,
+        sessionsPerWeek: 14,
+        sessionMinutes: 1440,
+        priority: 2,
+        status: "active",
+        units: [],
+      },
+      now: NOW,
+    },
+  );
 
 const routineIds = new Set<string>();
 // A routine that fell behind is not reported as missing (it plans what fits).

@@ -1,7 +1,9 @@
 // Materias, rutinas and the class schedule. Pure; shared by the app and the server.
 import { eventRole, normalize, roleOf, subjectOf } from "./calendars.js";
 import type { Activity } from "./engine.js";
-import type { AppData, AppEvent, AppTask } from "./model.js";
+import { NAME_MAX } from "./limits.js";
+import type { AppData, AppEvent, AppTask, RoutineSplit } from "./model.js";
+import { nextColor, stableId } from "./model.js";
 
 /** Name of the activity evaluations wait in until the user says whose they are. */
 export const NO_SUBJECT = "Sin materia";
@@ -180,4 +182,101 @@ export function habitsAsRoutines(data: AppData): AppData {
     activities,
     tasks: data.tasks.map((t) => (routine.has(t.activityId) ? fitRoutine(t) : t)),
   };
+}
+
+/** A materia's weekly study (its marked habit, or one still titled «Estudio <materia>»): it stays with the materia. */
+const isStudyOf = (t: AppTask, a: Activity) => !!t.study || t.title === studyTitle(a);
+
+/**
+ * What a routine may still hang from, from before rutinas stood on their own: a materia or,
+ * without a class schedule, an activity of no kind with entregas or study (the materias
+ * then). Never «Sin materia»,
+ * nor an activity the Bandeja still asks about (with classes, «Ordenar tus actividades» says
+ * first whether it is a materia or a rutina).
+ */
+function holdsRoutines(data: AppData, a: Activity): boolean {
+  if (a.kind === "materia") return true;
+  if (a.kind !== undefined || hasClasses(data) || isNoSubject(a)) return false;
+  // One of no kind with nothing but habits (a gym from before rutinas) is a rutina already
+  // (`habitsAsRoutines`), not a materia: it is left as it is.
+  const own = data.tasks.filter((t) => t.activityId === a.id);
+  return a.academic || own.some((t) => t.kind !== "habit" || t.study);
+}
+
+/** Weekly habits that are not a materia's study but hang from one: rutinas waiting to stand alone. */
+export function boundRoutines(data: AppData): { task: AppTask; from: Activity }[] {
+  const holders = new Map(
+    data.activities.filter((a) => holdsRoutines(data, a)).map((a) => [a.id, a]),
+  );
+  const bound: { task: AppTask; from: Activity }[] = [];
+  for (const task of data.tasks) {
+    const from = holders.get(task.activityId);
+    if (from && task.kind === "habit" && task.status === "active" && !isStudyOf(task, from))
+      bound.push({ task, from });
+  }
+  return bound;
+}
+
+/** Id of the rutina a habit of a materia becomes: the same on every device and on the server. */
+export const splitRoutineId = (taskId: string, owner?: string) =>
+  stableId(owner ? `${owner}:rutina-de:${taskId}` : `rutina-de:${taskId}`);
+
+/**
+ * Rutinas stand on their own (SPEC §18, «Rutinas aparte»): a weekly habit that hung from a
+ * materia becomes a rutina of its own, with the name it had, its sessions and its history
+ * (the same silo: records, blocks and pins stay). The materia stays as it was, with the rest
+ * of it, and the Bandeja asks once whether it can go (`routineSplits`). Run on every refresh,
+ * by the app and the server: what is split once is not split again, and the ids are stable.
+ * Answers about a rutina or a materia gone since are dropped. Same data if nothing changes.
+ */
+export function splitRoutines(data: AppData, owner?: string): AppData {
+  const bound = boundRoutines(data);
+  const has = new Set(data.activities.map((a) => a.id));
+  const asked = data.routineSplits;
+  const live = asked?.filter((s) => has.has(s.routine) && has.has(s.from)) ?? [];
+  if (bound.length === 0) {
+    if (!asked || live.length === asked.length) return data;
+    return { ...data, routineSplits: live.length > 0 ? live : undefined };
+  }
+  let activities = data.activities;
+  const splits: RoutineSplit[] = [...live];
+  const moved = new Map<string, string>();
+  for (const { task, from } of bound) {
+    const id = splitRoutineId(task.id, owner);
+    if (!activities.some((a) => a.id === id))
+      activities = [...activities, routineOf(task, from, id, activities)];
+    moved.set(task.id, id);
+    if (!splits.some((s) => s.routine === id)) splits.push({ routine: id, from: from.id });
+  }
+  const tasks = data.tasks.map((t) => {
+    const id = moved.get(t.id);
+    return id ? fitRoutine({ ...t, activityId: id }) : t;
+  });
+  return { ...data, activities, tasks, routineSplits: splits };
+}
+
+/** The rutina a habit of a materia becomes: its name, and the limits `saveRoutine` gives those minutes. */
+function routineOf(task: AppTask, from: Activity, id: string, taken: Activity[]): Activity {
+  const minutes = task.sessionMinutes ?? 60;
+  const title = task.title.trim();
+  return {
+    id,
+    name: (title.length > 0 ? title : from.name).slice(0, NAME_MAX),
+    color: nextColor(taken),
+    academic: false,
+    kind: "rutina",
+    maxSessionMinutes: Math.max(minutes, 30),
+    minBlockMinutes: Math.min(minutes, 60),
+  };
+}
+
+/** The rutinas that came out of a materia still there, for the Bandeja to ask about it once. */
+export function pendingSplits(data: AppData): { routine: Activity; from: Activity }[] {
+  const out: { routine: Activity; from: Activity }[] = [];
+  for (const s of data.routineSplits ?? []) {
+    const routine = data.activities.find((a) => a.id === s.routine);
+    const from = data.activities.find((a) => a.id === s.from);
+    if (routine && from) out.push({ routine, from });
+  }
+  return out;
 }
