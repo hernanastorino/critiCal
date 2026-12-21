@@ -195,9 +195,9 @@ describe("on the calendar", () => {
     expect(dinner()).toBeNull();
     const said = /Cena durante «Ensayo» · vuelve si ese rato queda libre/;
     expect(screen.getByText(said)).toBeTruthy();
-    const [event] = screen.getAllByLabelText(/^Ensayo, mar 19:00 a 21:00/);
-    if (!event) throw new Error("the event is on the calendar");
-    fireEvent.click(event);
+    const ensayo = screen.getAllByLabelText(/^Ensayo, mar 19:00 a 21:00/).at(0);
+    if (!ensayo) throw new Error("the event is on the calendar");
+    fireEvent.click(ensayo);
     expect(screen.getByText("Cena durante este evento")).toBeTruthy();
     fireEvent.click(screen.getByText("Mostrarla"));
     expect(dinner()).toBeTruthy();
