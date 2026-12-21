@@ -6,7 +6,7 @@ import { useFreshSave } from "../freshSave.js";
 import { isBlank, NAME_MAX, stripInvisible } from "../limits.js";
 import { nextColor, PALETTE, type PlanVersion } from "../model.js";
 import { type RemovedActivity, removedWith, useStore } from "../store.js";
-import { sameName, studyOf, subjectsOf } from "../subjects.js";
+import { keptRoutinesOf, sameName, studyOf, subjectsOf } from "../subjects.js";
 import { isTermSubject, pastSubjectIds } from "../subjectTerm.js";
 import {
   clampMinutes,
@@ -201,11 +201,17 @@ export function ActivitySettings({
     dropDrafts(`activity:${activity.id}`);
     for (const t of removed.tasks) dropEditorDraftOf(t.id);
     const all = recent.current.map((r) => r.removed);
-    const silos = removed.tasks.length;
+    // Its rutinas stay as rutinas of their own (SPEC §18, «Rutinas aparte»).
+    const stays = keptRoutinesOf(data, activity.id);
+    const silos = removed.tasks.length - stays.length;
+    const staysText =
+      stays.length === 0
+        ? ""
+        : `. ${stays.map((t) => `«${clipName(t.title, 24)}»`).join(", ")} ${stays.length === 1 ? "sigue como rutina" : "siguen como rutinas"}`;
     toast.show(
       all.length > 1
         ? `${all.length} eliminadas: ${all.map((r) => clipName(r.activity.name, 24)).join(", ")}`
-        : `${clipName(activity.name)} eliminada${silos ? `, con ${silos === 1 ? "su silo" : `sus ${silos} silos`}` : ""}`,
+        : `${clipName(activity.name)} eliminada${silos ? `, con ${silos === 1 ? "su silo" : `sus ${silos} silos`}` : ""}${staysText}`,
       {
         replaces: REMOVED_KEY,
         undo: () => {
