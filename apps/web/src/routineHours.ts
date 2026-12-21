@@ -240,3 +240,60 @@ export function daysAllowed(
     return !r || franjaHolds(r, sessionMinutes, slot);
   }).length;
 }
+
+/** One day of the week widget: whether the routine goes, and its franja in minutes (0 to 1440). */
+export interface WeekDay {
+  on: boolean;
+  start: number;
+  end: number;
+}
+
+/** The step of the week widget, in minutes: what dragging and the arrow keys move. */
+export const WEEK_STEP = 30;
+
+const rangeOf = (f: HoursField | undefined): MinuteRange | null => {
+  if (!f || isEmpty(f)) return null;
+  const from = clockOf(f.from, 0);
+  const to = clockOf(f.to, 1440);
+  return from === null || to === null || from >= to ? null : { start: from, end: to };
+};
+
+/**
+ * The form as the week widget shows it: every day (by weekday, 0 = Sunday) on or off with
+ * its franja (all day where there is no limit), and whether the days go together («enlazados»):
+ * they do unless some day has a franja of its own.
+ */
+export function weekOfForm(form: HoursForm): { days: WeekDay[]; linked: boolean } {
+  const all = rangeOf(form.all) ?? { start: 0, end: 1440 };
+  let linked = true;
+  const days = [0, 1, 2, 3, 4, 5, 6].map((w) => {
+    const f = form.perDay ? form.days[w] : undefined;
+    if (f?.off) return { on: false, start: all.start, end: all.end };
+    const own = rangeOf(f);
+    if (own && (own.start !== all.start || own.end !== all.end)) linked = false;
+    const r = own ?? all;
+    return { on: true, start: r.start, end: r.end };
+  });
+  return { days, linked };
+}
+
+const fieldOf = (d: WeekDay): HoursField => text({ start: d.start, end: d.end });
+
+/**
+ * The form the week widget says. Together, the franja is the one of every day and the days off
+ * are «No»; apart, every day that goes keeps its own franja (all day: no limit that day).
+ */
+export function formOfWeek(days: WeekDay[], linked: boolean): HoursForm {
+  const form = emptyHoursForm();
+  const ref = days.find((d) => d.on);
+  const off = days.some((d) => !d.on);
+  if (linked) {
+    if (ref) form.all = fieldOf(ref);
+    form.perDay = off;
+    form.days = days.map((d) => (d.on ? { ...EMPTY } : { ...EMPTY, off: true }));
+    return form;
+  }
+  form.perDay = true;
+  form.days = days.map((d) => (d.on ? fieldOf(d) : { ...EMPTY, off: true }));
+  return form;
+}

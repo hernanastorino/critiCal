@@ -55,7 +55,14 @@ import type {
   TravelMode,
   Unit,
 } from "./model.js";
-import { newId, nextColor, pruneApplied, type RemovedActivity, undoable } from "./model.js";
+import {
+  freeColor,
+  newId,
+  nextColor,
+  pruneApplied,
+  type RemovedActivity,
+  undoable,
+} from "./model.js";
 import { keepPast } from "./pastGuard.js";
 import {
   aliasTaken,
@@ -301,6 +308,8 @@ export type Action =
       sessionMinutes: number;
       /** The hours it may be placed in; none: any time. */
       validHours?: ValidHours;
+      /** Its colour (one of `PALETTE` no one has); otherwise the first free one. */
+      color?: string;
       now: number;
     };
 
@@ -1564,7 +1573,7 @@ function apply(data: AppData, action: Action): AppData {
       const routine: Activity = {
         id: newId(),
         name,
-        color: nextColor(data.activities),
+        color: freeColor(data.activities, action.color),
         academic: false,
         kind: "rutina",
         maxSessionMinutes: Math.max(minutes, 30),

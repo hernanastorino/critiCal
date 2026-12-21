@@ -14,7 +14,7 @@ import {
   stripInvisible,
   TITLE_MAX,
 } from "../limits.js";
-import { type AppTask, newId, nextColor, type Unit } from "../model.js";
+import { type AppTask, newId, nextColor, PALETTE, type Unit } from "../model.js";
 import { editedMinimum, shortfall } from "../need.js";
 import { awakeUntil, earliestStartOf, refreshPlan, siloCrowdedBy } from "../planning.js";
 import { openSheet } from "../repartir.js";
@@ -1040,6 +1040,10 @@ export function TaskEditor({
                   onChange={setHoursForm}
                   problems={hoursRead.problems}
                   errorId="hours-error"
+                  color={
+                    data.activities.find((a) => a.id === task?.activityId)?.color ?? PALETTE[2]
+                  }
+                  sessionMinutes={habit.minutes ? undefined : Number(sessionMin)}
                 />
                 <FieldError
                   id="hours-error"

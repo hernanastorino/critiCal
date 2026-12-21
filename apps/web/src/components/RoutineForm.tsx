@@ -1,7 +1,8 @@
-import { type Dispatch, useRef, useState } from "react";
+import { type Dispatch, useId, useRef, useState } from "react";
 import { useDraft } from "../drafts.js";
 import { useFreshSave } from "../freshSave.js";
 import { isBlank, NAME_MAX, stripBidi } from "../limits.js";
+import { nextColor, PALETTE } from "../model.js";
 import { daysAllowed, emptyHoursForm, readHours } from "../routineHours.js";
 import { useStore } from "../store.js";
 import { sameName, validRoutine } from "../subjects.js";
@@ -50,6 +51,8 @@ function routineProblems(times: string, minutes: string, days = 7) {
 /** What is typed for a new routine; it waits (a draft) under `key` until it is added or left. */
 export const emptyRoutineDraft = () => ({
   name: "",
+  /** Empty: the first colour no one has (chosen when adding). */
+  color: "",
   times: "3",
   minutes: "60",
   hours: emptyHoursForm(),
@@ -153,6 +156,61 @@ function FigureField({
   );
 }
 
+/**
+ * The routine's colour, at the right of its name: a round swatch that opens the colours of
+ * critiCal. One another materia or rutina has is not offered (it would be reassigned on save).
+ */
+function ColorPicker({
+  color,
+  taken,
+  onChange,
+}: {
+  color: string;
+  taken: Set<string>;
+  onChange: Dispatch<string>;
+}) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  return (
+    <div className="routine-color">
+      <button
+        type="button"
+        className="routine-color-button"
+        aria-label={`Color de la rutina: ${PALETTE.indexOf(color as (typeof PALETTE)[number]) + 1} de ${PALETTE.length}`}
+        aria-expanded={open}
+        aria-controls={id}
+        onClick={() => {
+          setOpen(!open);
+        }}
+      >
+        <span style={{ background: color }} />
+      </button>
+      {open && (
+        <fieldset id={id} className="swatches routine-color-palette" aria-label="Color">
+          {PALETTE.map((c, i) => {
+            const used = taken.has(c.toLowerCase());
+            return (
+              <button
+                key={c}
+                type="button"
+                aria-pressed={color === c}
+                disabled={used}
+                aria-label={`Color ${i + 1}${used ? " (ya usado)" : ""}`}
+                className={`swatch big${color === c ? " on" : ""}${used ? " taken" : ""}`}
+                style={{ background: c }}
+                onClick={() => {
+                  onChange(c);
+                  setOpen(false);
+                }}
+              />
+            );
+          })}
+        </fieldset>
+      )}
+    </div>
+  );
+}
+
 function BackHeader({ onBack }: { onBack: (() => void) | undefined }) {
   if (!onBack) return null;
   return (
@@ -215,6 +273,10 @@ export function RoutineForm({
   const { data, dispatch } = useStore();
   const [draft, setDraft, drafted, dirty] = state;
   const { name, times, minutes, hours } = draft;
+  const taken = new Set(data.activities.map((a) => a.color.toLowerCase()));
+  // The colour chosen, else the first no one has (what adding would give it).
+  const color =
+    draft.color && !taken.has(draft.color.toLowerCase()) ? draft.color : nextColor(data.activities);
   // Two «Nadar» would be told apart by nothing.
   const repeated = data.activities.some((a) => sameName(a.name, name));
   const { read, problem, bad, rounding } = checkRoutine(draft, data.settings.slotMinutes);
@@ -235,6 +297,7 @@ export function RoutineForm({
         sessionsPerWeek: Math.round(Number(times)),
         sessionMinutes: Math.round(Number(minutes)),
         validHours: read.hours,
+        color,
       });
       // Back to the defaults: the next routine does not inherit this one's figures.
       drafted(emptyRoutineDraft());
@@ -255,15 +318,24 @@ export function RoutineForm({
       {/* The name on its own line, like the editor: beside it the figures were left no room on
           a phone, and «Veces» showed only «por semana», with what was typed out of sight. */}
       <div className="fields">
-        <NameField
-          name={name}
-          problemId={status.problemId}
-          onChange={(v) => {
-            setDraft({ ...draft, name: v });
-            setNameTried(false);
-          }}
-          onEnter={onEnter}
-        />
+        <div className="routine-name-row">
+          <NameField
+            name={name}
+            problemId={status.problemId}
+            onChange={(v) => {
+              setDraft({ ...draft, name: v });
+              setNameTried(false);
+            }}
+            onEnter={onEnter}
+          />
+          <ColorPicker
+            color={color}
+            taken={taken}
+            onChange={(c) => {
+              setDraft({ ...draft, color: c });
+            }}
+          />
+        </div>
         <FieldRow top>
           <FigureField
             label="Veces"
@@ -297,7 +369,8 @@ export function RoutineForm({
         }}
         problems={read.problems}
         errorId="routine-hours-error"
-        onEnter={onEnter}
+        color={color}
+        sessionMinutes={problem.minutes ? undefined : Number(minutes)}
       />
       <ProblemSlot>
         <Problem id="routine-hours-error" text={hoursSummary(read.problems)} />

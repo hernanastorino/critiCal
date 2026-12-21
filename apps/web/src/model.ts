@@ -444,6 +444,16 @@ export function pruneApplied(
   });
 }
 
+/** `wanted` when it is one of the palette and no activity has it; otherwise `nextColor`. */
+export function freeColor(activities: readonly { color: string }[], wanted?: string): string {
+  const used = new Set(activities.map((a) => a.color.toLowerCase()));
+  const ok =
+    !!wanted &&
+    PALETTE.some((c) => c.toLowerCase() === wanted.toLowerCase()) &&
+    !used.has(wanted.toLowerCase());
+  return ok && wanted ? wanted : nextColor(activities);
+}
+
 /** First palette colour no activity uses yet, so every subject looks different. */
 export function nextColor(activities: readonly { color: string }[]): string {
   const used = new Set(activities.map((a) => a.color.toLowerCase()));
