@@ -188,12 +188,16 @@ describe("on the calendar", () => {
 
   it("offers «Durante» on the meal, hides it, and the event brings it back", () => {
     render(<App fixedNow={NOW} initial={() => base([A, B])} />);
-    fireEvent.click(dinner() as HTMLElement);
+    const pill = dinner();
+    if (!pill) throw new Error("dinner is on the calendar");
+    fireEvent.click(pill);
     fireEvent.click(screen.getByText("Durante «Ensayo»"));
     expect(dinner()).toBeNull();
     const said = /Cena durante «Ensayo» · vuelve si ese rato queda libre/;
     expect(screen.getByText(said)).toBeTruthy();
-    fireEvent.click(screen.getAllByLabelText(/^Ensayo, mar 19:00 a 21:00/)[0] as HTMLElement);
+    const [event] = screen.getAllByLabelText(/^Ensayo, mar 19:00 a 21:00/);
+    if (!event) throw new Error("the event is on the calendar");
+    fireEvent.click(event);
     expect(screen.getByText("Cena durante este evento")).toBeTruthy();
     fireEvent.click(screen.getByText("Mostrarla"));
     expect(dinner()).toBeTruthy();

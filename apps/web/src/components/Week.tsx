@@ -2025,6 +2025,9 @@ function BubbleCard({
   );
 }
 
+/** Meal names by kind, read without a computed key. */
+const MEAL_LABELS = new Map(Object.entries(MEAL_NAMES));
+
 /**
  * The meals eaten during this event (not drawn while an event is at their time), each
  * with a way to show it again.
@@ -2036,7 +2039,7 @@ function EventMeals({ event }: { event: AppEvent }) {
   return (
     <div>
       {meals.map((m) => {
-        const name = MEAL_NAMES[m.kind];
+        const name = MEAL_LABELS.get(m.kind) ?? "Comida";
         const her = m.kind === "cena" || m.kind === "merienda";
         return (
           <div key={`${m.date}-${m.kind}`} className="bubble-pin">
@@ -2045,15 +2048,15 @@ function EventMeals({ event }: { event: AppEvent }) {
               type="button"
               className="btn small"
               aria-label={`Volver a mostrar ${name.toLowerCase()}`}
-              onClick={() =>
+              onClick={() => {
                 dispatch({
                   type: "mealChoice",
                   date: m.date,
                   kind: m.kind,
                   ...(m.start !== undefined ? { start: m.start } : {}),
                   label: `volver a mostrar ${name.toLowerCase()}`,
-                })
-              }
+                });
+              }}
             >
               {her ? "Mostrarla" : "Mostrarlo"}
             </button>
@@ -2161,7 +2164,7 @@ function MealCard({
   // The events at its time: it can be eaten during them, and then it is not drawn.
   const under = eventsUnder(data, meal.at);
   const underName =
-    under.length === 1 ? `«${clipName(under[0]?.title ?? "", 24)}»` : "esos eventos";
+    under.length === 1 ? `«${clipName(under.at(0)?.title ?? "", 24)}»` : "esos eventos";
   const today = meal.date === localParts(tz, now).date;
   const dayWord = today ? "Hoy" : `El ${weekdayShort(tz, meal.at.start)}`;
   const choose = (
