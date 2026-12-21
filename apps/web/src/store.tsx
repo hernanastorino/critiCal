@@ -732,9 +732,10 @@ function settleSlept(data: AppData, now: number): AppData {
 }
 
 /** Where a meal eaten during an event was, if it is a real stretch of the day (minutes). */
-function mealSpan(
-  span?: { start: number; end: number },
-): { start: number; end: number } | undefined {
+function mealSpan(span?: {
+  start: number;
+  end: number;
+}): { start: number; end: number } | undefined {
   if (!span || !Number.isFinite(span.start) || !Number.isFinite(span.end)) return undefined;
   const start = Math.max(0, Math.min(2880, Math.round(span.start)));
   const end = Math.max(0, Math.min(2880, Math.round(span.end)));
