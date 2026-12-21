@@ -10,7 +10,13 @@ import type { AppData, AppTask, CheckIn } from "./model.js";
 import { progress } from "./planning.js";
 import { diffData } from "./remote.js";
 import { reducer } from "./store.js";
-import { boundRoutines, pendingSplits, splitRoutineId, splitRoutines } from "./subjects.js";
+import {
+  boundRoutines,
+  keptRoutinesOf,
+  pendingSplits,
+  splitRoutineId,
+  splitRoutines,
+} from "./subjects.js";
 import { isPastSubject } from "./subjectTerm.js";
 
 // «Rutinas aparte» (SPEC §18): a weekly habit that hung from a materia is a rutina of its own.
@@ -215,5 +221,69 @@ describe("el hábito de una rutina no se cuelga de una materia", () => {
     expect(pending.map((p) => [p.routine.name, p.from.name])).toEqual([
       ["Ir a ver a la abuela", "Cálculo II"],
     ]);
+  });
+});
+
+describe("borrar una materia nunca se lleva una rutina", () => {
+  const kindless = (): AppData => {
+    // A materia of no kind waiting in «Ordenar» (with classes) is not split before: it still
+    // hangs from it when it is deleted.
+    const d = bound();
+    return {
+      ...d,
+      activities: d.activities.map((a) => (a.id === "calc" ? { ...a, kind: undefined } : a)),
+    };
+  };
+
+  it("la rutina que todavía colgaba de ella queda sola, con su nombre y su historia", () => {
+    const d = kindless();
+    expect(keptRoutinesOf(d, "calc").map((t) => t.id)).toEqual(["abuela"]);
+    const after = reducer(d, { type: "deleteActivity", activityId: "calc", now: NOW });
+    expect(after.activities.some((a) => a.id === "calc")).toBe(false);
+    expect(after.tasks.some((t) => t.id === "parcial-calc")).toBe(false);
+    const task = after.tasks.find((t) => t.id === "abuela");
+    const routine = after.activities.find((a) => a.id === task?.activityId);
+    expect(routine).toMatchObject({ name: "Ir a ver a la abuela", kind: "rutina" });
+    expect(after.checkIns).toContainEqual(record);
+    expect(after.plan.some((b) => b.taskId === "abuela" && b.start > NOW)).toBe(true);
+  });
+
+  it("su estudio semanal sí se va con ella", () => {
+    const study = { ...abuela, id: "estudio", title: "Estudio Cálculo II", study: true };
+    const d = { ...kindless(), tasks: [...demoData(NOW).tasks, study] };
+    const after = reducer(d, { type: "deleteActivity", activityId: "calc", now: NOW });
+    expect(after.tasks.some((t) => t.id === "estudio")).toBe(false);
+  });
+
+  it("deshacer trae la materia y no duplica la rutina", () => {
+    const d = kindless();
+    const after = reducer(d, { type: "deleteActivity", activityId: "calc", now: NOW });
+    const back = reducer(after, { type: "undoPlan", now: NOW });
+    expect(back.activities.some((a) => a.id === "calc")).toBe(true);
+    expect(back.tasks.filter((t) => t.id === "abuela")).toHaveLength(1);
+    expect(back.tasks.find((t) => t.id === "parcial-calc")?.activityId).toBe("calc");
+  });
+
+  it("borrar una rutina sí la borra", () => {
+    const d = reducer(bound(), { type: "refresh", now: NOW });
+    const id = splitRoutineId("abuela");
+    const after = reducer(d, { type: "deleteActivity", activityId: id, now: NOW });
+    expect(after.tasks.some((t) => t.id === "abuela")).toBe(false);
+  });
+
+  it("Ajustes › Materias lo dice al eliminar", () => {
+    // With a class schedule, a materia of no kind waits in «Ordenar» and is not split first.
+    const classes = (): AppData => ({
+      ...kindless(),
+      calendars: [
+        { id: "icloud:work", source: "icloud", externalId: "work", name: "Work", role: "clases" },
+      ],
+    });
+    render(<App fixedNow={NOW} initial={classes} />);
+    fireEvent.click(screen.getByLabelText("Ajustes"));
+    fireEvent.click(screen.getByRole("button", { name: /^Materias/ }));
+    fireEvent.click(screen.getByText("Cálculo II"));
+    fireEvent.click(screen.getByRole("button", { name: /^Eliminar/ }));
+    expect(screen.getByText(/«Ir a ver a la abuela» sigue como rutina/)).toBeTruthy();
   });
 });
