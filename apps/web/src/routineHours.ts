@@ -267,7 +267,7 @@ export function weekOfForm(form: HoursForm): { days: WeekDay[]; linked: boolean 
   const all = rangeOf(form.all) ?? { start: 0, end: 1440 };
   let linked = true;
   const days = [0, 1, 2, 3, 4, 5, 6].map((w) => {
-    const f = form.perDay ? form.days[w] : undefined;
+    const f = form.perDay ? form.days.at(w) : undefined;
     if (f?.off) return { on: false, start: all.start, end: all.end };
     const own = rangeOf(f);
     if (own && (own.start !== all.start || own.end !== all.end)) linked = false;

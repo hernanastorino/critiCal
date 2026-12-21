@@ -20,10 +20,16 @@ async function bloques(page: Page, nombre: string): Promise<[string, number, num
 
 /** Pulsa `tecla` `veces` veces en el control que empieza con `nombre` («Inicio, lunes»). */
 async function pulsar(page: Page, nombre: string, tecla: string, veces: number) {
-  for (let i = 0; i < veces; i++)
-    await sheet(page)
-      .getByRole("button", { name: new RegExp(`^${nombre}`) })
-      .press(tecla);
+  // Las teclas se mandan juntas dentro de la página: el control cuenta cada una.
+  await sheet(page)
+    .locator(`button[aria-label^="${nombre}"]`)
+    .evaluate(
+      (el, [k, n]) => {
+        for (let i = 0; i < Number(n); i++)
+          el.dispatchEvent(new KeyboardEvent("keydown", { key: String(k), bubbles: true }));
+      },
+      [tecla, veces] as const,
+    );
 }
 
 // «Horario en que puede ir la rutina»: sin la cadena, cada día con su horario; los días

@@ -8,6 +8,7 @@ import { diffData, rowsToData } from "./data.js";
 import { demoData } from "./demo.js";
 import { localParts, MINUTE, type ValidHours, zonedInstant } from "./engine.js";
 import type { AppData } from "./model.js";
+import { PALETTE } from "./model.js";
 import { describeHours, emptyHoursForm, formOfHours, readHours } from "./routineHours.js";
 import { reducer, StoreProvider, useStore } from "./store.js";
 
@@ -84,13 +85,13 @@ describe("the plan keeps a routine inside its valid hours", () => {
   });
 });
 
-/** Presses `key` `times` times on the control whose name starts with `name` («Inicio, lunes»). */
-const press = (name: string, key: string, times = 1) => {
-  for (let i = 0; i < times; i++)
-    fireEvent.keyDown(screen.getByRole("button", { name: new RegExp(`^${name}`) }), { key });
+/** The control whose name starts with `start` («Inicio, lunes»): its name has the hour after. */
+const control = (start: string) => screen.getByRole("button", { name: (n) => n.startsWith(start) });
+/** Presses `key` `times` times on that control. */
+const press = (start: string, key: string, times = 1) => {
+  for (let i = 0; i < times; i++) fireEvent.keyDown(control(start), { key });
 };
-const label = (name: string) =>
-  screen.getByRole("button", { name: new RegExp(`^${name}`) }).getAttribute("aria-label");
+const label = (start: string) => control(start).getAttribute("aria-label");
 
 describe("the Rutinas form: «Horario en que puede ir la rutina»", () => {
   it("joined, a corner moves every day: from 7:00 to 19:30", () => {
@@ -179,17 +180,15 @@ describe("the Rutinas form: «Horario en que puede ir la rutina»", () => {
     type("Rutina", "Correr");
     fireEvent.click(screen.getByRole("button", { name: /^Color de la rutina/ }));
     const free = screen
-      .getAllByRole("button", { name: /^Color \d/ })
+      .getAllByRole("button", { name: /^Color \d$/ })
       .find(
         (b) => !(b as HTMLButtonElement).disabled && b.getAttribute("aria-pressed") === "false",
       );
-    if (!free) throw new Error("no free colour");
-    const chosen = (free as HTMLButtonElement).style.background;
+    const n = Number(free?.getAttribute("aria-label")?.slice("Color ".length));
+    if (!free || !n) throw new Error("no free colour");
     fireEvent.click(free);
     fireEvent.click(screen.getByRole("button", { name: "Agregar rutina" }));
-    const swatch = document.createElement("i");
-    swatch.style.background = added()?.color ?? "";
-    expect(swatch.style.background).toBe(chosen);
+    expect(added()?.color).toBe(PALETTE.at(n - 1));
   });
 });
 

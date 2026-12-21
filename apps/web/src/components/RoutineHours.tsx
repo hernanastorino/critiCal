@@ -49,8 +49,8 @@ function Handle({
   corner: "start" | "end";
   label: string;
   color: string;
-  onDown: (e: React.PointerEvent) => void;
-  onKey: (e: React.KeyboardEvent) => void;
+  onDown: React.PointerEventHandler;
+  onKey: React.KeyboardEventHandler;
 }) {
   return (
     <button
@@ -93,17 +93,21 @@ export function RoutineHours({
   const [linked, setLinked] = useState(seen.linked);
   const [selected, setSelected] = useState(1);
   const days = seen.days;
+  // What was last written: two keys before a render both count (no stale week).
+  const latest = useRef(days);
+  latest.current = days;
   const min = Math.max(
     WEEK_STEP,
     Math.ceil((Number.isFinite(sessionMinutes) ? (sessionMinutes ?? 0) : 0) / WEEK_STEP) *
       WEEK_STEP,
   );
   const write = (next: WeekDay[], together = linked) => {
+    latest.current = next;
     onChange(formOfWeek(next, together));
   };
   // A side or the whole block changes: on its day, or on every day that goes when joined.
-  const apply = (weekday: number, side: Side, delta: number, from: WeekDay[] = days) => {
-    const base = from[weekday];
+  const apply = (weekday: number, side: Side, delta: number, from = latest.current) => {
+    const base = from.at(weekday);
     if (!base) return;
     const moved = dragFranja(base, side, delta, min);
     write(
@@ -148,7 +152,7 @@ export function RoutineHours({
     apply(weekday, side, delta);
   };
   const toggle = (weekday: number) => {
-    const day = days[weekday];
+    const day = days.at(weekday);
     if (!day) return;
     // Back on while joined, a day takes the franja of the others.
     const other = days.find((d, w) => w !== weekday && d.on);
@@ -166,14 +170,15 @@ export function RoutineHours({
     const together = !linked;
     setLinked(together);
     // Joining them: every day that goes takes the franja of the day last touched.
-    const ref = days[selected]?.on ? days[selected] : days.find((d) => d.on);
+    const last = days.at(selected);
+    const ref = last?.on ? last : days.find((d) => d.on);
     const next =
       together && ref
         ? days.map((d) => (d.on ? { ...d, start: ref.start, end: ref.end } : d))
         : days;
     write(next, together);
   };
-  const shown = days[selected];
+  const shown = days.at(selected);
   const dayName = HOURS_DAYS.find((d) => d.weekday === selected)?.name ?? "";
   const readout = !shown
     ? ""
@@ -202,7 +207,7 @@ export function RoutineHours({
       <div className="routine-week-grid">
         <span />
         {HOURS_DAYS.map((d) => {
-          const on = !!days[d.weekday]?.on;
+          const on = !!days.at(d.weekday)?.on;
           return (
             <button
               key={d.weekday}
@@ -226,7 +231,7 @@ export function RoutineHours({
           ))}
         </div>
         {HOURS_DAYS.map((d) => {
-          const day = days[d.weekday];
+          const day = days.at(d.weekday);
           const on = !!day?.on;
           return (
             <div
