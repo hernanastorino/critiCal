@@ -493,7 +493,13 @@ export function Inbox({
               Preferís {hoursRange(m.preferred)}, pero solo puede ir {m.allowed}.
             </p>
             {onRoutine && (
-              <button type="button" className="btn small" onClick={() => onRoutine(m.activity.id)}>
+              <button
+                type="button"
+                className="btn small"
+                onClick={() =>
+                  onRoutine(m.activity.id, m.activity.kind === "rutina" ? "routines" : "subjects")
+                }
+              >
                 Editar rutina
               </button>
             )}
