@@ -2034,7 +2034,7 @@ function EventMeals({ event }: { event: AppEvent }) {
   const meals = mealsDuring(data, event).filter((m) => m.at.end > now);
   if (meals.length === 0) return null;
   return (
-    <>
+    <div>
       {meals.map((m) => {
         const name = MEAL_NAMES[m.kind];
         const her = m.kind === "cena" || m.kind === "merienda";
@@ -2060,7 +2060,7 @@ function EventMeals({ event }: { event: AppEvent }) {
           </div>
         );
       })}
-    </>
+    </div>
   );
 }
 
