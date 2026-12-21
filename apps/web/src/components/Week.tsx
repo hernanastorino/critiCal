@@ -180,7 +180,7 @@ function changedWeek(
   // Meal choices: those only in one of the two lists (by what they say).
   if (v.mealChoices) {
     const key = (c: (typeof now.meals)[number]) =>
-      `${c.date}|${c.kind}|${c.skip ?? ""}|${c.start ?? ""}|${c.during?.start ?? ""}`;
+      [c.date, c.kind, c.skip, c.start, c.during?.start].join("|");
     const [a, b] = [new Set(v.mealChoices.map(key)), new Set(now.meals.map(key))];
     for (const c of v.mealChoices) if (!b.has(key(c))) days.push(c.date);
     for (const c of now.meals) if (!a.has(key(c))) days.push(c.date);
