@@ -51,7 +51,13 @@ import {
 import { hoursRange, preferenceMisfits } from "../preferredHours.js";
 import { hoursTooShort } from "../routineHours.js";
 import { GONE_KEYS, useStore } from "../store.js";
-import { newClassTitles, pendingSplits, unassignedTasks, unsortedActivities } from "../subjects.js";
+import {
+  keptRoutinesOf,
+  newClassTitles,
+  pendingSplits,
+  unassignedTasks,
+  unsortedActivities,
+} from "../subjects.js";
 import { BlockSheet } from "./BlockSheet.js";
 import { Problem } from "./fields.js";
 import { HeaderSettings } from "./HeaderSettings.js";
@@ -1191,7 +1197,9 @@ function LateNightCard({ late }: { late: NonNullable<ReturnType<typeof lateNight
 function SplitCard({ routine, from }: { routine: Activity; from: Activity }) {
   const { data } = useStore();
   const answer = useUndoable();
-  const silos = data.tasks.filter((t) => t.activityId === from.id);
+  // What goes with the materia: never a rutina, those stay (`keptRoutinesOf`).
+  const stays = new Set(keptRoutinesOf(data, from.id).map((t) => t.id));
+  const silos = data.tasks.filter((t) => t.activityId === from.id && !stays.has(t.id));
   const its = silos.length === 1 ? "su silo" : `sus ${silos.length} silos`;
   const rest = silos.length === 0 ? ", sin nada más" : `, con ${its}`;
   return (

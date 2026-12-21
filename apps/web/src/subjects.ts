@@ -270,6 +270,40 @@ function routineOf(task: AppTask, from: Activity, id: string, taken: Activity[])
   };
 }
 
+/**
+ * The weekly habits that stay when the activity `id` is deleted: every active one that is not
+ * its weekly study. A rutina never goes with a materia (SPEC §18, «Rutinas aparte»), even one
+ * that was not split yet (a materia of no kind, or one still waiting in «Ordenar»).
+ */
+export function keptRoutinesOf(data: AppData, id: string): AppTask[] {
+  const from = data.activities.find((a) => a.id === id);
+  if (!from || from.kind === "rutina") return [];
+  return data.tasks.filter(
+    (t) =>
+      t.activityId === id && t.kind === "habit" && t.status === "active" && !isStudyOf(t, from),
+  );
+}
+
+/** The data with the habits that stay (`keptRoutinesOf`) made rutinas of their own, before `id` goes. */
+export function keepRoutinesOf(data: AppData, id: string, owner?: string): AppData {
+  const kept = keptRoutinesOf(data, id);
+  const from = data.activities.find((a) => a.id === id);
+  if (kept.length === 0 || !from) return data;
+  let activities = data.activities;
+  const moved = new Map<string, string>();
+  for (const task of kept) {
+    const routineId = splitRoutineId(task.id, owner);
+    if (!activities.some((a) => a.id === routineId))
+      activities = [...activities, routineOf(task, from, routineId, activities)];
+    moved.set(task.id, routineId);
+  }
+  const tasks = data.tasks.map((t) => {
+    const routineId = moved.get(t.id);
+    return routineId ? fitRoutine({ ...t, activityId: routineId }) : t;
+  });
+  return { ...data, activities, tasks };
+}
+
 /** The rutinas that came out of a materia still there, for the Bandeja to ask about it once. */
 export function pendingSplits(data: AppData): { routine: Activity; from: Activity }[] {
   const out: { routine: Activity; from: Activity }[] = [];

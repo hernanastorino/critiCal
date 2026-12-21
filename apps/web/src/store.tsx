@@ -107,6 +107,7 @@ import {
   fitRoutine,
   habitsAsRoutines,
   isNoSubject,
+  keepRoutinesOf,
   markLegacyStudy,
   sameName,
   studyOf,
@@ -1298,23 +1299,25 @@ function apply(data: AppData, action: Action): AppData {
       return refresh({ ...data, activities, tasks }, now);
     }
     case "deleteActivity": {
-      const removed = removedWith(data, action.activityId);
+      // Its rutinas stay, each on its own (SPEC §18, «Rutinas aparte»): only the rest goes.
+      const kept = keepRoutinesOf(data, action.activityId, data.owner);
+      const removed = removedWith(kept, action.activityId);
       if (!removed) return data;
       const gone = new Set(removed.tasks.map((t) => t.id));
       return refresh(
         {
-          ...data,
-          activities: data.activities.filter((a) => a.id !== action.activityId),
+          ...kept,
+          activities: kept.activities.filter((a) => a.id !== action.activityId),
           // The calendar must not bring it back: its events are not read as this subject.
           removedSubjects: [
-            ...new Set([...(data.removedSubjects ?? []), normalize(removed.activity.name)]),
+            ...new Set([...(kept.removedSubjects ?? []), normalize(removed.activity.name)]),
           ],
-          tasks: data.tasks.filter((t) => !gone.has(t.id)),
-          checkIns: data.checkIns.filter((c) => !gone.has(c.taskId)),
-          plan: data.plan.filter((b) => !gone.has(b.taskId)),
-          pins: (data.pins ?? []).filter((b) => !gone.has(b.taskId)),
+          tasks: kept.tasks.filter((t) => !gone.has(t.id)),
+          checkIns: kept.checkIns.filter((c) => !gone.has(c.taskId)),
+          plan: kept.plan.filter((b) => !gone.has(b.taskId)),
+          pins: (kept.pins ?? []).filter((b) => !gone.has(b.taskId)),
           // Nothing of it survives, not even in the undo history.
-          applied: pruneApplied(data.applied, (t) => gone.has(t)),
+          applied: pruneApplied(kept.applied, (t) => gone.has(t)),
         },
         now,
       );
