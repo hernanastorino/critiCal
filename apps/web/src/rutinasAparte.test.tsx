@@ -296,6 +296,7 @@ describe("a rutina is not a materia in Ajustes", () => {
     const gym = d.activities.find((a) => a.kind === "rutina");
     expect(gym).toBeTruthy();
     const head = () => document.querySelector(`[data-activity-head="${gym?.id}"]`);
+    const name = gym?.name ?? "";
     const { unmount } = render(
       <StoreProvider initial={() => d} persist={false} fixedNow={NOW}>
         <ToastProvider>
@@ -313,7 +314,7 @@ describe("a rutina is not a materia in Ajustes", () => {
         </ToastProvider>
       </StoreProvider>,
     );
-    fireEvent.click(head() as HTMLElement);
+    fireEvent.click(screen.getByRole("button", { name: new RegExp(`^${name}\\W+rutina`) }));
     expect(screen.getByRole("button", { name: `Color ${gym?.color}` })).toBeTruthy();
     expect(screen.getByLabelText("Prefiero desde")).toBeTruthy();
   });

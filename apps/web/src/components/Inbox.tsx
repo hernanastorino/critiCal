@@ -496,9 +496,9 @@ export function Inbox({
               <button
                 type="button"
                 className="btn small"
-                onClick={() =>
-                  onRoutine(m.activity.id, m.activity.kind === "rutina" ? "routines" : "subjects")
-                }
+                onClick={() => {
+                  onRoutine(m.activity.id, m.activity.kind === "rutina" ? "routines" : "subjects");
+                }}
               >
                 Editar rutina
               </button>
