@@ -239,6 +239,11 @@ export type Action =
       kind: MealKind;
       start?: number;
       skip?: boolean;
+      /**
+       * Eaten during the events at that time (minutes since that day's midnight of where it
+       * was): hidden until no event is there any more. With `start`, where it was moved.
+       */
+      during?: { start: number; end: number };
       /** The «¿Movés …?» of the Bandeja was answered: not asked again that day. */
       asked?: boolean;
       /** What the ↶ calls it (default «mover o sacar una comida»); with it, an answer that moves nothing leaves no ↶. */
@@ -725,6 +730,17 @@ function settleSlept(data: AppData, now: number): AppData {
       .map((b) => record(b, "missed", "slept")),
   ];
   return added.length ? { ...data, checkIns: [...data.checkIns, ...added] } : data;
+}
+
+/** Where a meal eaten during an event was, if it is a real stretch of the day (minutes). */
+function mealSpan(span?: {
+  start: number;
+  end: number;
+}): { start: number; end: number } | undefined {
+  if (!span || !Number.isFinite(span.start) || !Number.isFinite(span.end)) return undefined;
+  const start = Math.max(0, Math.min(2880, Math.round(span.start)));
+  const end = Math.max(0, Math.min(2880, Math.round(span.end)));
+  return end > start ? { start, end } : undefined;
 }
 
 /** The data after `action`, planned again where it changes the plan. */
@@ -1684,17 +1700,19 @@ function apply(data: AppData, action: Action): AppData {
         action.start !== undefined && Number.isFinite(action.start)
           ? Math.max(0, Math.min(1439 + 1440, Math.round(action.start)))
           : undefined;
+      const during = mealSpan(action.during);
       const choice =
-        action.skip || start !== undefined
+        action.skip || start !== undefined || during
           ? [
               {
                 date: action.date,
                 kind: action.kind,
                 ...(action.asked ? { asked: true } : {}),
-                // Skipped, its moved time is kept: putting it back returns it there.
-                ...(action.skip
-                  ? { skip: true, ...(start !== undefined ? { start } : {}) }
-                  : { start }),
+                // Skipped or eaten during an event, its moved time is kept: when it comes
+                // back, it is there.
+                ...(action.skip ? { skip: true } : {}),
+                ...(during && !action.skip ? { during } : {}),
+                ...(start !== undefined ? { start } : {}),
               },
             ]
           : [];

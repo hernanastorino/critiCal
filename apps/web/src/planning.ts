@@ -12,6 +12,7 @@ import {
   joinList,
   localParts,
   type Meal,
+  type MealChoice,
   type MealKind,
   type MealTime,
   MINUTE,
@@ -823,11 +824,67 @@ function overridesFor(data: AppData, now: number, from: number, to: number) {
   // Meals skipped or moved by hand ride along in that day's override, merged into the
   // one already there (a late night, a holiday): consumers keep one override per day.
   const byDate = new Map(base.map((o) => [o.date, o]));
-  for (const { date, ...meal } of data.mealChoices ?? []) {
+  const busy = data.mealChoices?.some((c) => c.during) ? eventsOverMeals(data) : [];
+  for (const { date, ...choice } of data.mealChoices ?? []) {
     const o = byDate.get(date);
+    const meal = duringNow(data.settings.timezone, busy, date, choice);
     byDate.set(date, { ...o, date, meals: [...(o?.meals ?? []), meal] });
   }
   return [...byDate.values()];
+}
+
+/** The events a meal can be eaten during: busy ones at a time of day (not all-day). */
+function eventsOverMeals(data: AppData) {
+  return plannerEvents(data).filter((e) => e.busy && !e.allDay);
+}
+
+/** Where a meal eaten during events was, as an instant (`during` is in minutes of `date`). */
+function duringSpan(tz: string, date: string, during: MinuteRange): Interval {
+  return { start: zonedInstant(tz, date, during.start), end: zonedInstant(tz, date, during.end) };
+}
+
+/**
+ * A meal eaten during events, as the planner reads it: not there while any busy event
+ * still overlaps where it was; once that time is free, the choice it had before (its
+ * time moved by hand, or none) and the usual rules again.
+ */
+function duringNow(
+  tz: string,
+  busy: readonly Interval[],
+  date: string,
+  choice: MealChoice,
+): MealChoice {
+  const { during, ...rest } = choice;
+  if (!during) return choice;
+  const span = duringSpan(tz, date, during);
+  return busy.some((e) => overlaps(e, span)) ? { ...rest, skip: true } : rest;
+}
+
+/** The busy events (not all-day) at the time of `at`: those a meal there can be eaten during. */
+export function eventsUnder(data: AppData, at: Interval): AppEvent[] {
+  return visibleEvents(data).filter((e) => e.busy && !e.allDay && overlaps(e, at));
+}
+
+/** A meal eaten during `event` that is not shown because of it (or of another event then). */
+export interface MealDuring {
+  date: string;
+  kind: MealKind;
+  /** Where it was moved by hand before, to come back to. */
+  start?: number;
+  /** Where it was when it was set to be eaten during the event. */
+  at: Interval;
+}
+
+/** The meals eaten during `event` (where they were overlaps it), still hidden by an event. */
+export function mealsDuring(data: AppData, event: { start: number; end: number }): MealDuring[] {
+  const tz = data.settings.timezone;
+  const busy = eventsOverMeals(data);
+  return (data.mealChoices ?? []).flatMap(({ date, kind, during, start }) => {
+    if (!during) return [];
+    const span = duringSpan(tz, date, during);
+    if (!overlaps(span, event) || !busy.some((e) => overlaps(e, span))) return [];
+    return [{ date, kind, at: span, ...(start !== undefined ? { start } : {}) }];
+  });
 }
 
 /**

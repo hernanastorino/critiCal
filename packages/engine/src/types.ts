@@ -87,6 +87,13 @@ export interface MealChoice {
   skip?: boolean;
   /** The question «¿Movés …?» about this meal that day was answered: it is not asked again. */
   asked?: boolean;
+  /**
+   * Eaten during the events at that time (minutes since the day's midnight of where the
+   * meal was): while a busy event overlaps it the meal is not shown; once that time is
+   * free it is as if this were not there (back at `start` if moved by hand, otherwise
+   * placed as usual). The app works it out against the calendar before planning.
+   */
+  during?: MinuteRange;
 }
 
 /**
