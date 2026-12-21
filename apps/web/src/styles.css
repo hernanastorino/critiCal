@@ -3220,7 +3220,8 @@ label.check {
 
 [data-slot="input-group"] > input {
   flex: 1;
-  min-width: 0;
+  /* What is typed always shows: in a narrow box the unit gives way first («por se…»). */
+  min-width: 2.5em;
   border: 0;
   background: transparent;
   padding-right: var(--space-2);
@@ -3243,7 +3244,10 @@ label.check {
 }
 
 .field-unit {
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   padding-right: var(--space-3);
   font-size: var(--text-m);
   color: var(--ink-soft);

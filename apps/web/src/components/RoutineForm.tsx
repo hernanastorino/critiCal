@@ -252,7 +252,9 @@ export function RoutineForm({
   return (
     <div className="routine-form-view">
       <BackHeader onBack={onBack} />
-      <FieldRow top className="fields">
+      {/* The name on its own line, like the editor: beside it the figures were left no room on
+          a phone, and «Veces» showed only «por semana», with what was typed out of sight. */}
+      <div className="fields">
         <NameField
           name={name}
           problemId={status.problemId}
@@ -262,30 +264,32 @@ export function RoutineForm({
           }}
           onEnter={onEnter}
         />
-        <FigureField
-          label="Veces"
-          unit="por semana"
-          value={times}
-          problem={problem.times}
-          id="times"
-          onChange={(v) => {
-            setDraft({ ...draft, times: v });
-          }}
-          onEnter={onEnter}
-        />
-        <FigureField
-          label="Por vez"
-          unit="min"
-          value={minutes}
-          problem={problem.minutes}
-          id="minutes"
-          help={rounding}
-          onChange={(v) => {
-            setDraft({ ...draft, minutes: v });
-          }}
-          onEnter={onEnter}
-        />
-      </FieldRow>
+        <FieldRow top>
+          <FigureField
+            label="Veces"
+            unit="por semana"
+            value={times}
+            problem={problem.times}
+            id="times"
+            onChange={(v) => {
+              setDraft({ ...draft, times: v });
+            }}
+            onEnter={onEnter}
+          />
+          <FigureField
+            label="Por vez"
+            unit="min"
+            value={minutes}
+            problem={problem.minutes}
+            id="minutes"
+            help={rounding}
+            onChange={(v) => {
+              setDraft({ ...draft, minutes: v });
+            }}
+            onEnter={onEnter}
+          />
+        </FieldRow>
+      </div>
       <RoutineHours
         form={hours}
         onChange={(v) => {
