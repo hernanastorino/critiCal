@@ -8,6 +8,7 @@ import { diffData, rowsToData } from "./data.js";
 import { demoData } from "./demo.js";
 import { localParts, MINUTE, type ValidHours, zonedInstant } from "./engine.js";
 import type { AppData } from "./model.js";
+import { PALETTE } from "./model.js";
 import { describeHours, emptyHoursForm, formOfHours, readHours } from "./routineHours.js";
 import { reducer, StoreProvider, useStore } from "./store.js";
 
@@ -84,36 +85,44 @@ describe("the plan keeps a routine inside its valid hours", () => {
   });
 });
 
-describe("the Rutinas form", () => {
-  it("saves «Desde» and «Hasta» for every day", () => {
+/** The control whose name starts with `start` («Inicio, lunes»): its name has the hour after. */
+const control = (start: string) => screen.getByRole("button", { name: (n) => n.startsWith(start) });
+/** Presses `key` `times` times on that control. */
+const press = (start: string, key: string, times = 1) => {
+  for (let i = 0; i < times; i++) fireEvent.keyDown(control(start), { key });
+};
+const label = (start: string) => control(start).getAttribute("aria-label");
+
+describe("the Rutinas form: «Horario en que puede ir la rutina»", () => {
+  it("joined, a corner moves every day: from 7:00 to 19:30", () => {
     renderRoutines();
     type("Rutina", "Correr");
-    type("Desde, todos los días", "07:00");
-    type("Hasta, todos los días", "19:30");
+    press("Inicio, lunes", "ArrowDown", 14);
+    press("Fin, lunes", "ArrowUp", 9);
+    expect(label("Inicio, sábado")).toBe("Inicio, sábado: 7:00");
     fireEvent.click(screen.getByRole("button", { name: "Agregar rutina" }));
     expect(added()?.validHours).toEqual({ all: { start: 420, end: 1170 } });
     expect(screen.getByText(/07:00 a 19:30/)).toBeTruthy();
   });
 
-  it("with only «Hasta», it is up to that hour", () => {
+  it("with only the end moved, it is up to that hour", () => {
     renderRoutines();
     type("Rutina", "Correr");
-    type("Hasta, todos los días", "19:00");
+    press("Fin, miércoles", "ArrowUp", 10);
     fireEvent.click(screen.getByRole("button", { name: "Agregar rutina" }));
     expect(added()?.validHours).toEqual({ all: { start: 0, end: 1140 } });
   });
 
-  it("«distinto según el día» gives Saturday its own hours", () => {
+  it("without the chain, Saturday keeps hours of its own", () => {
     renderRoutines();
     type("Rutina", "Correr");
-    type("Hasta, todos los días", "19:00");
-    fireEvent.click(screen.getByLabelText("Distinto según el día"));
-    type("Hasta, sábado", "20:00");
+    press("Fin, lunes", "ArrowUp", 10);
+    fireEvent.click(screen.getByRole("button", { name: "Mismo horario todos los días" }));
+    press("Fin, sábado", "ArrowDown", 2);
+    expect(label("Fin, viernes")).toBe("Fin, viernes: 19:00");
     fireEvent.click(screen.getByRole("button", { name: "Agregar rutina" }));
-    expect(added()?.validHours).toEqual({
-      all: { start: 0, end: 1140 },
-      days: { 6: { start: 0, end: 1200 } },
-    });
+    expect(added()?.validHours?.days?.[6]).toEqual({ start: 0, end: 1200 });
+    expect(added()?.validHours?.days?.[1]).toEqual({ start: 0, end: 1140 });
   });
 
   it("without hours there is no limit (as before)", () => {
@@ -124,58 +133,62 @@ describe("the Rutinas form", () => {
     expect(added()?.validHours).toBeUndefined();
   });
 
-  it("«Desde» after «Hasta» is said in its field and does not add", () => {
+  it("a franja never gets shorter than a session", () => {
+    renderRoutines();
+    press("Inicio, lunes", "ArrowDown", 60);
+    // 60 min a session: the start stops an hour before the end.
+    expect(label("Inicio, lunes")).toBe("Inicio, lunes: 23:00");
+  });
+
+  it("a drag moves in steps of 30 minutes, only the days that go", () => {
+    renderRoutines();
+    fireEvent.click(screen.getByRole("button", { name: "domingo: va" }));
+    fireEvent.pointerDown(screen.getByRole("button", { name: /^Inicio, martes/ }), { clientY: 0 });
+    // 14 px an hour: 21 px are an hour and a half.
+    fireEvent.pointerMove(window, { clientY: 21 });
+    expect(label("Inicio, martes")).toBe("Inicio, martes: 1:30");
+    expect(screen.getByRole("button", { name: /^Mover lunes/ }).textContent).toBe("1:3024:00");
+    fireEvent.pointerUp(window);
+    fireEvent.pointerMove(window, { clientY: 200 });
+    expect(label("Inicio, martes")).toBe("Inicio, martes: 1:30");
+    // Sunday is off: it has no block, and turned back on it takes the others' hours.
+    expect(screen.queryByRole("button", { name: /^Inicio, domingo/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "domingo: no va" }));
+    expect(label("Inicio, domingo")).toBe("Inicio, domingo: 1:30");
+  });
+
+  it("a franja that later is shorter than a session is said", () => {
     renderRoutines();
     type("Rutina", "Correr");
-    type("Desde, todos los días", "20:00");
-    type("Hasta, todos los días", "19:00");
+    press("Inicio, lunes", "ArrowDown", 60);
+    fireEvent.change(screen.getByLabelText(/^Por vez/), { target: { value: "90" } });
+    expect(screen.getByRole("alert").textContent).toMatch(/más corta que una sesión \(90 min\)/);
+  });
+
+  it("every day off is said and does not add", () => {
+    renderRoutines();
+    type("Rutina", "Correr");
+    for (const d of ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"])
+      fireEvent.click(screen.getByRole("button", { name: `${d}: va` }));
     fireEvent.click(screen.getByRole("button", { name: "Agregar rutina" }));
     expect(added()).toBeUndefined();
-    expect(screen.getByLabelText("Desde, todos los días").getAttribute("aria-invalid")).toBe(
-      "true",
-    );
-    expect(screen.getByRole("alert").textContent).toMatch(/antes de «Hasta»/);
-    expect(document.activeElement).toBe(screen.getByLabelText("Desde, todos los días"));
+    expect(screen.getByRole("alert").textContent).toMatch(/todos los días/);
   });
 
-  it("every hour is the phone's own time picker", () => {
-    renderRoutines();
-    fireEvent.click(screen.getByLabelText("Distinto según el día"));
-    const hours = screen.getAllByLabelText(/^(Desde|Hasta), /);
-    expect(hours).toHaveLength(16);
-    for (const h of hours) expect(h.getAttribute("type")).toBe("time");
-  });
-
-  it("an hour that is not one (from an old backup) is said in its field", () => {
-    const { problems } = readHours({ ...emptyHoursForm(), all: { from: "", to: "25" } });
-    expect(problems).toEqual([
-      { field: "all-to", text: expect.stringMatching(/«Hasta» no es válida/) },
-    ]);
-  });
-
-  it("a franja shorter than a session is said", () => {
+  it("its colour is chosen at the right of the name", () => {
     renderRoutines();
     type("Rutina", "Correr");
-    type("Desde, todos los días", "17:00");
-    type("Hasta, todos los días", "17:30");
-    expect(screen.getByRole("alert").textContent).toMatch(/más corta que una sesión \(60 min\)/);
-  });
-
-  it("several errors make one announcement, each field marked", () => {
-    renderRoutines();
-    type("Rutina", "Correr");
-    fireEvent.click(screen.getByLabelText("Distinto según el día"));
-    type("Desde, los demás días", "20:00");
-    type("Hasta, los demás días", "19:00");
-    type("Desde, lunes", "20:00");
-    type("Hasta, lunes", "19:00");
-    const alerts = screen.getAllByRole("alert");
-    expect(alerts).toHaveLength(1);
-    expect(alerts[0]?.textContent).toMatch(/^Revisá los horarios/);
-    expect(screen.getByLabelText("Desde, lunes").getAttribute("aria-invalid")).toBe("true");
-    expect(screen.getByLabelText("Desde, los demás días").getAttribute("aria-invalid")).toBe(
-      "true",
-    );
+    fireEvent.click(screen.getByRole("button", { name: /^Color de la rutina/ }));
+    const free = screen
+      .getAllByRole("button", { name: /^Color \d$/ })
+      .find(
+        (b) => !(b as HTMLButtonElement).disabled && b.getAttribute("aria-pressed") === "false",
+      );
+    const n = Number(free?.getAttribute("aria-label")?.slice("Color ".length));
+    if (!free || !n) throw new Error("no free colour");
+    fireEvent.click(free);
+    fireEvent.click(screen.getByRole("button", { name: "Agregar rutina" }));
+    expect(added()?.color).toBe(PALETTE.at(n - 1));
   });
 });
 
@@ -198,8 +211,8 @@ describe("editing a routine's hours", () => {
         <TaskEditor task={habit} onClose={vi.fn()} />
       </StoreProvider>,
     );
-    expect(screen.getByDisplayValue("19:00")).toBe(screen.getByLabelText("Hasta, todos los días"));
-    type("Hasta, todos los días", "20:00");
+    expect(label("Fin, lunes")).toBe("Fin, lunes: 19:00");
+    press("Fin, lunes", "ArrowDown", 2);
     fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
     expect(latest?.activities.find((a) => a.name === "Correr")?.validHours).toEqual({
       all: { start: 0, end: 1200 },
@@ -299,11 +312,16 @@ describe("«No ese día» (decidido el 2026-11-20)", () => {
     expect(validHoursOk({ days: { 7: null } }, {})).toBe(false);
   });
 
-  it("the editor has a «No» for each day of its own", () => {
+  it("a tap on a day's name turns it off", () => {
     renderRoutines();
-    fireEvent.click(screen.getByLabelText("Distinto según el día"));
-    fireEvent.click(screen.getByLabelText("No ese día: domingo"));
-    expect(screen.getByLabelText("Desde, domingo").hasAttribute("disabled")).toBe(true);
+    type("Rutina", "Correr");
+    press("Fin, lunes", "ArrowUp", 10);
+    fireEvent.click(screen.getByRole("button", { name: "domingo: va" }));
+    expect(
+      screen.getByRole("button", { name: "domingo: no va" }).getAttribute("aria-pressed"),
+    ).toBe("false");
+    fireEvent.click(screen.getByRole("button", { name: "Agregar rutina" }));
+    expect(added()?.validHours).toEqual({ all: { start: 0, end: 1140 }, days: { 0: null } });
   });
 });
 

@@ -3,13 +3,15 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { App } from "./App.js";
 import { withNewIds } from "./backupIds.js";
 import { dropBadExtras } from "./backupNamed.js";
+import { ActivitySettings, Routines } from "./components/Preferences.js";
+import { ToastProvider } from "./components/Toast.js";
 import { demoData } from "./demo.js";
 import { clearDrafts } from "./drafts.js";
 import { forgetImport } from "./importUndo.js";
 import type { AppData, AppTask, CheckIn } from "./model.js";
 import { progress } from "./planning.js";
 import { diffData } from "./remote.js";
-import { reducer } from "./store.js";
+import { reducer, StoreProvider } from "./store.js";
 import {
   boundRoutines,
   keptRoutinesOf,
@@ -285,5 +287,36 @@ describe("borrar una materia nunca se lleva una rutina", () => {
     fireEvent.click(screen.getByText("Cálculo II"));
     fireEvent.click(screen.getByRole("button", { name: /^Eliminar/ }));
     expect(screen.getByText(/«Ir a ver a la abuela» sigue como rutina/)).toBeTruthy();
+  });
+});
+
+describe("a rutina is not a materia in Ajustes", () => {
+  it("«Materias» lists no rutina, and «Rutinas» keeps their colour and hours", () => {
+    const d = demoData(NOW);
+    const gym = d.activities.find((a) => a.kind === "rutina");
+    expect(gym).toBeTruthy();
+    const head = () => document.querySelector(`[data-activity-head="${gym?.id}"]`);
+    const name = gym?.name ?? "";
+    const { unmount } = render(
+      <StoreProvider initial={() => d} persist={false} fixedNow={NOW}>
+        <ToastProvider>
+          <ActivitySettings />
+        </ToastProvider>
+      </StoreProvider>,
+    );
+    expect(document.querySelector("[data-activity-head]")).toBeTruthy();
+    expect(head()).toBeNull();
+    unmount();
+    render(
+      <StoreProvider initial={() => d} persist={false} fixedNow={NOW}>
+        <ToastProvider>
+          <Routines />
+        </ToastProvider>
+      </StoreProvider>,
+    );
+    expect(name).toBe("Gym");
+    fireEvent.click(screen.getByRole("button", { name: /^Gym\W+rutina/ }));
+    expect(screen.getByRole("button", { name: `Color ${gym?.color}` })).toBeTruthy();
+    expect(screen.getByLabelText("Prefiero desde")).toBeTruthy();
   });
 });

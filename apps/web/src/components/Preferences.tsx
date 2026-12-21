@@ -22,6 +22,7 @@ import {
 } from "./fields.js";
 import { emptyRoutineDraft, RoutineForm, useRoutineDraft } from "./RoutineForm.js";
 import { Section } from "./Section.js";
+import { ActivitySettings } from "./Subjects.js";
 import { useScreenEscape } from "./settingsHistory.js";
 import { TaskDetail } from "./TaskDetail.js";
 import { editorDraft, TaskEditor } from "./TaskEditor.js";
@@ -657,6 +658,12 @@ export function Routines({ openId }: { openId?: string }) {
           </button>
         );
       })}
+      {routines.some((r) => habitOf(r.id)) && (
+        <>
+          <div className="section-title">Color, sesiones y franja preferida</div>
+          <ActivitySettings routines openId={openId} />
+        </>
+      )}
       <Actions>
         <button
           ref={createButton}
@@ -706,5 +713,4 @@ export function Routines({ openId }: { openId?: string }) {
   );
 }
 
-export { ActivitySettings } from "./Subjects.js";
-export { isFigure };
+export { ActivitySettings, isFigure };

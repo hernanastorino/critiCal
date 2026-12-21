@@ -35,7 +35,10 @@ test.describe("estados vacíos con su acción", () => {
   }) => {
     await openDemo(page);
     await openSettingsPage(page, "Rutinas");
-    await sheet(page).getByRole("button", { name: /^Gym/ }).click();
+    // La fila de la lista («Gym, 3 por semana…»), no la de su color y franja.
+    await sheet(page)
+      .getByRole("button", { name: /^Gym, / })
+      .click();
     await sheet(page).getByRole("button", { name: "Eliminar…" }).click();
     await page.getByRole("button", { name: "Eliminar todo" }).click();
     await expect(sheet(page)).toContainText("Todavía no tenés rutinas");
