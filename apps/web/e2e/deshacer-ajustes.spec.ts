@@ -10,7 +10,9 @@ test("eliminar una materia con Ajustes abierto: «Deshacer» del aviso la devuel
 }) => {
   await openDemo(page, MONDAY);
   await openSettingsPage(page, "Materias");
-  await sheet(page).getByRole("button", { name: /^Física I/ }).click();
+  await sheet(page)
+    .getByRole("button", { name: /^Física I/ })
+    .click();
   await sheet(page).getByRole("button", { name: "Eliminar Física I" }).click();
   await expect(page.getByText("Física I eliminada")).toBeVisible();
   await page.getByRole("button", { name: "Deshacer", exact: true }).click();
@@ -24,7 +26,9 @@ test("eliminar una materia y dejar pasar el aviso: la flecha de la cabecera la d
 }) => {
   await openDemo(page, MONDAY);
   await openSettingsPage(page, "Materias");
-  await sheet(page).getByRole("button", { name: /^Física I/ }).click();
+  await sheet(page)
+    .getByRole("button", { name: /^Física I/ })
+    .click();
   await sheet(page).getByRole("button", { name: "Eliminar Física I" }).click();
   await expect(page.getByText("Física I eliminada")).toBeVisible();
   // El aviso se va solo (4 s); la hoja se cierra y la flecha dice qué deshace.
