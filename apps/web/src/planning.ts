@@ -499,6 +499,38 @@ const scaled = (task: AppTask, minutes: number, ratio: number) =>
   Math.min(taskTotal(task), Math.round(minutes * ratio));
 
 /**
+ * Minutes of a routine's blocks of the week `weekAt` is in that are over and not answered
+ * yet: like `routineDone`, they count as done until the user says otherwise (SPEC §5.8),
+ * so the plan does not ask the same session again each time a block ends. A «No lo hice»
+ * gives the session back. 0 for anything that is not a routine.
+ */
+function unansweredMinutes(data: AppData, task: AppTask, now: number, weekAt: number): number {
+  if (!isRoutine(data, task)) return 0;
+  const tz = data.settings.timezone;
+  const monday = zonedInstant(tz, weekStart(tz, weekAt), 0);
+  const end = endOfWeek(tz, weekAt);
+  return pendingConfirmations(data, now)
+    .filter((b) => b.taskId === task.id && b.start >= monday && b.start < end)
+    .reduce((sum, b) => sum + (b.end - b.start) / MINUTE, 0);
+}
+
+/**
+ * A routine's blocks that already ended, in the last day, and were not marked as not done:
+ * they take that day's session (one a day, SPEC §5.8), so no other one is planned the same
+ * day. Only a «No lo hice» frees the day, and then another session goes in if it still fits.
+ */
+export function routineWorkBehind(data: AppData, now: number): PlanBlock[] {
+  const missed = new Set(
+    standingCheckIns(data).flatMap((c) => (c.status === "missed" ? [c.blockId] : [])),
+  );
+  return data.plan.filter((b) => {
+    if (b.end > now || b.end <= now - 1440 * MINUTE || missed.has(b.id)) return false;
+    const task = data.tasks.find((t) => t.id === b.taskId);
+    return !!task && isRoutine(data, task);
+  });
+}
+
+/**
  * What is left of each active task: its unmarked parts adjusted by the materia's learned
  * effort ratio (what the plan reserves, so «Faltan» and the calendar agree), or its estimate
  * minus what was logged. `weekAt`: an instant of the week the weekly habits are counted in (default `now`).
@@ -527,7 +559,10 @@ export function progress(data: AppData, now: number, weekAt = now): TaskProgress
               ? task.minMinutes
               : sessionsOf(data, task, now, weekAt) * (task.sessionMinutes ?? 0);
         const since = zonedInstant(tz, weekStart(tz, weekAt), 0);
-        const left = Math.max(0, total - doneMinutes(data, task.id, since));
+        const left = Math.max(
+          0,
+          total - doneMinutes(data, task.id, since) - unansweredMinutes(data, task, now, weekAt),
+        );
         return {
           task,
           totalMinutes: total,
@@ -1326,6 +1361,7 @@ export function missedMeals(data: AppData, now: number): MealTime[] {
 
 export function scheduleInput(data: AppData, now: number, frozen: PlanBlock[]): ScheduleInput {
   const tasks = toEngineTasks(data, now);
+  const behind = routineWorkBehind(data, now);
   // Reach the furthest deadline so its capacity (and slack) is complete.
   const horizonEnd = Math.min(
     now + MAX_HORIZON_DAYS * 1440 * MINUTE,
@@ -1340,6 +1376,7 @@ export function scheduleInput(data: AppData, now: number, frozen: PlanBlock[]): 
     events: plannerEvents(data),
     travel: travelOptions(data),
     frozen,
+    ...(behind.length > 0 ? { pastWork: behind } : {}),
     overrides: overridesFor(data, now, now, horizonEnd),
     allowFreeTime: (data.freeTimeUntil ?? 0) > now,
     maxActivitiesPerDay: (data.relaxContextUntil ?? 0) > now ? Number.POSITIVE_INFINITY : undefined,
@@ -1557,7 +1594,13 @@ function nextWeekRoutines(
   );
   if (habits.size === 0) return none;
   // Counted as the first moment of that week: a routine left out «this week only» is back.
-  const weekData = { ...data, tasks: data.tasks.filter((t) => habits.has(t.id)) };
+  // Its blocks already in the plan are a guess being made again, not sessions over: seen
+  // from Monday noon they would read as done and unanswered.
+  const weekData = {
+    ...data,
+    tasks: data.tasks.filter((t) => habits.has(t.id)),
+    plan: data.plan.filter((b) => b.start < monday),
+  };
   const tasks = toEngineTasks(weekData, monday + 720 * MINUTE).map((t) => ({
     ...t,
     earliestStart: Math.max(t.earliestStart ?? 0, monday),

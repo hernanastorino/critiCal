@@ -25,6 +25,11 @@ export interface ScheduleInput {
   events: readonly CalendarEvent[];
   /** Blocks that must not move (in progress or already seen today). */
   frozen?: readonly PlanBlock[];
+  /**
+   * Work that ended before `now` and still counts for its day: it takes its task's per-day
+   * cap (one routine session a day), nothing else, and places nothing.
+   */
+  pastWork?: readonly (Interval & { taskId: string })[];
   overrides?: readonly DayOverride[];
   travel?: TravelOptions;
   /** Let academic work use free time. */
@@ -148,6 +153,12 @@ class Board {
     if (this.owner[i] === null) this.take(i, -1);
     this.owner[i] = p.task.id;
     this.count(slot.date, p.task.id, p.activity.id, this.slotMinutes);
+  }
+
+  /** Adds work already behind to its task's tally for the day (its per-day cap only). */
+  countTask(date: string, taskId: string, minutes: number): void {
+    const key = `${taskId}|${date}`;
+    this.dayTask.set(key, (this.dayTask.get(key) ?? 0) + minutes);
   }
 
   /** Adds work to a day's tallies (also used for frozen blocks, which own no slot). */
@@ -298,6 +309,14 @@ export function schedule(input: ScheduleInput, alone = false): ScheduleResult {
     for (let t = b.start; t < b.end; t += slotMinutes * MINUTE) {
       const piece = Math.min(slotMinutes, (b.end - t) / MINUTE);
       board.count(logicalDate(settings, overrideByDate, t), b.taskId, b.activityId, piece);
+    }
+  }
+
+  // Work already behind (before `now`) only counts toward its task's cap for that day.
+  for (const b of input.pastWork ?? []) {
+    for (let t = b.start; t < b.end; t += slotMinutes * MINUTE) {
+      const piece = Math.min(slotMinutes, (b.end - t) / MINUTE);
+      board.countTask(logicalDate(settings, overrideByDate, t), b.taskId, piece);
     }
   }
 
