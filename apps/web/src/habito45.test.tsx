@@ -197,13 +197,21 @@ describe("«Hábito semanal» es una rutina (45.ª vuelta)", () => {
 });
 
 describe("la Bandeja no ofrece «No hacer» una rutina que no alcanza", () => {
-  it("sábado 07:00 con Correr recién creada: sin «No hacer Correr»", () => {
+  it("sábado 07:00 con Correr recién creada: «No hacer Correr» solo si con eso entra todo", () => {
     const now = zonedInstant(TIMEZONE, "2026-11-28", 7 * 60);
     const data = withCorrer("demo", now);
     const plan = refreshPlan(data, now);
     expect(plan.result.feasible).toBe(false);
+    // El Gym ya hizo sus 3 de la semana (lunes a miércoles): no tiene una cuarta el sábado
+    // (antes la tenía, y sin ese rato sacar Correr no alcanzaba).
+    const gym = data.tasks.find((t) => t.title === "Gym")?.id;
+    const saturday = (b: { start: number }) =>
+      b.start >= zonedInstant(TIMEZONE, "2026-11-28", 0) &&
+      b.start < zonedInstant(TIMEZONE, "2026-11-29", 0);
+    expect(plan.plan.some((b) => b.taskId === gym && saturday(b))).toBe(false);
     const d = decisions(plan.input, plan.result, { data, now });
-    expect(d.options.some((o) => o.label === "No hacer Correr")).toBe(false);
+    const drop = d.options.find((o) => o.label === "No hacer Correr");
+    expect(drop === undefined || drop.result.feasible).toBe(true);
     expect(d.options.length).toBeGreaterThan(0);
   });
 
