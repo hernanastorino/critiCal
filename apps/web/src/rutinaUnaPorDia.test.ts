@@ -98,7 +98,7 @@ describe("una rutina va una vez por día", () => {
 
   it("marcada como no hecha, vuelve hoy si todavía entra", () => {
     const morning = refresh(gymData(), at(7 * 60 + 45));
-    const [first] = gymOn(morning);
+    const first = gymOn(morning).at(0);
     if (!first) throw new Error("sin gym a la mañana");
     const now = at(10 * 60);
     const after = refresh(answer(refresh(morning, now), first.id, "missed", now), now);
@@ -109,7 +109,7 @@ describe("una rutina va una vez por día", () => {
 
   it("marcada como no hecha cuando ya no entra hoy, no vuelve hoy", () => {
     const morning = refresh(gymData(), at(7 * 60 + 45));
-    const [first] = gymOn(morning);
+    const first = gymOn(morning).at(0);
     if (!first) throw new Error("sin gym a la mañana");
     // A las 18:00 una sesión de 90 min ya no entra antes de las 19.
     const now = at(18 * 60);
@@ -119,7 +119,7 @@ describe("una rutina va una vez por día", () => {
 
   it("marcada como hecha, no trae otra el mismo día", () => {
     const morning = refresh(gymData(), at(7 * 60 + 45));
-    const [first] = gymOn(morning);
+    const first = gymOn(morning).at(0);
     if (!first) throw new Error("sin gym a la mañana");
     const now = at(10 * 60);
     const after = runDay(answer(refresh(morning, now), first.id, "done", now), now, at(20 * 60));
