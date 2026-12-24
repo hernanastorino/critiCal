@@ -9,10 +9,12 @@ const release = vi.fn().mockResolvedValue(undefined);
 vi.mock("@supabase/supabase-js", () => ({
   createClient: () => ({
     auth: {
-      getUser: async (t: string) =>
-        t === "jwt"
-          ? { data: { user: { id: "u1" } }, error: null }
-          : { data: { user: null }, error: new Error() },
+      getUser: (t: string) =>
+        Promise.resolve(
+          t === "jwt"
+            ? { data: { user: { id: "u1" } }, error: null }
+            : { data: { user: null }, error: new Error() },
+        ),
     },
     rpc: (name: string, args: unknown) =>
       name === "user_invited" ? Promise.resolve({ data: true, error: null }) : rpc(name, args),
@@ -20,7 +22,7 @@ vi.mock("@supabase/supabase-js", () => ({
 }));
 vi.mock("./_lib/server.js", async (original) => ({
   ...(await original<typeof import("./_lib/server.js")>()),
-  actAs: async () => ({ uid: "u1", user: {}, admin: {}, release }),
+  actAs: () => Promise.resolve({ uid: "u1", user: {}, admin: {}, release }),
 }));
 vi.mock("../src/data.js", async (original) => ({
   ...(await original<typeof import("../src/data.js")>()),
@@ -32,6 +34,7 @@ const { handle, GET, calls } = await import("./mcp.js");
 const { sha256 } = await import("./_lib/widget.js");
 
 const env = { url: "u", publishable: "p", secret: "s" };
+const OK_HASH = await sha256("cc_ok");
 const NOW = Date.UTC(2026, 10, 4, 13);
 const post = (body: object, token?: string) =>
   handle(
@@ -60,11 +63,10 @@ beforeEach(() => {
   applyWrites.mockResolvedValue(undefined);
   release.mockClear();
   calls.reset();
-  rpc.mockImplementation(async (_: string, a: { p_hash: string }) => ({
-    data: a.p_hash === (await sha256("cc_ok")) ? "u1" : null,
-    error: null,
-  }));
-  loadData.mockImplementation(async () => ({ ...demoData(NOW), owner: "u1" }));
+  rpc.mockImplementation((...[, a]: [string, { p_hash: string }]) =>
+    Promise.resolve({ data: a.p_hash === OK_HASH ? "u1" : null, error: null }),
+  );
+  loadData.mockResolvedValue({ ...demoData(NOW), owner: "u1" });
 });
 
 describe("who can ask", () => {

@@ -35,7 +35,7 @@ export function AgentSetup() {
         setState("error");
         return;
       }
-      setToken(action === "create" ? (r.token as string) : null);
+      setToken(action === "create" ? (r.token ?? null) : null);
       setState("idle");
       if (action === "revoke") toast.show("Claude desconectado");
     } finally {

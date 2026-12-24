@@ -1,8 +1,9 @@
 // Vercel function (Node): critiCal for an assistant (Claude), as a stateless MCP server.
 //   POST with "Authorization: Bearer <agent token>" → JSON-RPC (initialize, tools/list, tools/call).
 //   POST as the signed-in user {action: "create" | "revoke"} → a new token (shown once).
-// The tools are in `src/agent.ts`; here only who asks, and loading and saving.
-import { AgentError, afterChange, INSTRUCTIONS, overview, TOOLS, type Tool } from "../src/agent.js";
+// The tools are in `src/agentTools.ts`; here only who asks, and loading and saving.
+import { AgentError, afterChange, overview } from "../src/agent.js";
+import { INSTRUCTIONS, TOOLS, type Tool } from "../src/agentTools.js";
 import { applyWrites, diffData, loadData } from "../src/data.js";
 import { refresh } from "../src/refresh.js";
 import { limiter } from "./_lib/rate.js";
@@ -131,7 +132,7 @@ async function call(env: Env, uid: string, tool: Tool, args: Params, now: number
     await report(env, e, "mcp");
     return said("critiCal no respondió. Mirá resumen antes de repetir el cambio.", true);
   } finally {
-    await caller?.release?.().catch(() => {});
+    await caller?.release?.().catch(() => undefined);
   }
 }
 

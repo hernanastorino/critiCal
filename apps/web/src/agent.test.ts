@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { AgentError, overview, TOOLS } from "./agent.js";
+import { AgentError, overview } from "./agent.js";
+import { TOOLS } from "./agentTools.js";
 import { demoData, emptyData } from "./demo.js";
 import type { AppData } from "./model.js";
 import { progress } from "./planning.js";

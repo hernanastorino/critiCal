@@ -23,7 +23,7 @@ import { pastSubjectIds } from "./subjectTerm.js";
 /** Something the assistant asked for that cannot be done: the text is for it to act on. */
 export class AgentError extends Error {}
 
-type Args = Record<string, unknown>;
+export type Args = Record<string, unknown>;
 type Step = DistributiveOmit<Action, "now">;
 
 const MINUTE = 60_000;
@@ -32,6 +32,8 @@ const DAY = 1440;
 // ---- reading the arguments ----
 
 const given = (x: unknown) => x !== undefined && x !== null;
+/** What came, as the message shows it. */
+const shown = (x: unknown) => (typeof x === "string" ? x : JSON.stringify(x ?? ""));
 const arg = (args: Args, key: string) => new Map(Object.entries(args)).get(key);
 
 function text(args: Args, key: string, max: number): string {
@@ -71,13 +73,13 @@ function subject(data: AppData, ref: unknown): Activity {
       : undefined;
   if (found) return found;
   throw new AgentError(
-    `No existe la materia «${String(ref ?? "")}». Las que hay: ${all.map((a) => a.name).join(", ") || "ninguna"}. Si es nueva, creala con crear_materia.`,
+    `No existe la materia «${shown(ref)}». Las que hay: ${all.map((a) => a.name).join(", ") || "ninguna"}. Si es nueva, creala con crear_materia.`,
   );
 }
 
 function evaluation(data: AppData, id: unknown): AppTask {
   const t = data.tasks.find((x) => x.id === id);
-  if (t?.kind !== "deliverable") throw new AgentError(`No existe la evaluación «${String(id)}».`);
+  if (t?.kind !== "deliverable") throw new AgentError(`No existe la evaluación «${shown(id)}».`);
   return t;
 }
 
@@ -166,10 +168,10 @@ export function overview(data: AppData, now: number, days = 7) {
 
 /** Runs the steps in order, each a millisecond after the last: two records never share a key. */
 function run(data: AppData, now: number, steps: Step[]): AppData {
-  return steps.reduce((d, s, i) => reducer(d, { ...s, now: now + i } as Action), data);
+  return steps.reduce((d, s, i) => reducer(d, { ...s, now: now + i }), data);
 }
 
-function newSubject(data: AppData, args: Args, now: number): AppData {
+export function newSubject(data: AppData, args: Args, now: number): AppData {
   const name = text(args, "nombre", NAME_MAX);
   if (data.activities.some((a) => sameName(a.name, name)))
     throw new AgentError(`Ya existe «${name}».`);
@@ -204,7 +206,7 @@ function withUnit(units: Unit[], t: Args): Unit[] {
     given(t.id) ? u.id === t.id : sameName(u.title, patch.title ?? ""),
   );
   if (was) return units.map((u) => (u === was ? { ...u, ...patch } : u));
-  if (given(t.id)) throw new AgentError(`No existe el tema «${String(t.id)}» en esta evaluación.`);
+  if (given(t.id)) throw new AgentError(`No existe el tema «${shown(t.id)}» en esta evaluación.`);
   const { title = "", estimateMinutes } = patch;
   if (estimateMinutes === undefined) throw new AgentError(`Faltan los minutos de «${title}».`);
   return [...units, { ...patch, id: newId(), title, estimateMinutes }];
@@ -227,14 +229,14 @@ function deadlineOf(data: AppData, args: Args, delivery: boolean, now: number): 
   if (wrong) throw new AgentError(wrong);
   let minute = delivery ? 23 * 60 + 59 : 8 * 60;
   if (given(args.hora)) {
-    const m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(String(args.hora));
+    const m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(shown(args.hora));
     if (!m) throw new AgentError("«hora» va como HH:MM.");
     minute = Number(m[1]) * 60 + Number(m[2]);
   }
   return zonedInstant(data.settings.timezone, date, minute);
 }
 
-const KINDS = ["parcial", "entrega", "presentacion"] as const;
+export const KINDS = ["parcial", "entrega", "presentacion"] as const;
 type Kind = (typeof KINDS)[number];
 
 function kindOf(args: Args): Kind | undefined {
@@ -302,7 +304,7 @@ function workOf(from: AppTask, args: Args) {
   return { units, estimateMinutes: total, minMinutes: least };
 }
 
-function saveEvaluation(data: AppData, args: Args, now: number): AppData {
+export function saveEvaluation(data: AppData, args: Args, now: number): AppData {
   const from = startingPoint(data, args, now);
   const kind = kindOf(args);
   const exam = kind ? kind === "parcial" : !!from.exam;
@@ -320,7 +322,7 @@ function saveEvaluation(data: AppData, args: Args, now: number): AppData {
   return run(data, now, [{ type: "saveTask", task }]);
 }
 
-function weeklyStudy(data: AppData, args: Args, now: number): AppData {
+export function weeklyStudy(data: AppData, args: Args, now: number): AppData {
   const a = subject(data, args.materia);
   const total = minutes(args.minutos_por_semana, "minutos_por_semana", 0, 7 * DAY);
   return run(data, now, [{ type: "weeklyStudy", activityId: a.id, minutes: total }]);
@@ -328,9 +330,9 @@ function weeklyStudy(data: AppData, args: Args, now: number): AppData {
 
 /** One topic part done: it splits, so what is done counts and what is left stays to plan. */
 function splitUnit(task: AppTask, id: string, percent: number): { task: AppTask; done: string } {
-  const u = task.units.find((x) => x.id === id) as Unit;
-  const worked = Math.round((u.estimateMinutes * percent) / 100);
-  if (worked < UNIT_MINUTES_MIN || u.estimateMinutes - worked < UNIT_MINUTES_MIN)
+  const u = task.units.find((x) => x.id === id);
+  const worked = Math.round(((u?.estimateMinutes ?? 0) * percent) / 100);
+  if (!u || worked < UNIT_MINUTES_MIN || u.estimateMinutes - worked < UNIT_MINUTES_MIN)
     return { task, done: id };
   const done: Unit = {
     id: newId(),
@@ -353,7 +355,7 @@ function target(data: AppData, s: Args): { taskId: string; block?: AppData["plan
     throw new AgentError("Cada sesión lleva uno solo: «bloque_id», «evaluacion_id» o «materia».");
   if (given(s.bloque_id)) {
     const block = data.plan.find((b) => b.id === s.bloque_id);
-    if (!block) throw new AgentError(`No existe el bloque «${String(s.bloque_id)}».`);
+    if (!block) throw new AgentError(`No existe el bloque «${shown(s.bloque_id)}».`);
     return { taskId: block.taskId, block };
   }
   if (given(s.evaluacion_id)) return { taskId: evaluation(data, s.evaluacion_id).id };
@@ -430,7 +432,7 @@ function session(data: AppData, s: Args, now: number): AppData {
   ]);
 }
 
-function logStudy(data: AppData, args: Args, now: number): AppData {
+export function logStudy(data: AppData, args: Args, now: number): AppData {
   const sessions = list(args, "sesiones");
   if (sessions.length === 0) throw new AgentError("Falta «sesiones».");
   if (sessions.length > 50) throw new AgentError("Hasta 50 sesiones por vez.");
@@ -438,7 +440,7 @@ function logStudy(data: AppData, args: Args, now: number): AppData {
   return sessions.reduce((d, s, i) => session(d, s, now + i * 1000), data);
 }
 
-function reopen(data: AppData, args: Args, now: number): AppData {
+export function reopen(data: AppData, args: Args, now: number): AppData {
   const wanted = ids(args, "temas");
   if (wanted.length === 0) throw new AgentError("Falta «temas».");
   const steps: Step[] = [];
@@ -452,134 +454,13 @@ function reopen(data: AppData, args: Args, now: number): AppData {
 }
 
 /** Only the change it was told about: never one the person made since on the screen. */
-function undo(data: AppData, args: Args, now: number): AppData {
+export function undo(data: AppData, args: Args, now: number): AppData {
   const last = data.planHistory?.at(-1);
   if (!last) throw new AgentError("No hay nada para deshacer.");
   if (args.cambio !== last.label)
     throw new AgentError(`Lo último es «${last.label}»: mandá ese texto en «cambio» si es ese.`);
   return run(data, now, [{ type: "undoPlan", only: last }]);
 }
-
-// ---- the tools ----
-
-const str = (description: string) => ({ type: "string", description });
-const num = (description: string) => ({ type: "number", description });
-const listOf = (items: object, description: string) => ({ type: "array", items, description });
-const object = (properties: object, required: string[] = []) => ({
-  type: "object",
-  properties,
-  required,
-  additionalProperties: false,
-});
-
-export interface Tool {
-  description: string;
-  inputSchema: object;
-  /** Absent: it only reads. */
-  change?: (data: AppData, args: Args, now: number) => AppData;
-}
-
-const tools: Record<string, Tool> = {
-  resumen: {
-    description:
-      "Lo que hay en critiCal: materias con su estudio semanal, evaluaciones con sus temas (ids, minutos, hechos), rutinas, bloques sin confirmar y el plan de los próximos días. Llamala antes de cambiar algo.",
-    inputSchema: object({ dias: num("Días de plan a mostrar, 1 a 14 (por defecto 7)") }),
-  },
-  crear_materia: {
-    description: "Crea una materia que no existe.",
-    inputSchema: object({ nombre: str("Nombre de la materia") }, ["nombre"]),
-    change: newSubject,
-  },
-  guardar_evaluacion: {
-    description:
-      "Crea un parcial, entrega o presentación, o edita uno con su id. Los temas que mandás se agregan o actualizan (por id o por nombre); los que no mandás quedan como están. Al editar, mandá solo lo que cambia.",
-    inputSchema: object({
-      id: str("Solo para editar"),
-      materia: str("Nombre o id; obligatoria al crear"),
-      titulo: str("Ej.: Parcial 1; obligatorio al crear"),
-      tipo: { type: "string", enum: KINDS, description: "Obligatorio al crear" },
-      fecha: str("AAAA-MM-DD; obligatoria al crear"),
-      hora: str("HH:MM; por defecto 08:00, o 23:59 si es entrega"),
-      minutos: num("Total estimado, solo si no tiene temas"),
-      minimo_minutos: num("Lo mínimo que hay que hacer sí o sí"),
-      temas: listOf(
-        object({
-          id: str("Para editar uno que ya está"),
-          titulo: str("Nombre del tema"),
-          minutos: num("Estudio estimado del tema"),
-          peso: num("Cuánto pesa en la evaluación, 0 a 100"),
-        }),
-        "En el orden en que se dictan",
-      ),
-      quitar_temas: listOf({ type: "string" }, "Ids de temas sin hacer que se sacan"),
-    }),
-    change: saveEvaluation,
-  },
-  estudio_semanal: {
-    description:
-      "Fija cuántos minutos por semana se estudia una materia, como una rutina. 0 lo apaga. critiCal elige los días y horas.",
-    inputSchema: object({ materia: str("Nombre o id"), minutos_por_semana: num("0 a 10080") }, [
-      "materia",
-      "minutos_por_semana",
-    ]),
-    change: weeklyStudy,
-  },
-  registrar_estudio: {
-    description:
-      "Anota sesiones de estudio ya hechas. Si coincide con un bloque de «sin_confirmar» usá su bloque_id, así no cuenta dos veces. Con «materia» los minutos van al estudio semanal, y los temas igual quedan hechos en su parcial.",
-    inputSchema: object(
-      {
-        sesiones: listOf(
-          object({
-            bloque_id: str("Un bloque del plan que ya empezó (0 minutos: no lo hizo)"),
-            evaluacion_id: str("Estudio para esa evaluación"),
-            materia: str("Estudio semanal de la materia (nombre o id)"),
-            minutos: num("Minutos dedicados; con bloque_id, por defecto el bloque entero"),
-            temas_hechos: listOf({ type: "string" }, "Ids de temas terminados"),
-            temas_avance: listOf(
-              object(
-                { id: str("Id del tema"), porcentaje: num("Qué parte de lo que faltaba, 1 a 100") },
-                ["id", "porcentaje"],
-              ),
-              "Temas a medias: el resto queda para estudiar",
-            ),
-          }),
-          "Una por sesión, en orden; cada una con bloque_id, evaluacion_id o materia (uno solo)",
-        ),
-      },
-      ["sesiones"],
-    ),
-    change: logStudy,
-  },
-  reabrir_temas: {
-    description: "Vuelve a poner como no hechos temas marcados por error.",
-    inputSchema: object({ temas: listOf({ type: "string" }, "Ids de temas") }, ["temas"]),
-    change: reopen,
-  },
-  deshacer: {
-    description: "Deshace el último cambio, el que resumen muestra en «ultimo_cambio».",
-    inputSchema: object({ cambio: str("El texto exacto de «ultimo_cambio»") }, ["cambio"]),
-    change: undo,
-  },
-};
-
-export const TOOLS = new Map(Object.entries(tools));
-
-export const INSTRUCTIONS = `critiCal organiza el estudio de la persona: ella (o vos) carga materias, evaluaciones con temas y minutos semanales, y critiCal decide solo los días y las horas. No armes horarios vos.
-
-Organizar el semestre o sumar material nuevo:
-1. Leé resumen y el material publicado de cada materia (por ejemplo con el MCP de Moodle).
-2. Andá materia por materia. Proponé los temas en el orden en que se dictan, a qué evaluación van y cuánto lleva cada uno; preguntá cuánto tiempo quiere dedicarle por semana. No inventes fechas ni temas: si falta algo, preguntá.
-3. Guardá recién con su OK. Si el material nuevo ya está cubierto por un tema cargado, no lo repitas.
-Las estimaciones son un punto de partida: ajustalas cuando diga que algo le costó más o tiene menos tiempo.
-
-Estudio de la semana: el tema a sugerir es el primero sin hacer entre los que ya se dictaron. Se estudia con el tiempo del estudio semanal, aunque el tema figure en el parcial.
-
-Hacé los cambios de a uno, sin llamadas en paralelo; si una falla, mirá resumen antes de repetirla.
-
-Cuando cuente qué estudió, separalo en sesiones, resolvé los ids con resumen y usá registrar_estudio una sola vez. Si no queda claro qué tema o cuántos minutos, preguntá antes de anotar.
-
-Si entra_todo es falso, decilo: hay mínimos que no entran y eso se resuelve en la Bandeja de la app.`;
 
 /** What a tool answers after a change: enough to tell the person what stood. */
 export function afterChange(before: AppData, after: AppData, now: number) {
