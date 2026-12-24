@@ -5,6 +5,11 @@ import { Section } from "./Section.js";
 import { useToast } from "./Toast.js";
 import { Actions } from "./ui/field.js";
 
+/** Rejects, instead of throwing, in a browser without a clipboard. */
+async function toClipboard(text: string) {
+  await navigator.clipboard.writeText(text);
+}
+
 /** Claude reads and edits the user's data with a personal code (`/api/mcp`). */
 export function AgentSetup() {
   const sync = useSync();
@@ -15,32 +20,32 @@ export function AgentSetup() {
   const inFlight = useRef(false);
   if (!sync) return null;
 
-  const copy = async (code: string) => {
-    try {
-      await navigator.clipboard.writeText(code);
-      setState("idle");
-      toast.show("Código copiado");
-    } catch {
-      setState("error");
-    }
+  const failed = () => {
+    inFlight.current = false;
+    setState("error");
   };
 
-  const run = async (action: "create" | "revoke") => {
+  const copy = (code: string) => {
+    toClipboard(code).then(() => {
+      setState("idle");
+      toast.show("Código copiado");
+    }, failed);
+  };
+
+  const run = (action: "create" | "revoke") => {
     if (inFlight.current) return;
     inFlight.current = true;
     setState("busy");
-    try {
-      const r = await personalToken(sync.client, "mcp", action);
+    personalToken(sync.client, "mcp", action).then((r) => {
       if (!r.ok || (action === "create" && !r.token)) {
-        setState("error");
+        failed();
         return;
       }
+      inFlight.current = false;
       setToken(action === "create" ? (r.token ?? null) : null);
       setState("idle");
       if (action === "revoke") toast.show("Claude desconectado");
-    } finally {
-      inFlight.current = false;
-    }
+    }, failed);
   };
 
   return (
@@ -57,7 +62,13 @@ export function AgentSetup() {
       {token && <input readOnly type="password" value={token} aria-label="Código para Claude" />}
       <Actions>
         {token ? (
-          <button type="button" className="btn primary" onClick={() => void copy(token)}>
+          <button
+            type="button"
+            className="btn primary"
+            onClick={() => {
+              copy(token);
+            }}
+          >
             Copiar código
           </button>
         ) : (
@@ -65,7 +76,9 @@ export function AgentSetup() {
             type="button"
             className="btn"
             disabled={state === "busy"}
-            onClick={() => void run("create")}
+            onClick={() => {
+              run("create");
+            }}
           >
             Generar código
           </button>
@@ -75,7 +88,9 @@ export function AgentSetup() {
           type="button"
           className="btn"
           disabled={state === "busy"}
-          onClick={() => void run("revoke")}
+          onClick={() => {
+            run("revoke");
+          }}
         >
           Desconectar a Claude
         </button>
