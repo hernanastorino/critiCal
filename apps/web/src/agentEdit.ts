@@ -89,7 +89,8 @@ function hoursOf(args: Args, was: ValidHours | undefined): ValidHours | undefine
     throw new AgentError("«horario» lleva «desde», «hasta» y «dias».");
   const days = daysOf(h);
   const all = [h.desde, h.hasta].some(given) ? rangeOf(h, "horario") : undefined;
-  return all || days ? { ...(all && { all }), ...(days && { days }) } : undefined;
+  if (!all && !days) return undefined;
+  return { ...(all && { all }), ...(days && { days }) };
 }
 
 /** A colour of the app nobody else has. */

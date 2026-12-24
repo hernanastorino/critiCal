@@ -356,10 +356,10 @@ describe("the Bandeja and the rest of the account", () => {
       minutos: 3000,
       minimo_minutos: 3000,
     });
-    const [option] = rows(d, "bandeja", "opciones");
+    const option = rows(d, "bandeja", "opciones").at(0);
     expect(option).toBeDefined();
     const chosen = run(d, "responder_bandeja", { accion: "elegir_opcion", id: option?.id });
-    const [made] = rows(chosen, "bandeja", "decisiones_tomadas");
+    const made = rows(chosen, "bandeja", "decisiones_tomadas").at(0);
     const back = run(chosen, "responder_bandeja", { accion: "deshacer_decision", id: made?.id });
     expect(rows(back, "bandeja", "decisiones_tomadas")).toEqual([]);
   });
