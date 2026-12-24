@@ -84,15 +84,18 @@ describe("Claude's code", () => {
           : { ok: false }
         : { connected: true },
     );
-    await act(async () => fireEvent.click(screen.getByText("Generar código")));
-    expect(screen.getByText("No se pudo. Probá de nuevo.")).toBeTruthy();
+    fireEvent.click(screen.getByText("Generar código"));
+    expect(await screen.findByText("No se pudo. Probá de nuevo.")).toBeTruthy();
     works = true;
-    await act(async () => fireEvent.click(screen.getByText("Generar código")));
-    expect(screen.getByLabelText("Código para Claude").getAttribute("type")).toBe("password");
-    await act(async () => fireEvent.click(screen.getByText("Copiar código")));
+    fireEvent.click(screen.getByText("Generar código"));
+    expect((await screen.findByLabelText("Código para Claude")).getAttribute("type")).toBe(
+      "password",
+    );
+    fireEvent.click(screen.getByText("Copiar código"));
+    expect(await screen.findByText("Código copiado")).toBeTruthy();
     expect(writeText).toHaveBeenCalledWith("cc_tok");
-    await act(async () => fireEvent.click(screen.getByText("Desconectar a Claude")));
-    expect(screen.getByText("Claude desconectado")).toBeTruthy();
+    fireEvent.click(screen.getByText("Desconectar a Claude"));
+    expect(await screen.findByText("Claude desconectado")).toBeTruthy();
     expect(screen.queryByLabelText("Código para Claude")).toBeNull();
   });
 });
