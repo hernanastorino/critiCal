@@ -3,13 +3,13 @@ import { AgentError, overview, TOOLS } from "./agent.js";
 import { demoData, emptyData } from "./demo.js";
 import type { AppData } from "./model.js";
 import { progress } from "./planning.js";
-import { reducer } from "./reducer.js";
+import { reducer } from "./store.js";
 import { studyOf } from "./subjects.js";
 
 // A Wednesday, 10:00 in Montevideo.
 const NOW = Date.UTC(2027, 2, 10, 13);
 const run = (data: AppData, tool: string, args: Record<string, unknown>, now = NOW) => {
-  const change = TOOLS[tool]?.change;
+  const change = TOOLS.get(tool)?.change;
   if (!change) throw new Error(`no ${tool}`);
   return change(data, args, now);
 };
@@ -83,7 +83,7 @@ describe("evaluations", () => {
     const d = withParcial();
     const e = run(d, "guardar_evaluacion", { id: parcial(d).id, fecha: "2027-04-27" });
     expect(parcial(e)).toMatchObject({ minMinutes: 126, units: parcial(d).units });
-    expect(overview(e, NOW).evaluaciones[0]?.fecha).toBe("2027-04-27 08:00");
+    expect(overview(e, NOW).evaluaciones.at(0)?.fecha).toBe("2027-04-27 08:00");
   });
 
   it("refuses what would duplicate, lose work or make no sense", () => {
@@ -116,9 +116,10 @@ describe("study", () => {
       materia: "Análisis de Datos",
       minutos_por_semana: 180,
     });
-    const study = studyOf(d, d.activities.find((a) => a.name === "Análisis de Datos") as never);
+    const materia = d.activities.find((a) => a.name === "Análisis de Datos");
+    const study = materia && studyOf(d, materia);
     if (!study) throw new Error("no study");
-    const before = left(d, study.id) as number;
+    const before = left(d, study.id) ?? 0;
     d = run(d, "registrar_estudio", {
       sesiones: [
         { materia: "Análisis de Datos", minutos: 40, temas_hechos: [unit(d, "Regresión").id] },
@@ -130,7 +131,7 @@ describe("study", () => {
       ],
     });
     // Both sessions stand: none replaced the other.
-    expect(before - (left(d, study.id, NOW + 5000) as number)).toBe(70);
+    expect(before - (left(d, study.id, NOW + 5000) ?? 0)).toBe(70);
     expect(unit(d, "Regresión").doneAt).toBeTruthy();
     expect(unit(d, "Clustering (avance)")).toMatchObject({ estimateMinutes: 45 });
     expect(unit(d, "Clustering")).toMatchObject({ estimateMinutes: 45 });
@@ -140,7 +141,10 @@ describe("study", () => {
 
   it("answers a block of the plan instead of logging it apart", () => {
     const d = reducer(demoData(NOW), { type: "refresh", now: NOW });
-    const block = d.plan.filter((b) => b.start > NOW).sort((a, b) => a.start - b.start)[0];
+    const block = d.plan
+      .filter((b) => b.start > NOW)
+      .sort((a, b) => a.start - b.start)
+      .at(0);
     if (!block) throw new Error("no block");
     const later = block.end + 60_000;
     expect(() => run(d, "registrar_estudio", { sesiones: [{ bloque_id: block.id }] })).toThrow(

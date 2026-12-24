@@ -2,7 +2,7 @@
 //   POST with "Authorization: Bearer <agent token>" → JSON-RPC (initialize, tools/list, tools/call).
 //   POST as the signed-in user {action: "create" | "revoke"} → a new token (shown once).
 // The tools are in `src/agent.ts`; here only who asks, and loading and saving.
-import { AgentError, afterChange, INSTRUCTIONS, overview, TOOLS } from "../src/agent.js";
+import { AgentError, afterChange, INSTRUCTIONS, overview, TOOLS, type Tool } from "../src/agent.js";
 import { applyWrites, diffData, loadData } from "../src/data.js";
 import { refresh } from "../src/refresh.js";
 import { limiter } from "./_lib/rate.js";
@@ -42,6 +42,7 @@ export async function handle(req: Request, env: Env, now = Date.now()): Promise<
 }
 
 type Id = string | number | null;
+type Params = Record<string, unknown>;
 const answer = (id: Id, result: object) => json({ jsonrpc: "2.0", id, result });
 const failure = (id: Id, code: number, message: string) =>
   json({ jsonrpc: "2.0", id, error: { code, message } });
@@ -63,51 +64,52 @@ async function rpc(req: Request, env: Env, token: string, now: number): Promise<
   if (!uid) return json({ error: "unauthorized" }, 401);
 
   const body = await readBody(req);
-  const id = (body.id ?? null) as Id;
   if (body.jsonrpc !== "2.0" || typeof body.method !== "string")
-    return failure(id, -32600, "Invalid Request");
+    return failure((body.id ?? null) as Id, -32600, "Invalid Request");
   // A notification has no id and gets no answer.
   if (body.id === undefined) return new Response(null, { status: 202 });
-  const params = (body.params ?? {}) as Record<string, unknown>;
-  switch (body.method) {
+  const params = (body.params ?? {}) as Params;
+  const id = body.id as Id;
+  if (body.method === "tools/call") return callTool(env, uid as string, id, params, now);
+  const result = describe(body.method, params);
+  return result ? answer(id, result) : failure(id, -32601, "Method not found");
+}
+
+/** What does not touch anyone's data: the handshake and the list of tools. */
+function describe(method: string, params: Params): object | undefined {
+  switch (method) {
     case "initialize":
-      return answer(id, {
-        protocolVersion: VERSIONS.find((v) => v === params.protocolVersion) ?? VERSIONS[0],
+      return {
+        protocolVersion: VERSIONS.find((v) => v === params.protocolVersion) ?? VERSIONS.at(0),
         capabilities: { tools: {} },
         serverInfo: { name: "critical", title: "critiCal", version: "1.0.0" },
         instructions: INSTRUCTIONS,
-      });
+      };
     case "ping":
-      return answer(id, {});
+      return {};
     case "tools/list":
-      return answer(id, {
-        tools: Object.entries(TOOLS).map(([name, t]) => ({
+      return {
+        tools: [...TOOLS].map(([name, t]) => ({
           name,
           description: t.description,
           inputSchema: t.inputSchema,
           annotations: { readOnlyHint: !t.change, openWorldHint: false },
         })),
-      });
-    case "tools/call": {
-      const name = String(params.name);
-      if (!Object.hasOwn(TOOLS, name)) return failure(id, -32602, `Unknown tool: ${name}`);
-      if (!calls.take(uid as string, now))
-        return answer(id, said("Demasiados pedidos seguidos: esperá un minuto.", true));
-      const args = (params.arguments ?? {}) as Record<string, unknown>;
-      return answer(id, await call(env, uid as string, name, args, now));
-    }
+      };
     default:
-      return failure(id, -32601, "Method not found");
+      return undefined;
   }
 }
 
-async function call(
-  env: Env,
-  uid: string,
-  name: string,
-  args: Record<string, unknown>,
-  now: number,
-) {
+async function callTool(env: Env, uid: string, id: Id, params: Params, now: number) {
+  const tool = TOOLS.get(String(params.name));
+  if (!tool) return failure(id, -32602, `Unknown tool: ${String(params.name)}`);
+  if (!calls.take(uid, now))
+    return answer(id, said("Demasiados pedidos seguidos: esperá un minuto.", true));
+  return answer(id, await call(env, uid, tool, (params.arguments ?? {}) as Params, now));
+}
+
+async function call(env: Env, uid: string, tool: Tool, args: Params, now: number) {
   let caller: Awaited<ReturnType<typeof actAs>> | undefined;
   try {
     caller = await actAs(env, uid);
@@ -116,12 +118,11 @@ async function call(
     const owned = loaded.owner ? loaded : { ...loaded, owner: uid };
     // The plan as the app shows it on open.
     const before = refresh(owned, now);
-    const change = TOOLS[name]?.change;
-    if (!change) {
+    if (!tool.change) {
       const days = typeof args.dias === "number" ? args.dias : 7;
       return said(overview(before, now, Math.min(14, Math.max(1, Math.round(days)))));
     }
-    const after = change(before, args, now);
+    const after = tool.change(before, args, now);
     await applyWrites(caller.user, diffData(owned, after));
     return said(afterChange(before, after, now));
   } catch (e) {

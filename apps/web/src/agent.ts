@@ -16,7 +16,7 @@ import {
 } from "./limits.js";
 import { type AppData, type AppTask, newId, type Unit } from "./model.js";
 import { isRoutine, pendingConfirmations, progress, refreshPlan, shownTotal } from "./planning.js";
-import { type Action, type DistributiveOmit, withAfter } from "./reducer.js";
+import { type Action, type DistributiveOmit, reducer } from "./store.js";
 import { sameName, studyOf, subjectsOf } from "./subjects.js";
 import { pastSubjectIds } from "./subjectTerm.js";
 
@@ -32,9 +32,10 @@ const DAY = 1440;
 // ---- reading the arguments ----
 
 const given = (x: unknown) => x !== undefined && x !== null;
+const arg = (args: Args, key: string) => new Map(Object.entries(args)).get(key);
 
 function text(args: Args, key: string, max: number): string {
-  const v = args[key];
+  const v = arg(args, key);
   if (typeof v !== "string" || isBlank(v)) throw new AgentError(`Falta «${key}».`);
   return stripInvisible(v).slice(0, max).trim();
 }
@@ -46,7 +47,7 @@ function minutes(v: unknown, key: string, min: number, max: number): number {
 }
 
 function list(args: Args, key: string): Args[] {
-  const v = args[key];
+  const v = arg(args, key);
   if (!given(v)) return [];
   if (!Array.isArray(v) || v.some((x) => !x || typeof x !== "object"))
     throw new AgentError(`«${key}» tiene que ser una lista.`);
@@ -54,7 +55,7 @@ function list(args: Args, key: string): Args[] {
 }
 
 function ids(args: Args, key: string): string[] {
-  const v = args[key];
+  const v = arg(args, key);
   if (!given(v)) return [];
   if (!Array.isArray(v) || v.some((x) => typeof x !== "string"))
     throw new AgentError(`«${key}» tiene que ser una lista de ids.`);
@@ -165,7 +166,7 @@ export function overview(data: AppData, now: number, days = 7) {
 
 /** Runs the steps in order, each a millisecond after the last: two records never share a key. */
 function run(data: AppData, now: number, steps: Step[]): AppData {
-  return steps.reduce((d, s, i) => withAfter(d, { ...s, now: now + i } as Action), data);
+  return steps.reduce((d, s, i) => reducer(d, { ...s, now: now + i } as Action), data);
 }
 
 function newSubject(data: AppData, args: Args, now: number): AppData {
@@ -175,35 +176,46 @@ function newSubject(data: AppData, args: Args, now: number): AppData {
   return run(data, now, [{ type: "newSubject", name }]);
 }
 
-/** The topics after the edit: known ones (by id or name) change, new ones go last, the rest stay. */
-function mergeUnits(task: AppTask | undefined, args: Args): Unit[] {
-  const gone = new Set(ids(args, "quitar_temas"));
-  const old = task?.units ?? [];
+/** What the topic changes. A new one, or one looked up by its name, always says it. */
+function unitPatch(t: Args): Partial<Unit> {
+  return {
+    ...((given(t.titulo) || !given(t.id)) && { title: text(t, "titulo", TITLE_MAX) }),
+    ...(given(t.minutos) && {
+      estimateMinutes: minutes(t.minutos, "minutos", UNIT_MINUTES_MIN, UNIT_MINUTES_MAX),
+    }),
+    ...(given(t.peso) && { weight: minutes(t.peso, "peso", 0, 100) }),
+  };
+}
+
+/** The topics without the ones to take out: never one already done. */
+function withoutUnits(units: Unit[], gone: string[]): Unit[] {
   for (const id of gone) {
-    const u = old.find((x) => x.id === id);
+    const u = units.find((x) => x.id === id);
     if (!u) throw new AgentError(`No existe el tema «${id}» en esta evaluación.`);
     if (u.doneAt) throw new AgentError(`«${u.title}» ya está hecho: no se quita.`);
   }
-  const units = old.filter((u) => !gone.has(u.id));
-  for (const t of list(args, "temas")) {
-    if (given(t.id) && !units.some((u) => u.id === t.id))
-      throw new AgentError(`No existe el tema «${String(t.id)}» en esta evaluación.`);
-    const title = given(t.titulo) || !given(t.id) ? text(t, "titulo", TITLE_MAX) : undefined;
-    const at = units.findIndex((u) =>
-      given(t.id) ? u.id === t.id : sameName(u.title, title as string),
-    );
-    const was = units[at];
-    if (!was && !given(t.minutos)) throw new AgentError(`Faltan los minutos de «${title}».`);
-    const patch = {
-      ...(title !== undefined && { title }),
-      ...(given(t.minutos) && {
-        estimateMinutes: minutes(t.minutos, "minutos", UNIT_MINUTES_MIN, UNIT_MINUTES_MAX),
-      }),
-      ...(given(t.peso) && { weight: minutes(t.peso, "peso", 0, 100) }),
-    };
-    if (was) units[at] = { ...was, ...patch };
-    else units.push({ id: newId(), title: "", estimateMinutes: 0, ...patch });
-  }
+  return units.filter((u) => !gone.includes(u.id));
+}
+
+/** One topic more, or the known one (by id or name) with its changes. */
+function withUnit(units: Unit[], t: Args): Unit[] {
+  const patch = unitPatch(t);
+  const was = units.find((u) =>
+    given(t.id) ? u.id === t.id : sameName(u.title, patch.title ?? ""),
+  );
+  if (was) return units.map((u) => (u === was ? { ...u, ...patch } : u));
+  if (given(t.id)) throw new AgentError(`No existe el tema «${String(t.id)}» en esta evaluación.`);
+  const { title = "", estimateMinutes } = patch;
+  if (estimateMinutes === undefined) throw new AgentError(`Faltan los minutos de «${title}».`);
+  return [...units, { ...patch, id: newId(), title, estimateMinutes }];
+}
+
+/** The topics after the edit: the ones it does not name stay as they are. */
+function mergeUnits(task: AppTask | undefined, args: Args): Unit[] {
+  const units = list(args, "temas").reduce(
+    withUnit,
+    withoutUnits(task?.units ?? [], ids(args, "quitar_temas")),
+  );
   if (units.length > UNITS_PER_TASK_MAX)
     throw new AgentError(`Son demasiados temas: máximo ${UNITS_PER_TASK_MAX}.`);
   return units;
@@ -223,69 +235,87 @@ function deadlineOf(data: AppData, args: Args, delivery: boolean, now: number): 
 }
 
 const KINDS = ["parcial", "entrega", "presentacion"] as const;
+type Kind = (typeof KINDS)[number];
 
-function saveEvaluation(data: AppData, args: Args, now: number): AppData {
-  const before = given(args.id) ? evaluation(data, args.id) : undefined;
-  if (before && before.status !== "active")
-    throw new AgentError(`«${before.title}» ya no está activa: se recupera desde la app.`);
-  const kind = given(args.tipo) ? KINDS.find((k) => k === args.tipo) : undefined;
-  if (given(args.tipo) && !kind) throw new AgentError("«tipo» es parcial, entrega o presentacion.");
-  if (!before && !kind) throw new AgentError("Falta «tipo».");
-  const activity = before && !given(args.materia) ? undefined : subject(data, args.materia);
-  const activityId = activity?.id ?? (before as AppTask).activityId;
-  const title = before && !given(args.titulo) ? before.title : text(args, "titulo", TITLE_MAX);
+function kindOf(args: Args): Kind | undefined {
+  if (!given(args.tipo)) return undefined;
+  const kind = KINDS.find((k) => k === args.tipo);
+  if (!kind) throw new AgentError("«tipo» es parcial, entrega o presentacion.");
+  return kind;
+}
+
+/** What a new evaluation of its kind takes when nobody says. */
+function effortOf(kind: Kind) {
+  if (kind === "parcial") return DEFAULTS.parcial;
+  return kind === "entrega" ? DEFAULTS.entrega : DEFAULTS.presentacion;
+}
+
+/** The evaluation the edit starts from: the one with that id, or a blank one. */
+function startingPoint(data: AppData, args: Args, now: number): AppTask {
+  if (given(args.id)) {
+    const task = evaluation(data, args.id);
+    if (task.status === "active") return task;
+    throw new AgentError(`«${task.title}» ya no está activa: se recupera desde la app.`);
+  }
+  const kind = kindOf(args);
+  if (!kind) throw new AgentError("Falta «tipo».");
+  const activityId = subject(data, args.materia).id;
+  const title = text(args, "titulo", TITLE_MAX);
   const twin = data.tasks.find(
     (t) =>
-      !before &&
       t.kind === "deliverable" &&
       t.status === "active" &&
       t.activityId === activityId &&
       sameName(t.title, title),
   );
   if (twin) throw new AgentError(`Ya existe «${twin.title}» (id ${twin.id}): editala con su id.`);
-
-  const effort = DEFAULTS[kind ?? (before?.exam ? "parcial" : "entrega")];
-  const units = mergeUnits(before, args);
-  const sum = units.filter((u) => !u.skipped).reduce((n, u) => n + u.estimateMinutes, 0);
-  const typed = given(args.minutos)
-    ? minutes(args.minutos, "minutos", 1, ESTIMATE_MINUTES_MAX)
-    : undefined;
-  if (typed !== undefined && units.length > 0)
-    throw new AgentError("Con temas, el total es la suma de sus minutos: no mandes «minutos».");
-  const edited = given(args.temas) || given(args.quitar_temas) || typed !== undefined;
-  const total =
-    before && !edited ? before.estimateMinutes : units.length ? sum : (typed ?? effort.estimate);
-  if (total > ESTIMATE_MINUTES_MAX)
-    throw new AgentError(`Son más de ${ESTIMATE_MINUTES_MAX / 60} horas en total.`);
-  // The minimum keeps the share it had, unless it is given.
-  const share = before?.estimateMinutes
-    ? Math.min(1, before.minMinutes / before.estimateMinutes)
-    : effort.min / effort.estimate;
-  const least = given(args.minimo_minutos)
-    ? minutes(args.minimo_minutos, "minimo_minutos", 0, total)
-    : before && !edited
-      ? before.minMinutes
-      : Math.round(total * share);
-  const deadline =
-    before && !given(args.fecha)
-      ? before.deadline
-      : deadlineOf(data, args, kind ? kind === "entrega" : !before?.exam, now);
-  const task: AppTask = {
-    ...(before ?? {
-      id: newId(),
-      kind: "deliverable" as const,
-      priority: effort.priority,
-      status: "active" as const,
-    }),
+  const effort = effortOf(kind);
+  return {
+    id: newId(),
+    kind: "deliverable",
+    status: "active",
+    priority: effort.priority,
     activityId,
     title,
-    deadline,
-    estimateMinutes: total,
-    minMinutes: least,
-    units,
+    deadline: deadlineOf(data, args, kind === "entrega", now),
+    estimateMinutes: effort.estimate,
+    minMinutes: effort.min,
+    units: [],
+  };
+}
+
+/** Topics, total and minimum after the edit; the minimum keeps its share unless it is given. */
+function workOf(from: AppTask, args: Args) {
+  const units = mergeUnits(from, args);
+  if (units.length > 0 && given(args.minutos))
+    throw new AgentError("Con temas, el total es la suma de sus minutos: no mandes «minutos».");
+  const sum = units.filter((u) => !u.skipped).reduce((n, u) => n + u.estimateMinutes, 0);
+  let total = from.estimateMinutes;
+  if (given(args.minutos)) total = minutes(args.minutos, "minutos", 1, ESTIMATE_MINUTES_MAX);
+  else if (units.length > 0 && (given(args.temas) || given(args.quitar_temas))) total = sum;
+  if (total > ESTIMATE_MINUTES_MAX)
+    throw new AgentError(`Son más de ${ESTIMATE_MINUTES_MAX / 60} horas en total.`);
+  const share = Math.min(1, from.minMinutes / Math.max(1, from.estimateMinutes));
+  const least = given(args.minimo_minutos)
+    ? minutes(args.minimo_minutos, "minimo_minutos", 0, total)
+    : Math.round(total * share);
+  return { units, estimateMinutes: total, minMinutes: least };
+}
+
+function saveEvaluation(data: AppData, args: Args, now: number): AppData {
+  const from = startingPoint(data, args, now);
+  const kind = kindOf(args);
+  const exam = kind ? kind === "parcial" : !!from.exam;
+  const delivery = kind ? kind === "entrega" : !exam;
+  const task: AppTask = {
+    ...from,
+    ...workOf(from, args),
+    ...(given(args.materia) && { activityId: subject(data, args.materia).id }),
+    ...(given(args.titulo) && { title: text(args, "titulo", TITLE_MAX) }),
+    ...(given(args.fecha) && { deadline: deadlineOf(data, args, delivery, now) }),
     // Saving a detected one accepts it, as «Ajustar» does in the Bandeja.
     needsReview: undefined,
-    ...(kind && { exam: kind === "parcial" || undefined }),
+    exam: exam || undefined,
   };
   return run(data, now, [{ type: "saveTask", task }]);
 }
@@ -318,7 +348,7 @@ function splitUnit(task: AppTask, id: string, percent: number): { task: AppTask;
 
 /** Where the minutes of a study session go: a block of the plan, an evaluation or the weekly study. */
 function target(data: AppData, s: Args): { taskId: string; block?: AppData["plan"][number] } {
-  const named = ["bloque_id", "evaluacion_id", "materia"].filter((k) => given(s[k]));
+  const named = ["bloque_id", "evaluacion_id", "materia"].filter((k) => given(arg(s, k)));
   if (named.length !== 1)
     throw new AgentError("Cada sesión lleva uno solo: «bloque_id», «evaluacion_id» o «materia».");
   if (given(s.bloque_id)) {
@@ -336,56 +366,68 @@ function target(data: AppData, s: Args): { taskId: string; block?: AppData["plan
   return { taskId: study.id };
 }
 
-function session(data: AppData, s: Args, now: number): AppData {
-  const { taskId, block } = target(data, s);
-  const spent = given(s.minutos)
-    ? minutes(s.minutos, "minutos", 0, DAY)
-    : block
-      ? (block.end - block.start) / MINUTE
-      : undefined;
-  if (spent === undefined) throw new AgentError("Faltan los «minutos» de la sesión.");
-  if (block && block.start > now)
-    throw new AgentError("Ese bloque todavía no empezó: cargalo por «evaluacion_id» o «materia».");
+/** The task a topic still to do belongs to. */
+function ownerOf(data: AppData, id: string): AppTask {
+  const task = data.tasks.find((t) => t.units.some((u) => u.id === id));
+  const unit = task?.units.find((u) => u.id === id);
+  if (!task || !unit) throw new AgentError(`No existe el tema «${id}».`);
+  if (unit.doneAt) throw new AgentError(`«${unit.title}» ya estaba hecho.`);
+  return task;
+}
 
-  let next = data;
-  let at = now;
-  const step = (a: Step) => {
-    next = withAfter(next, { ...a, now: at++ } as Action);
-  };
-  // Topics done, by the task they belong to: weekly study usually closes topics of a parcial.
-  const done = new Map<string, string[]>();
-  const mark = (owner: string, id: string) => done.set(owner, [...(done.get(owner) ?? []), id]);
-  const ownerOf = (id: string) => {
-    const t = next.tasks.find((x) => x.units.some((u) => u.id === id));
-    if (!t) throw new AgentError(`No existe el tema «${id}».`);
-    if (t.units.some((u) => u.id === id && u.doneAt))
-      throw new AgentError(`«${t.units.find((u) => u.id === id)?.title}» ya estaba hecho.`);
-    return t;
-  };
+/** The topics a session closes, by their task, with the half-done ones already split. */
+function topicsDone(data: AppData, s: Args, now: number) {
   const complete = ids(s, "temas_hechos");
-  for (const id of complete) mark(ownerOf(id).id, id);
-  for (const p of list(s, "temas_avance")) {
+  const closed = complete.map((id) => ({ owner: ownerOf(data, id).id, id }));
+  let next = data;
+  list(s, "temas_avance").forEach((p, i) => {
     const id = text(p, "id", 100);
     if (complete.includes(id))
       throw new AgentError("Un tema va como hecho o con avance, no los dos.");
-    const owner = ownerOf(id);
+    const owner = ownerOf(next, id);
     const cut = splitUnit(owner, id, minutes(p.porcentaje, "porcentaje", 1, 100));
-    if (cut.task !== owner) step({ type: "saveTask", task: cut.task });
-    mark(owner.id, cut.done);
-  }
-  const own = done.get(taskId) ?? [];
-  done.delete(taskId);
-  if (block) {
-    const whole = (block.end - block.start) / MINUTE;
-    const status = spent === 0 && own.length === 0 ? "missed" : spent < whole ? "partial" : "done";
-    step({
-      type: "checkIn",
-      checkIn: { blockId: block.id, taskId, status, minutesDone: spent, unitIds: own },
-    });
-  } else step({ type: "logProgress", taskId, minutes: spent, unitIds: own });
-  for (const [owner, unitIds] of done)
-    step({ type: "logProgress", taskId: owner, minutes: 0, unitIds });
-  return next;
+    if (cut.task !== owner)
+      next = reducer(next, { type: "saveTask", task: cut.task, now: now + i });
+    closed.push({ owner: owner.id, id: cut.done });
+  });
+  return { next, closed };
+}
+
+/** The answer to a block of the plan, as the Bandeja would record it. */
+function blockAnswer(block: AppData["plan"][number], spent: number, unitIds: string[]): Step {
+  const whole = (block.end - block.start) / MINUTE;
+  const partly = spent < whole ? "partial" : "done";
+  const status = spent === 0 && unitIds.length === 0 ? "missed" : partly;
+  return {
+    type: "checkIn",
+    checkIn: { blockId: block.id, taskId: block.taskId, status, minutesDone: spent, unitIds },
+  };
+}
+
+function session(data: AppData, s: Args, now: number): AppData {
+  const { taskId, block } = target(data, s);
+  if (block && block.start > now)
+    throw new AgentError("Ese bloque todavía no empezó: cargalo por «evaluacion_id» o «materia».");
+  if (!block && !given(s.minutos)) throw new AgentError("Faltan los «minutos» de la sesión.");
+  const spent =
+    block && !given(s.minutos)
+      ? (block.end - block.start) / MINUTE
+      : minutes(s.minutos, "minutos", 0, DAY);
+  const { next, closed } = topicsDone(data, s, now);
+  const of = (owner: string) => closed.filter((c) => c.owner === owner).map((c) => c.id);
+  // Weekly study usually closes topics of a parcial: those are marked there, with no minutes.
+  const others = [...new Set(closed.map((c) => c.owner))].filter((owner) => owner !== taskId);
+  return run(next, now + 500, [
+    block
+      ? blockAnswer(block, spent, of(taskId))
+      : { type: "logProgress", taskId, minutes: spent, unitIds: of(taskId) },
+    ...others.map((owner) => ({
+      type: "logProgress" as const,
+      taskId: owner,
+      minutes: 0,
+      unitIds: of(owner),
+    })),
+  ]);
 }
 
 function logStudy(data: AppData, args: Args, now: number): AppData {
@@ -430,14 +472,14 @@ const object = (properties: object, required: string[] = []) => ({
   additionalProperties: false,
 });
 
-interface Tool {
+export interface Tool {
   description: string;
   inputSchema: object;
   /** Absent: it only reads. */
   change?: (data: AppData, args: Args, now: number) => AppData;
 }
 
-export const TOOLS: Record<string, Tool> = {
+const tools: Record<string, Tool> = {
   resumen: {
     description:
       "Lo que hay en critiCal: materias con su estudio semanal, evaluaciones con sus temas (ids, minutos, hechos), rutinas, bloques sin confirmar y el plan de los próximos días. Llamala antes de cambiar algo.",
@@ -520,6 +562,8 @@ export const TOOLS: Record<string, Tool> = {
     change: undo,
   },
 };
+
+export const TOOLS = new Map(Object.entries(tools));
 
 export const INSTRUCTIONS = `critiCal organiza el estudio de la persona: ella (o vos) carga materias, evaluaciones con temas y minutos semanales, y critiCal decide solo los días y las horas. No armes horarios vos.
 

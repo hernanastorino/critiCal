@@ -74,7 +74,7 @@ describe("Scriptable widget", () => {
 
 describe("Claude's code", () => {
   it("is created hidden, copied and revoked", async () => {
-    const writeText = vi.fn(async () => {});
+    const writeText = vi.fn().mockResolvedValue(undefined);
     vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
     let works = false;
     await openSettings((name, body) =>
@@ -88,8 +88,7 @@ describe("Claude's code", () => {
     expect(screen.getByText("No se pudo. Probá de nuevo.")).toBeTruthy();
     works = true;
     await act(async () => fireEvent.click(screen.getByText("Generar código")));
-    const field = screen.getByLabelText("Código para Claude") as HTMLInputElement;
-    expect(field.type).toBe("password");
+    expect(screen.getByLabelText("Código para Claude").getAttribute("type")).toBe("password");
     await act(async () => fireEvent.click(screen.getByText("Copiar código")));
     expect(writeText).toHaveBeenCalledWith("cc_tok");
     await act(async () => fireEvent.click(screen.getByText("Desconectar a Claude")));

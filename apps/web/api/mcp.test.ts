@@ -3,8 +3,8 @@ import { demoData } from "../src/demo.js";
 
 const rpc = vi.fn();
 const loadData = vi.fn();
-const applyWrites = vi.fn(async (..._: unknown[]) => {});
-const release = vi.fn(async () => {});
+const applyWrites = vi.fn();
+const release = vi.fn().mockResolvedValue(undefined);
 
 vi.mock("@supabase/supabase-js", () => ({
   createClient: () => ({
@@ -57,6 +57,7 @@ beforeEach(() => {
   rpc.mockReset();
   loadData.mockReset();
   applyWrites.mockClear();
+  applyWrites.mockResolvedValue(undefined);
   release.mockClear();
   calls.reset();
   rpc.mockImplementation(async (_: string, a: { p_hash: string }) => ({

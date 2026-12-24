@@ -185,7 +185,7 @@ Hecho y en producción, además de las fases 0–5 (incluidos el widget de Scrip
 
 - **Claude organiza y registra por conversación** (diciembre de 2026): critiCal es un servidor MCP (`/api/mcp`) con un código personal que se genera en Ajustes → «Claude».
   - Lee materias, evaluaciones con temas, estudio semanal, bloques sin confirmar y el plan. Crea materias, guarda evaluaciones con temas, fija el estudio semanal, registra sesiones (varias juntas), reabre temas y deshace el último cambio si es el que nombra.
-  - **Los días y las horas los sigue eligiendo el motor.** Cada cambio es una acción de la app (`reducer.ts`, compartido con el servidor), así que replanifica igual y se deshace con ↶.
+  - **Los días y las horas los sigue eligiendo el motor.** Cada cambio es una acción de la app (el mismo `reducer` de `store.tsx`), así que replanifica igual y se deshace con ↶.
   - Lo que Claude guarda no pasa por la Bandeja: se confirma en la conversación.
   - Los temas son de una evaluación, pero se pueden dar por hechos con minutos del estudio semanal: los minutos bajan el silo semanal y el tema queda hecho en su parcial. Un tema a medias se parte en lo hecho («… (avance)») y lo que falta.
   - Al mandar temas de nuevo se suman o actualizan por id o nombre; nunca se borra lo que no se nombra ni un tema hecho.
