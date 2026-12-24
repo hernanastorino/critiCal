@@ -1,5 +1,6 @@
 import {
   createContext,
+  createElement,
   type ReactNode,
   useContext,
   useEffect,
@@ -2167,7 +2168,8 @@ export function StoreProvider({
     };
   }, [data, now, fixedNow, persist, plan, settled]);
 
-  return <StoreContext.Provider value={store}>{children}</StoreContext.Provider>;
+  // No JSX here: the server functions import this file too, and Vercel compiles only their .ts.
+  return createElement(StoreContext.Provider, { value: store }, children);
 }
 
 export function useStore(): Store {
@@ -2589,7 +2591,7 @@ interface SavedPart {
   set: (d: AppData, v: unknown) => AppData;
 }
 
-const savedPart = <T,>(
+const savedPart = <T>(
   id: string,
   get: (d: AppData) => T,
   set: (d: AppData, v: T) => AppData,
