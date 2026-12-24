@@ -1,15 +1,5 @@
 // The tools an assistant sees over `/api/mcp`: names, what they take and how to use them.
-import {
-  type Args,
-  KINDS,
-  logStudy,
-  newSubject,
-  reopen,
-  saveEvaluation,
-  undo,
-  weeklyStudy,
-} from "./agent.js";
-import type { AppData } from "./model.js";
+import { KINDS, logStudy, newSubject, reopen, saveEvaluation, undo, weeklyStudy } from "./agent.js";
 
 const str = (description: string) => ({ type: "string", description });
 const num = (description: string) => ({ type: "number", description });
@@ -25,7 +15,7 @@ export interface Tool {
   description: string;
   inputSchema: object;
   /** Absent: it only reads. */
-  change?: (data: AppData, args: Args, now: number) => AppData;
+  change?: typeof saveEvaluation;
 }
 
 const tools: Record<string, Tool> = {

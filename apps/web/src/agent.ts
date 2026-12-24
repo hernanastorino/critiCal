@@ -44,7 +44,7 @@ function text(args: Args, key: string, max: number): string {
 
 function minutes(v: unknown, key: string, min: number, max: number): number {
   if (typeof v !== "number" || !Number.isFinite(v) || v < min || v > max)
-    throw new AgentError(`«${key}» tiene que ser un número entre ${min} y ${max}.`);
+    throw new AgentError(`«${key}» tiene que ser un número entre ${String(min)} y ${String(max)}.`);
   return Math.round(v);
 }
 
@@ -219,7 +219,7 @@ function mergeUnits(task: AppTask | undefined, args: Args): Unit[] {
     withoutUnits(task?.units ?? [], ids(args, "quitar_temas")),
   );
   if (units.length > UNITS_PER_TASK_MAX)
-    throw new AgentError(`Son demasiados temas: máximo ${UNITS_PER_TASK_MAX}.`);
+    throw new AgentError(`Son demasiados temas: máximo ${String(UNITS_PER_TASK_MAX)}.`);
   return units;
 }
 
@@ -296,7 +296,7 @@ function workOf(from: AppTask, args: Args) {
   if (given(args.minutos)) total = minutes(args.minutos, "minutos", 1, ESTIMATE_MINUTES_MAX);
   else if (units.length > 0 && (given(args.temas) || given(args.quitar_temas))) total = sum;
   if (total > ESTIMATE_MINUTES_MAX)
-    throw new AgentError(`Son más de ${ESTIMATE_MINUTES_MAX / 60} horas en total.`);
+    throw new AgentError(`Son más de ${String(ESTIMATE_MINUTES_MAX / 60)} horas en total.`);
   const share = Math.min(1, from.minMinutes / Math.max(1, from.estimateMinutes));
   const least = given(args.minimo_minutos)
     ? minutes(args.minimo_minutos, "minimo_minutos", 0, total)
