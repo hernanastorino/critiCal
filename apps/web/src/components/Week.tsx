@@ -1134,7 +1134,7 @@ export function Week({
                 type="button"
                 className="range-today"
                 title="Volver a esta semana"
-                aria-label={`${rangeLabel}. Volver a esta semana`}
+                aria-label={`${rangeLabel}. Ir a hoy`}
                 onClick={() => {
                   setOffset(0);
                   // The button goes with the other week: the title keeps the focus.
@@ -1142,7 +1142,11 @@ export function Week({
                 }}
               >
                 {rangeDays}
-                {rangeYear && <span className="range-year">{rangeYear}</span>}
+                {/* Says the title is tappable: back to this week, from any other one. */}
+                <span className="range-year">
+                  {rangeYear && `${rangeYear} · `}
+                  <span className="range-back">Ir a hoy</span>
+                </span>
               </button>
             )}
           </h1>

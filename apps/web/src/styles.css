@@ -282,6 +282,18 @@ textarea[aria-invalid="true"] {
   color: var(--ink-soft);
 }
 
+/* Another week's title is a button (back to this one): the whole title is the 44 px target,
+   and the line under the days says so in the color of what is tapped («Ir a hoy»). */
+.range-today {
+  width: 100%;
+  min-height: 44px;
+  justify-content: center;
+}
+
+.range-back {
+  color: var(--link-ink);
+}
+
 /* Week bar: the range and its arrows tight on the left, the tools spread on the right. */
 .header:has(.week-nav) {
   gap: var(--space-1);
