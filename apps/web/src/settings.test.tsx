@@ -35,7 +35,13 @@ describe("Ajustes as a grouped list", () => {
     renderDemo(withHome);
     expect(screen.getByRole("dialog", { name: "Ajustes" })).toBeTruthy();
     // Settings for a signed-in account are not listed in demo mode.
-    for (const hidden of ["Calendarios", "Tu IA (Gemini)", "Widget de silos", "Invitaciones"]) {
+    for (const hidden of [
+      "Calendarios",
+      "Tu IA (Gemini)",
+      "Widget de silos",
+      "Claude",
+      "Invitaciones",
+    ]) {
       expect(screen.queryByRole("button", { name: hidden })).toBeNull();
     }
     const row = screen.getByRole("button", { name: /Lugares y traslados/ });

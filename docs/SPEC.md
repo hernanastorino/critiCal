@@ -183,6 +183,13 @@ Hecho y en producción, además de las fases 0–5 (incluidos el widget de Scrip
 - **Solo por invitación**: la cuenta dueña (la primera) maneja en Preferencias la lista de emails invitados; las cuentas que ya existían quedan invitadas. Quien entra sin invitación ve «Esta app es por invitación»: la base no le deja leer ni escribir nada y el servidor (funciones, cron, webhooks, widget) lo saltea.
 - **Gemini propio**: cada usuario puede cargar su clave de Google AI Studio en Preferencias («Tu IA (Gemini)»); se valida, se guarda cifrada en el servidor y nunca vuelve al navegador. Sin clave propia se usa la de critiCal.
 
+- **Claude organiza y registra por conversación** (diciembre de 2026): critiCal es un servidor MCP (`/api/mcp`) con un código personal que se genera en Ajustes → «Claude».
+  - Lee materias, evaluaciones con temas, estudio semanal, bloques sin confirmar y el plan. Crea materias, guarda evaluaciones con temas, fija el estudio semanal, registra sesiones (varias juntas), reabre temas y deshace el último cambio si es el que nombra.
+  - **Los días y las horas los sigue eligiendo el motor.** Cada cambio es una acción de la app (el mismo `reducer` de `store.ts`), así que replanifica igual y se deshace con ↶.
+  - Lo que Claude guarda no pasa por la Bandeja: se confirma en la conversación.
+  - Los temas son de una evaluación, pero se pueden dar por hechos con minutos del estudio semanal: los minutos bajan el silo semanal y el tema queda hecho en su parcial. Un tema a medias se parte en lo hecho («… (avance)») y lo que falta.
+  - Al mandar temas de nuevo se suman o actualizan por id o nombre; nunca se borra lo que no se nombra ni un tema hecho.
+
 ## 14. Guías de UI/UX
 
 Reglas para que la app se sienta premium. Se aplican a todo lo nuevo y se pueden implementar de a una, en un PR por grupo. Entre paréntesis está lo que falta hoy (noviembre 2026).

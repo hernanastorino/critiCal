@@ -74,6 +74,7 @@ begin
   perform public.store_oauth_token(p_user, 'icloud', '{"appleId":"x","appPassword":"y"}');
   perform public.store_oauth_token(p_user, 'gemini', 'key');
   perform public.set_widget_token(p_user, 'hash-' || p_user);
+  perform public.set_agent_token(p_user, 'agent-' || p_user);
 end $$;
 
 select pg_temp.fill('00000000-0000-0000-0000-0000000000d2');
@@ -139,6 +140,8 @@ select is(
   + (select count(*)::int from private.oauth_tokens
      where user_id = '00000000-0000-0000-0000-0000000000d3')
   + (select count(*)::int from private.widget_tokens
+     where user_id = '00000000-0000-0000-0000-0000000000d3')
+  + (select count(*)::int from private.agent_tokens
      where user_id = '00000000-0000-0000-0000-0000000000d3')
   + (select count(*)::int from public.calendars
      where user_id = '00000000-0000-0000-0000-0000000000d3')
