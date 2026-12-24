@@ -160,16 +160,17 @@ export async function timeSpots(
   }
 }
 
-/** Creates (or revokes) the personal token the Scriptable widget uses. */
-export async function widgetToken(
+/** Creates (or revokes) a personal token: the Scriptable widget's, or the assistant's (`mcp`). */
+export async function personalToken(
   client: SupabaseClient,
+  api: "widget" | "mcp",
   action: "create" | "revoke",
 ): Promise<{ ok: boolean; token?: string }> {
   try {
     const { data } = await client.auth.getSession();
     const token = data.session?.access_token;
     if (!token) return { ok: false };
-    const res = await fetch("/api/widget", {
+    const res = await fetch(`/api/${api}`, {
       method: "POST",
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
       body: JSON.stringify({ action }),

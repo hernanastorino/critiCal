@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { useSync } from "../Connected.js";
-import { widgetToken } from "../remote.js";
+import { personalToken } from "../remote.js";
 import { widgetScript } from "../widget-script.js";
 import { Section } from "./Section.js";
 import { useToast } from "./Toast.js";
@@ -32,7 +32,7 @@ export function WidgetSetup() {
     inFlight.current = true;
     setState("busy");
     try {
-      const r = await widgetToken(sync.client, action);
+      const r = await personalToken(sync.client, "widget", action);
       if (!r.ok || (action === "create" && !r.token)) {
         // A failed revoke leaves the token valid: keep the script so the user can retry.
         setState("error");
