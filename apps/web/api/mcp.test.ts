@@ -24,7 +24,13 @@ vi.mock("@supabase/supabase-js", () => ({
 }));
 vi.mock("./_lib/server.js", async (original) => ({
   ...(await original<typeof Server>()),
-  actAs: () => Promise.resolve({ uid: "u1", user: {}, admin: {}, release }),
+  actAs: () =>
+    Promise.resolve({
+      uid: "u1",
+      user: {},
+      admin: { rpc: (name: string, args: unknown) => rpc(name, args) },
+      release,
+    }),
 }));
 vi.mock("../src/data.js", async (original) => ({
   ...(await original<typeof Data>()),
@@ -32,10 +38,20 @@ vi.mock("../src/data.js", async (original) => ({
   applyWrites: (...a: unknown[]) => applyWrites(...a),
 }));
 
+const serverSync = vi.fn();
+const travelFor = vi.fn();
+const planFor = vi.fn();
+vi.mock("./_lib/replan.js", () => ({ serverSync: (...a: unknown[]) => serverSync(...a) }));
+vi.mock("./travel.js", () => ({
+  MAX_PAIRS: 60,
+  travelFor: (...a: unknown[]) => travelFor(...a),
+}));
+vi.mock("./transit.js", () => ({ planFor: (...a: unknown[]) => planFor(...a) }));
+
 const { handle, GET: get, calls } = await import("./mcp.js");
 const { sha256 } = await import("./_lib/widget.js");
 
-const env = { url: "u", publishable: "p", secret: "s" };
+const env = { url: "u", publishable: "p", secret: "s", orsKey: "o" };
 const OK_HASH = await sha256("cc_ok");
 const NOW = Date.UTC(2026, 10, 4, 13);
 const post = (body: object, token?: string) =>
@@ -146,5 +162,94 @@ describe("the tools", () => {
     for (let i = 0; i < 60; i++) calls.take("u1", NOW);
     expect((await tool("resumen")).isError).toBe(true);
     expect(loadData).not.toHaveBeenCalled();
+  });
+});
+
+describe("the tools that need the server", () => {
+  const HOUR = 3_600_000;
+  const trip = (travelMode?: "bus") => ({
+    ...demoData(NOW),
+    owner: "u1",
+    places: [
+      { id: "h", name: "Casa", aliases: [], isHome: true, lat: -34.9, lon: -56.16 },
+      { id: "f", name: "Facu", aliases: [], lat: -34.91, lon: -56.17, travelMode },
+    ],
+    travelTimes: [],
+    events: [
+      {
+        id: "e1",
+        source: "google" as const,
+        title: "Clase",
+        location: "Facu",
+        start: NOW + 5 * HOUR,
+        end: NOW + 6 * HOUR,
+        busy: true,
+      },
+    ],
+  });
+  const hash = (a: { p_hash?: string }) => ({
+    data: a.p_hash === OK_HASH ? "u1" : null,
+    error: null,
+  });
+
+  it("marks what reads, what deletes and what goes outside", async () => {
+    const { result } = await ask("tools/list");
+    const of = (name: string) =>
+      result.tools.find((t: { name: string }) => t.name === name).annotations;
+    expect(of("ver")).toMatchObject({ readOnlyHint: true, destructiveHint: false });
+    expect(of("borrar_lugar")).toMatchObject({ readOnlyHint: false, destructiveHint: true });
+    expect(of("sincronizar")).toMatchObject({ readOnlyHint: false, openWorldHint: true });
+  });
+
+  it("syncs once at a time and always lets go", async () => {
+    let free = true;
+    rpc.mockImplementation((name: string, a: { p_hash?: string }) =>
+      Promise.resolve(name === "claim_sync" ? { data: free, error: null } : hash(a)),
+    );
+    serverSync.mockResolvedValueOnce({ google: true, icloud: false });
+    expect(JSON.parse((await tool("sincronizar")).text)).toMatchObject({ google: true });
+    expect(rpc).toHaveBeenCalledWith("finish_sync", { p_user: "u1" });
+    serverSync.mockRejectedValueOnce(new Error("secret"));
+    const broken = await tool("sincronizar");
+    expect(broken.isError).toBe(true);
+    expect(broken.text).not.toContain("secret");
+    expect(rpc.mock.calls.filter(([n]) => n === "finish_sync")).toHaveLength(2);
+    free = false;
+    expect(JSON.parse((await tool("sincronizar")).text).nota).toContain("reciente");
+    expect(serverSync).toHaveBeenCalledTimes(2);
+  });
+
+  it("times trips, and says why it cannot", async () => {
+    loadData.mockResolvedValue(trip());
+    travelFor.mockResolvedValueOnce(Response.json({ ok: true, pairs: 2, ungeocoded: ["f"] }));
+    expect(JSON.parse((await tool("calcular_traslados")).text)).toMatchObject({
+      viajes_calculados: 2,
+      lugares_sin_encontrar: ["Facu"],
+    });
+    travelFor.mockResolvedValueOnce(Response.json({ ok: false, error: "rate_limited" }));
+    expect(await tool("calcular_traslados")).toMatchObject({ isError: true });
+  });
+
+  it("finds the bus and keeps its minutes only for who goes by bus", async () => {
+    const option = {
+      leaveMin: 800,
+      arriveMin: 840,
+      totalMinutes: 40,
+      legs: [],
+      theoretical: true,
+    };
+    planFor.mockImplementation(() =>
+      Promise.resolve(
+        Response.json({ ok: true, options: [option], walkOnly: null, attribution: "IM" }),
+      ),
+    );
+    loadData.mockResolvedValue(trip());
+    const car = JSON.parse((await tool("omnibus", { evento: "e1" })).text);
+    expect(car).toMatchObject({ va_en: "auto", opciones: [{ horario_teorico: true }] });
+    expect(applyWrites).not.toHaveBeenCalled();
+    loadData.mockResolvedValue(trip("bus"));
+    expect(JSON.parse((await tool("omnibus", { evento: "e1" })).text).va_en).toBe("omnibus");
+    expect(applyWrites).toHaveBeenCalledOnce();
+    expect(await tool("omnibus", { evento: "nada" })).toMatchObject({ isError: true });
   });
 });

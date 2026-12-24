@@ -1,17 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { DEFAULTS } from "../calendars.js";
 import { useDraft } from "../drafts.js";
-import type { DaySettings, Meal, MealKind } from "../engine.js";
-import { hhmmToMinutes, minutesToHhmm, parseHoursText } from "../format.js";
+import type { DaySettings, Meal } from "../engine.js";
+import { parseHoursText } from "../format.js";
 import type { AppTask, DetectedKind, Effort } from "../model.js";
-import { mealsOf } from "../planning.js";
 import { describeHours } from "../routineHours.js";
 import { useStore } from "../store.js";
 import { detectedProblem, detectedToReset, sessionShown } from "../taskForm.js";
-import { clockText, type WeekProblem, weekProblems } from "../weekForm.js";
+import { clockText, dayOf, formOf, type WeekProblem, weekProblems } from "../weekForm.js";
 import { ConfirmDiscard } from "./ConfirmDiscard.js";
 import {
-  clampMinutes,
   Field,
   fromHours,
   isFigure,
@@ -91,34 +89,8 @@ export function WeekSettings() {
       setFailure({ problems: found, form });
       return;
     }
-    const wake = hhmmToMinutes(form.wake);
-    const bed = hhmmToMinutes(form.bed);
-    // Going to bed after midnight: what comes after midnight belongs to the same day
-    // (dinner at 00:45 is 24:45, not this morning).
-    const late = (m: number) => (bed < wake && m < wake ? m + 1440 : m);
-    const meal = (kind: MealKind, at: string, minutes: string): Meal => ({
-      kind,
-      start: hhmmToMinutes(at),
-      // At most 4 h: a 99999-minute breakfast would not even fit a backup.
-      end: hhmmToMinutes(at) + (clampMinutes(minutes, 0, 240) ?? 0),
-    });
-    const meals = [
-      meal("desayuno", form.breakfast, form.breakfastMin),
-      meal("almuerzo", form.lunch, form.lunchMin),
-      meal("merienda", form.snack, form.snackMin),
-      meal("cena", form.dinner, form.dinnerMin),
-    ].filter((m) => m.end > m.start);
-    const day: DaySettings = {
-      wake,
-      morningMinutes: clampMinutes(form.morning, 0, 240) ?? 0,
-      bed,
-      meals: meals.map((m) => ({
-        ...m,
-        start: late(m.start),
-        end: late(m.start) + (m.end - m.start),
-      })),
-      freeFrom: late(hhmmToMinutes(form.freeFrom)),
-    };
+    const day = dayOf(form);
+    const { meals } = day;
     const week = data.settings.week.map((d, i) => (days.includes(i) ? day : d));
     dispatch({ type: "settings", settings: { ...data.settings, week } });
     // Show what was saved (a negative morning becomes 0, a 999-minute lunch 240).
@@ -337,26 +309,7 @@ export function switchDays(draft: WeekDraft, next: number[], week: DaySettings[]
   return { days: next, form, held };
 }
 
-export function formOf(d: DaySettings) {
-  const meals = mealsOf(d);
-  const [breakfast, lunch, snack, dinner] = (
-    ["desayuno", "almuerzo", "merienda", "cena"] as const
-  ).map((k) => meals.find((m) => m.kind === k));
-  return {
-    wake: minutesToHhmm(d.wake),
-    morning: String(d.morningMinutes ?? 0),
-    breakfast: minutesToHhmm(breakfast?.start ?? d.wake),
-    breakfastMin: String(breakfast ? breakfast.end - breakfast.start : 0),
-    lunch: minutesToHhmm(lunch?.start ?? 780),
-    lunchMin: String(lunch ? lunch.end - lunch.start : 0),
-    snack: minutesToHhmm(snack?.start ?? 1050),
-    snackMin: String(snack ? snack.end - snack.start : 0),
-    dinner: minutesToHhmm(dinner?.start ?? 1260),
-    dinnerMin: String(dinner ? dinner.end - dinner.start : 0),
-    freeFrom: minutesToHhmm(d.freeFrom),
-    bed: minutesToHhmm(d.bed),
-  };
-}
+export { formOf };
 
 /** The rule fields as typed, and the first one that is not a valid value (nothing is fixed silently). */
 function ruleProblem(form: {

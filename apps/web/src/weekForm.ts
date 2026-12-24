@@ -1,7 +1,9 @@
 // What «Mi semana» checks and shows for the times and minutes typed in it.
-import { isFigure, isWhole } from "./components/fields.js";
 import { awakeProblem } from "./dayLength.js";
+import type { DaySettings, Meal, MealKind } from "./engine.js";
+import { clampMinutes, isFigure, isWhole } from "./figures.js";
 import { hhmmToMinutes, minutesToHhmm, parseClock } from "./format.js";
+import { mealsOf } from "./planning.js";
 
 export interface WeekFormValues {
   wake: string;
@@ -185,3 +187,57 @@ export const clockText = (v: string) => {
   const m = parseClock(v);
   return m === null ? v : minutesToHhmm(m);
 };
+
+/** The form that edits a day. */
+export function formOf(d: DaySettings) {
+  const meals = mealsOf(d);
+  const [breakfast, lunch, snack, dinner] = (
+    ["desayuno", "almuerzo", "merienda", "cena"] as const
+  ).map((k) => meals.find((m) => m.kind === k));
+  return {
+    wake: minutesToHhmm(d.wake),
+    morning: String(d.morningMinutes ?? 0),
+    breakfast: minutesToHhmm(breakfast?.start ?? d.wake),
+    breakfastMin: String(breakfast ? breakfast.end - breakfast.start : 0),
+    lunch: minutesToHhmm(lunch?.start ?? 780),
+    lunchMin: String(lunch ? lunch.end - lunch.start : 0),
+    snack: minutesToHhmm(snack?.start ?? 1050),
+    snackMin: String(snack ? snack.end - snack.start : 0),
+    dinner: minutesToHhmm(dinner?.start ?? 1260),
+    dinnerMin: String(dinner ? dinner.end - dinner.start : 0),
+    freeFrom: minutesToHhmm(d.freeFrom),
+    bed: minutesToHhmm(d.bed),
+  };
+}
+
+/** The day a form without problems says (see `weekProblems`). */
+export function dayOf(form: WeekFormValues): DaySettings {
+  const wake = hhmmToMinutes(form.wake);
+  const bed = hhmmToMinutes(form.bed);
+  // Going to bed after midnight: what comes after midnight belongs to the same day
+  // (dinner at 00:45 is 24:45, not this morning).
+  const late = (m: number) => (bed < wake && m < wake ? m + 1440 : m);
+  const meal = (kind: MealKind, at: string, minutes: string): Meal => ({
+    kind,
+    start: hhmmToMinutes(at),
+    // At most 4 h: a 99999-minute breakfast would not even fit a backup.
+    end: hhmmToMinutes(at) + (clampMinutes(minutes, 0, 240) ?? 0),
+  });
+  const meals = [
+    meal("desayuno", form.breakfast, form.breakfastMin),
+    meal("almuerzo", form.lunch, form.lunchMin),
+    meal("merienda", form.snack, form.snackMin),
+    meal("cena", form.dinner, form.dinnerMin),
+  ].filter((m) => m.end > m.start);
+  return {
+    wake,
+    morningMinutes: clampMinutes(form.morning, 0, 240) ?? 0,
+    bed,
+    meals: meals.map((m) => ({
+      ...m,
+      start: late(m.start),
+      end: late(m.start) + (m.end - m.start),
+    })),
+    freeFrom: late(hhmmToMinutes(form.freeFrom)),
+  };
+}
