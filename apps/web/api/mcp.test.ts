@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type * as Data from "../src/data.js";
 import { demoData } from "../src/demo.js";
+import type * as Server from "./_lib/server.js";
 
 const rpc = vi.fn();
 const loadData = vi.fn();
@@ -21,16 +23,16 @@ vi.mock("@supabase/supabase-js", () => ({
   }),
 }));
 vi.mock("./_lib/server.js", async (original) => ({
-  ...(await original<typeof import("./_lib/server.js")>()),
+  ...(await original<typeof Server>()),
   actAs: () => Promise.resolve({ uid: "u1", user: {}, admin: {}, release }),
 }));
 vi.mock("../src/data.js", async (original) => ({
-  ...(await original<typeof import("../src/data.js")>()),
+  ...(await original<typeof Data>()),
   loadData: (...a: unknown[]) => loadData(...a),
   applyWrites: (...a: unknown[]) => applyWrites(...a),
 }));
 
-const { handle, GET, calls } = await import("./mcp.js");
+const { handle, GET: get, calls } = await import("./mcp.js");
 const { sha256 } = await import("./_lib/widget.js");
 
 const env = { url: "u", publishable: "p", secret: "s" };
@@ -75,7 +77,7 @@ describe("who can ask", () => {
     expect((await post({ jsonrpc: "2.0", id: 1, method: "ping" }, "cc_bad")).status).toBe(401);
     rpc.mockResolvedValue({ data: null, error: new Error("db down") });
     expect((await post({ jsonrpc: "2.0", id: 1, method: "ping" }, "cc_ok")).status).toBe(500);
-    expect(GET().status).toBe(405);
+    expect(get().status).toBe(405);
   });
 
   it("gives the signed-in user a token and stores only its hash", async () => {
