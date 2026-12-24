@@ -17,13 +17,21 @@ const run = (data: AppData, tool: string, args: Args = {}, now = NOW) => {
   if (!change) throw new Error(`no ${tool}`);
   return change(data, args, now);
 };
-// biome-ignore lint/suspicious/noExplicitAny: what a tool answers is read as the assistant does
-const see = (data: AppData, args: Args, now = NOW): any => {
+/** What an assistant reads: plain JSON. */
+type Row = Record<string, unknown>;
+const see = (data: AppData, args: Args, now = NOW) => {
   const read = TOOLS.get("ver")?.read;
   if (!read) throw new Error("no ver");
-  return JSON.parse(JSON.stringify(read(data, args, now)));
+  return JSON.parse(JSON.stringify(read(data, args, now))) as Row;
 };
-const section = (d: AppData, name: string, now = NOW) => see(d, { secciones: [name] }, now)[name];
+const section = (d: AppData, name: string, now = NOW) =>
+  new Map(Object.entries(see(d, { secciones: [name] }, now))).get(name);
+/** The rows of a section, or of a list inside it. */
+const rows = (d: AppData, name: string, key?: string) => {
+  const s = section(d, name);
+  const list = key ? new Map(Object.entries(s as Row)).get(key) : s;
+  return list as Row[];
+};
 
 const empty = (): AppData => ({ ...emptyData(), owner: "u1" });
 const event = (over: Partial<AppEvent> = {}): AppEvent => ({
@@ -130,7 +138,7 @@ describe("the plan", () => {
 
   it("adjusts one day and puts it back", () => {
     const d = run(gym(), "ajustar_dia", { fecha: "2026-12-26", me_levanto: "11:00" });
-    expect(section(d, "calendario").dias_ajustados).toMatchObject([
+    expect(rows(d, "calendario", "dias_ajustados")).toMatchObject([
       { fecha: "2026-12-26", me_levanto: "11:00" },
     ]);
     expect(() => run(d, "ajustar_dia", { me_levanto: "12:00" })).toThrow(/Todavía no/);
@@ -144,14 +152,15 @@ describe("the plan", () => {
   it("changes a meal of a day", () => {
     const meal = { fecha: "2026-12-26", comida: "almuerzo" };
     const lunch = (d: AppData) =>
-      section(d, "calendario").comidas.find(
-        (m: { fecha: string; comida: string }) =>
-          m.fecha === meal.fecha && m.comida === meal.comida,
+      rows(d, "calendario", "comidas").find(
+        (m) => m.fecha === meal.fecha && m.comida === meal.comida,
       );
     const d = run(empty(), "comida", { ...meal, accion: "mover", hora: "14:30" });
-    expect(lunch(d).desde).toBe("2026-12-26 14:30");
+    expect(lunch(d)?.desde).toBe("2026-12-26 14:30");
     expect(lunch(run(d, "comida", { ...meal, accion: "saltear" }))).toBeUndefined();
-    expect(lunch(run(d, "comida", { ...meal, accion: "automatica" })).desde).not.toContain("14:30");
+    expect(lunch(run(d, "comida", { ...meal, accion: "automatica" }))?.desde).not.toContain(
+      "14:30",
+    );
     expect(() => run(d, "comida", { ...meal, accion: "mover", hora: "23:00" })).toThrow();
     expect(() => run(d, "comida", { ...meal, accion: "durante_el_evento" })).toThrow(/evento/);
   });
@@ -171,11 +180,11 @@ describe("materias and evaluations", () => {
     expect(section(d, "materias")).toMatchObject([
       { nombre: "Álgebra II", sesion_maxima: 90, prefiero: { desde: "09:00" } },
     ]);
-    expect(section(d, "materias")[0].empezar).toBe("7 dias antes");
+    expect(rows(d, "materias").at(0)?.empezar).toBe("7 dias antes");
     d = run(d, "mover_materia", { materia: "Álgebra II", accion: "anteriores" });
-    expect(section(d, "materias")[0].anterior).toBe(true);
+    expect(rows(d, "materias").at(0)?.anterior).toBe(true);
     d = run(d, "mover_materia", { materia: "Álgebra II", accion: "mostrar" });
-    expect(section(d, "materias")[0].anterior).toBe(false);
+    expect(rows(d, "materias").at(0)?.anterior).toBe(false);
     d = run(d, "crear_materia", { nombre: "Alg" });
     d = run(d, "mover_materia", { materia: "Alg", accion: "juntar", con: "Álgebra II" });
     expect(section(d, "materias")).toHaveLength(1);
@@ -200,9 +209,9 @@ describe("materias and evaluations", () => {
       { prioridad: 3, empezar: "2027-02-01", dia_antes_solo_esta: true },
     ]);
     d = run(d, "estado_tarea", { id, accion: "archivar" });
-    expect(section(d, "evaluaciones")[0].estado).toBe("archivada");
+    expect(rows(d, "evaluaciones").at(0)?.estado).toBe("archivada");
     d = run(d, "estado_tarea", { id, accion: "recuperar" });
-    expect(section(d, "evaluaciones")[0].estado).toBe("activa");
+    expect(rows(d, "evaluaciones").at(0)?.estado).toBe("activa");
     expect(() => run(d, "estado_tarea", { id, accion: "horas_por_defecto" })).toThrow(/detectadas/);
   });
 });
@@ -232,14 +241,14 @@ describe("places and trips", () => {
     );
     expect(() => run(d, "guardar_lugar", { id: "Facu", como_voy: "omnibus" })).toThrow(/direccion/);
     d = run(d, "borrar_lugar", { lugar: "Facu" });
-    expect(section(d, "lugares").lugares).toHaveLength(1);
+    expect(rows(d, "lugares", "lugares")).toHaveLength(1);
   });
 
   it("says where an event is or that it needs no trip", () => {
     const d = withHome();
     const about = { evento: "google:e1" };
     const timed = run(d, "traslado", { ...about, accion: "minutos_a_evento", minutos: 20 });
-    expect(section(timed, "lugares").direcciones).toMatchObject([
+    expect(rows(timed, "lugares", "direcciones")).toMatchObject([
       { direccion: "Av. Italia 1234", minutos: 20 },
     ]);
     const saved = run(timed, "traslado", {
@@ -247,12 +256,15 @@ describe("places and trips", () => {
       direccion: "Av. Italia 1234",
       nombre: "Dentista",
     });
-    expect(section(saved, "lugares").lugares).toHaveLength(2);
+    expect(rows(saved, "lugares", "lugares")).toHaveLength(2);
     const none = run(d, "traslado", { ...about, accion: "evento_sin_traslado" });
-    const [text] = section(none, "lugares").sin_traslado;
+    const [text] = rows(none, "lugares", "sin_traslado");
     expect(
-      section(run(none, "traslado", { accion: "volver_a_contar", direccion: text }), "lugares")
-        .sin_traslado,
+      rows(
+        run(none, "traslado", { accion: "volver_a_contar", direccion: text }),
+        "lugares",
+        "sin_traslado",
+      ),
     ).toEqual([]);
     expect(() => run(d, "traslado", { accion: "evento_sin_traslado", evento: "x" })).toThrow(
       /No existe el evento/,
@@ -267,9 +279,9 @@ describe("settings", () => {
       me_levanto: "08:30",
       desayuno: "09:00",
     });
-    const week = section(d, "ajustes").semana;
-    expect(week[1]).toMatchObject({ dia: "lunes", me_levanto: "08:30" });
-    expect(week[2].me_levanto).toBe(section(empty(), "ajustes").semana[2].me_levanto);
+    const week = rows(d, "ajustes", "semana");
+    expect(week.at(1)).toMatchObject({ dia: "lunes", me_levanto: "08:30" });
+    expect(week.at(2)?.me_levanto).toBe(rows(empty(), "ajustes", "semana").at(2)?.me_levanto);
     expect(() => run(d, "mi_semana", { dias: ["lunes"], almuerzo: "05:00" })).toThrow(AgentError);
     expect(() => run(d, "mi_semana", { dias: ["lunes"] })).toThrow(/qué cambiar/);
   });
@@ -292,8 +304,8 @@ describe("settings", () => {
       horas_detectadas: { entrega: { estimate: 300 } },
     });
     const back = run(d, "deshacer", { cambio: "cambiar Ajustes" });
-    expect(section(back, "ajustes").materias_por_dia).toBe(
-      section(start, "ajustes").materias_por_dia,
+    expect((section(back, "ajustes") as Row).materias_por_dia).toBe(
+      (section(start, "ajustes") as Row).materias_por_dia,
     );
     expect(() => run(d, "ajustes", { materias_por_dia: 4 })).toThrow(/ya estaba/);
     expect(() =>
@@ -305,9 +317,9 @@ describe("settings", () => {
 describe("the Bandeja and the rest of the account", () => {
   it("reads every section of a full account", () => {
     const data = seedHistory(demoData(NOW), NOW);
-    const all = see(data, { secciones: [...SECTION_NAMES] });
-    for (const s of SECTION_NAMES) expect(all[s], s).toBeDefined();
-    expect(all.historial.registros.length).toBeGreaterThan(0);
+    const all = Object.keys(see(data, { secciones: [...SECTION_NAMES] }));
+    expect(all).toEqual(expect.arrayContaining([...SECTION_NAMES]));
+    expect(rows(data, "historial", "registros").length).toBeGreaterThan(0);
     expect(() => see(data, { secciones: [] })).toThrow(/secciones/);
     expect(() =>
       see(data, { secciones: ["calendario"], desde: "2026-01-01", hasta: "2026-12-01" }),
@@ -325,11 +337,11 @@ describe("the Bandeja and the rest of the account", () => {
       id: flexible.id,
       a: "2026-12-26 15:00",
     });
-    expect(section(d, "bandeja").eventos_movidos).toMatchObject([{ a: "2026-12-26 15:00" }]);
+    expect(rows(d, "bandeja", "eventos_movidos")).toMatchObject([{ a: "2026-12-26 15:00" }]);
     d = run(d, "responder_bandeja", { accion: "evento_a_su_hora", id: flexible.id });
-    expect(section(d, "bandeja").eventos_movidos).toEqual([]);
+    expect(rows(d, "bandeja", "eventos_movidos")).toEqual([]);
     d = run(d, "uso_de_calendario", { calendario: "Clases", uso: "ignore" });
-    expect(section(d, "ajustes").calendarios).toMatchObject([{ uso: "ignore" }]);
+    expect(rows(d, "ajustes", "calendarios")).toMatchObject([{ uso: "ignore" }]);
     for (const accion of ["elegir_opcion", "deshacer_decision", "aceptar_cambio", "es_rutina"])
       expect(() => run(d, "responder_bandeja", { accion, id: "x" }), accion).toThrow(AgentError);
   });
@@ -344,12 +356,12 @@ describe("the Bandeja and the rest of the account", () => {
       minutos: 3000,
       minimo_minutos: 3000,
     });
-    const [option] = section(d, "bandeja").opciones;
+    const [option] = rows(d, "bandeja", "opciones");
     expect(option).toBeDefined();
-    const chosen = run(d, "responder_bandeja", { accion: "elegir_opcion", id: option.id });
-    const [made] = section(chosen, "bandeja").decisiones_tomadas;
-    const back = run(chosen, "responder_bandeja", { accion: "deshacer_decision", id: made.id });
-    expect(section(back, "bandeja").decisiones_tomadas).toEqual([]);
+    const chosen = run(d, "responder_bandeja", { accion: "elegir_opcion", id: option?.id });
+    const [made] = rows(chosen, "bandeja", "decisiones_tomadas");
+    const back = run(chosen, "responder_bandeja", { accion: "deshacer_decision", id: made?.id });
+    expect(rows(back, "bandeja", "decisiones_tomadas")).toEqual([]);
   });
 
   it("gives every tool exactly one way to run", () => {

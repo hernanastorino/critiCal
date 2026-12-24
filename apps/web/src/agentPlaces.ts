@@ -1,7 +1,7 @@
 // The places and trips an assistant can change, as «Lugares» and the Bandeja do.
 import { AgentError, type Args, given, minutes, run, type Step, shown, text } from "./agent.js";
 import { eventOf } from "./agentEdit.js";
-import { oneOf, yes } from "./agentTime.js";
+import { oneOf, said, when, yes } from "./agentTime.js";
 import { ADDRESS_MAX, ALIASES_FIELD_MAX, BACKUP_TEXT_MAX, NAME_MAX } from "./limits.js";
 import { type AppData, newId, type Place, type Spot } from "./model.js";
 import { aliasTaken, eventText, nameTaken, sameName, spotKey } from "./places.js";
@@ -34,27 +34,38 @@ function aliasesOf(data: AppData, args: Args, own?: string): string[] {
 }
 
 export function savePlace(data: AppData, args: Args, now: number): AppData {
-  const was = given(args.id) ? placeOf(data, args.id) : undefined;
-  const name = given(args.nombre) || !was ? text(args, "nombre", NAME_MAX) : was.name;
-  if (nameTaken(data.places ?? [], name, was?.id))
+  const was = when(args.id, () => placeOf(data, args.id));
+  const base: Place = was ?? { id: newId(), name: "", aliases: [] };
+  const name = was && !given(args.nombre) ? was.name : text(args, "nombre", NAME_MAX);
+  if (nameTaken(data.places ?? [], name, base.id))
     throw new AgentError(`Ya tenés un lugar que se llama «${name}».`);
-  const address = given(args.direccion) ? text(args, "direccion", ADDRESS_MAX) : was?.address;
-  const moved = address !== was?.address;
   const place: Place = {
-    ...(was ?? { id: newId(), aliases: [] }),
+    ...base,
     name,
-    address,
-    // Another address: its coordinates are looked up again.
-    ...(moved && { lat: undefined, lon: undefined }),
-    ...(given(args.alias) && { aliases: aliasesOf(data, args, was?.id) }),
+    ...addressOf(args, base),
+    ...said({ aliases: when(args.alias, () => aliasesOf(data, args, base.id)) }),
+    ...habitsOf(args),
+  };
+  if (place.travelMode === "bus" && !place.address)
+    throw new AgentError("Para ir en ómnibus hace falta la «direccion» del lugar.");
+  return run(data, now, [{ type: "savePlace", place }]);
+}
+
+/** A new address: its coordinates are looked up again. */
+function addressOf(args: Args, was: Place): Partial<Place> {
+  const address = when(args.direccion, () => text(args, "direccion", ADDRESS_MAX));
+  if (address === undefined || address === was.address) return {};
+  return { address, lat: undefined, lon: undefined };
+}
+
+/** Whether it is home, and how the person goes there: the usual values are not written. */
+function habitsOf(args: Args): Partial<Place> {
+  return {
     ...(given(args.es_casa) && { isHome: yes(args.es_casa, "es_casa") || undefined }),
     ...(given(args.como_voy) && {
       travelMode: modeOf(args.como_voy) === "bus" ? ("bus" as const) : undefined,
     }),
   };
-  if (place.travelMode === "bus" && !place.address)
-    throw new AgentError("Para ir en ómnibus hace falta la «direccion» del lugar.");
-  return run(data, now, [{ type: "savePlace", place }]);
 }
 
 export function deletePlace(data: AppData, args: Args, now: number): AppData {
@@ -70,13 +81,15 @@ function spotOf(data: AppData, ref: unknown): Spot {
 
 const minutesOf = (a: Args) => minutes(a.minutos, "minutos", 0, 1440);
 
+function betweenPlaces(data: AppData, a: Args): Step {
+  const [from, to] = [placeOf(data, a.desde), placeOf(data, a.hasta)];
+  if (from.id === to.id) throw new AgentError("«desde» y «hasta» son el mismo lugar.");
+  return { type: "travelTime", from: from.id, to: to.id, minutes: minutesOf(a) };
+}
+
 /** What an answer about where something is, or how long it takes, needs and does. */
 const TRIPS = {
-  minutos_entre_lugares: (data, a) => {
-    const [from, to] = [placeOf(data, a.desde), placeOf(data, a.hasta)];
-    if (from.id === to.id) throw new AgentError("«desde» y «hasta» son el mismo lugar.");
-    return { type: "travelTime", from: from.id, to: to.id, minutes: minutesOf(a) };
-  },
+  minutos_entre_lugares: betweenPlaces,
   olvidar_minutos_entre_lugares: (data, a) => ({
     type: "forgetTravelTime",
     from: placeOf(data, a.desde).id,
@@ -135,11 +148,11 @@ const TRIPS = {
     return { type: "dropSpotAddress", key: spot.key };
   },
   olvidar_direccion: (data, a) => ({ type: "forgetSpot", key: spotOf(data, a.direccion).key }),
-} satisfies Record<string, (data: AppData, a: Args) => Step>;
+} satisfies Record<string, typeof betweenPlaces>;
 
 export const TRIP_CHANGES = Object.keys(TRIPS) as (keyof typeof TRIPS)[];
 
 export function changeTrip(data: AppData, args: Args, now: number): AppData {
-  const step: (d: AppData, a: Args) => Step = TRIPS[oneOf(args.accion, "accion", TRIP_CHANGES)];
+  const step: typeof betweenPlaces = TRIPS[oneOf(args.accion, "accion", TRIP_CHANGES)];
   return run(data, now, [step(data, args)]);
 }

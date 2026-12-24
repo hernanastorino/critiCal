@@ -11,7 +11,7 @@ import {
   type Step,
   shown,
 } from "./agent.js";
-import { clock, dateOf, oneOf, weekday, yes } from "./agentTime.js";
+import { clock, dateOf, oneOf, said, weekday, when, yes } from "./agentTime.js";
 import { DEFAULTS } from "./calendars.js";
 import { addDays, localParts } from "./engine.js";
 import { minutesToHhmm } from "./format.js";
@@ -92,58 +92,61 @@ function notificationsOf(args: Args): NonNullable<Preferences["notifications"]> 
 
 /** The hours a detected parcial, entrega or presentación starts with. */
 function effortsOf(data: AppData, args: Args): Preferences["importDefaults"] {
-  const now = data.preferences?.importDefaults;
-  const all = { ...DEFAULTS, ...now };
+  const all = new Map(Object.entries({ ...DEFAULTS, ...data.preferences?.importDefaults }));
   for (const d of list(args, "horas_detectadas")) {
     const kind: DetectedKind = oneOf(d.tipo, "tipo", KINDS);
-    const was = all[kind];
+    const was = all.get(kind) ?? DEFAULTS.entrega;
     const estimate = minutes(d.minutos ?? was.estimate, "minutos", 1, 200 * 60);
-    const min = minutes(
-      d.minimo_minutos ?? Math.min(was.min, estimate),
-      "minimo_minutos",
-      0,
-      estimate,
-    );
-    all[kind] = { estimate, min, priority: was.priority };
+    const least = d.minimo_minutos ?? Math.min(was.min, estimate);
+    const min = minutes(least, "minimo_minutos", 0, estimate);
+    all.set(kind, { estimate, min, priority: was.priority });
   }
-  return all;
+  return Object.fromEntries(all) as Preferences["importDefaults"];
+}
+
+function rulesOf(data: AppData, args: Args, now: number): AppData["settings"] {
+  const figure = (key: string, v: unknown, min: number, max: number) =>
+    when(v, () => minutes(v, key, min, max));
+  const next = args.semana_proxima_planificada === true;
+  return {
+    ...data.settings,
+    ...said({
+      maxActivitiesPerDay: figure("materias_por_dia", args.materias_por_dia, 1, 10),
+      travelMarginMinutes: figure("margen_minutos", args.margen_minutos, 0, 240),
+      warnSlackMinutes: figure("avisar_margen_minutos", args.avisar_margen_minutos, 0, 10080),
+      weekPlannedFor: next ? nextWeekStart(data.settings.timezone, now) : undefined,
+    }),
+  };
+}
+
+function preferencesOf(data: AppData, args: Args, now: number): Preferences {
+  const today = localParts(data.settings.timezone, now).date;
+  const semester = [args.cuatrimestre_empieza, args.cuatrimestre_termina].some(given);
+  return {
+    ...data.preferences,
+    ...said({
+      semester: semester ? semesterOf(args, now, today) : undefined,
+      holidaysOff: when(args.feriados_como_domingo, () =>
+        yes(args.feriados_como_domingo, "feriados_como_domingo"),
+      ),
+      importDefaults: when(args.horas_detectadas, () => effortsOf(data, args)),
+      notifications: when(args.avisos, () => ({
+        ...data.preferences?.notifications,
+        ...notificationsOf(args.avisos as Args),
+      })),
+    }),
+  };
 }
 
 /** Rules, cuatrimestre, holidays, detected hours, notices and the week already planned. */
 export function changeSettings(data: AppData, args: Args, now: number): AppData {
-  const tz = data.settings.timezone;
-  const s = {
-    ...data.settings,
-    ...(given(args.materias_por_dia) && {
-      maxActivitiesPerDay: minutes(args.materias_por_dia, "materias_por_dia", 1, 10),
-    }),
-    ...(given(args.margen_minutos) && {
-      travelMarginMinutes: minutes(args.margen_minutos, "margen_minutos", 0, 240),
-    }),
-    ...(given(args.avisar_margen_minutos) && {
-      warnSlackMinutes: minutes(args.avisar_margen_minutos, "avisar_margen_minutos", 0, 10080),
-    }),
-    ...(args.semana_proxima_planificada === true && { weekPlannedFor: nextWeekStart(tz, now) }),
-  };
-  const semester = given(args.cuatrimestre_empieza) || given(args.cuatrimestre_termina);
-  const p: Preferences = {
-    ...data.preferences,
-    ...(semester && { semester: semesterOf(args, now, localParts(tz, now).date) }),
-    ...(given(args.feriados_como_domingo) && {
-      holidaysOff: yes(args.feriados_como_domingo, "feriados_como_domingo"),
-    }),
-    ...(given(args.horas_detectadas) && { importDefaults: effortsOf(data, args) }),
-    ...(given(args.avisos) && {
-      notifications: {
-        ...data.preferences?.notifications,
-        ...notificationsOf(args.avisos as Args),
-      },
-    }),
-  };
+  const settings = rulesOf(data, args, now);
+  const preferences = preferencesOf(data, args, now);
   const changed = (a: unknown, b: unknown) => JSON.stringify(a) !== JSON.stringify(b);
   const steps: Step[] = [];
-  if (changed(s, data.settings)) steps.push({ type: "settings", settings: s });
-  if (changed(p, data.preferences ?? {})) steps.push({ type: "preferences", preferences: p });
+  if (changed(settings, data.settings)) steps.push({ type: "settings", settings });
+  if (changed(preferences, data.preferences ?? {}))
+    steps.push({ type: "preferences", preferences });
   if (args.aplicar_a_las_detectadas === true) steps.push({ type: "resetDetected" });
   if (steps.length === 0) throw new AgentError("Eso ya estaba así: no hay nada para cambiar.");
   if (steps.length === 1) return run(data, now, steps);

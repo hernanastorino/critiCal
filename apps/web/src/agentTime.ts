@@ -92,3 +92,11 @@ export function startText(s: StartAfter | undefined): string | null {
   if ("date" in s) return s.date;
   return "now" in s ? "ya" : `${String(s.daysBefore)} dias antes`;
 }
+
+/** What `read` says of an argument, or nothing when the assistant did not send it. */
+export const when = <T>(v: unknown, read: () => T): T | undefined =>
+  given(v) ? read() : undefined;
+
+/** Only what was said: what is undefined does not touch what there was. */
+export const said = <T extends object>(o: T): Partial<T> =>
+  Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as Partial<T>;

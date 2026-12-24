@@ -10,10 +10,11 @@ import {
   summaryOf,
   tripOf,
   unlocatedEnd,
+  type Way,
   wayMinutes,
 } from "../../src/busTrip.js";
 import { visibleEvents } from "../../src/calendars.js";
-import type { AppData } from "../../src/model.js";
+import type { AppData, TravelMode } from "../../src/model.js";
 import { missingPairs, type SpotResult, unlocated } from "../../src/places.js";
 import { reducer } from "../../src/store.js";
 import type { PlanResponse } from "../../src/transit.js";
@@ -107,49 +108,37 @@ async function travel(env: Env, caller: Caller, data: AppData, now: number): Pro
 }
 
 const WAYS = ["ida", "vuelta"] as const;
-const ENDS = {
-  from: "Tu casa no está ubicada: revisá su dirección.",
-  to: "Ese lugar no está ubicado: revisá su dirección.",
-  area: "Ese viaje queda fuera de la zona de los ómnibus.",
-};
+const AREA = "Ese viaje queda fuera de la zona de los ómnibus.";
+const ENDS = new Map([
+  ["from", "Tu casa no está ubicada: revisá su dirección."],
+  ["to", "Ese lugar no está ubicado: revisá su dirección."],
+]);
 
-async function bus(
-  env: Env,
-  caller: Caller,
-  data: AppData,
-  args: Args,
-  now: number,
-): Promise<Outcome> {
+/** The trip to an event as a bus question, or why it cannot be asked. */
+function tripAsked(data: AppData, args: Args) {
   const event = eventOf(data, args.evento);
   const trip = tripOf(data, event);
   if (!trip) throw new AgentError("Ese evento no es en un lugar guardado distinto de tu casa.");
+  const way: Way = oneOf(args.sentido ?? "ida", "sentido", WAYS) === "ida" ? "there" : "back";
   const wrong = unlocatedEnd(trip);
-  if (wrong) throw new AgentError(ENDS[wrong]);
-  const way = oneOf(args.sentido ?? "ida", "sentido", WAYS) === "ida" ? "there" : "back";
-  const request = planRequestFor(trip, event, data.settings.timezone, way);
-  if (!request) throw new AgentError(ENDS.area);
+  const request = wrong ? null : planRequestFor(trip, event, data.settings.timezone, way);
+  if (!request) throw new AgentError(ENDS.get(String(wrong)) ?? AREA);
+  return { event, trip, way, request };
+}
+
+const modeText = (mode: TravelMode) => (mode === "bus" ? "omnibus" : "auto");
+
+async function bus(env: Env, caller: Caller, data: AppData, args: Args, now: number) {
+  const { event, trip, way, request } = tripAsked(data, args);
   const r = (await (await planFor(caller, env, request, now)).json()) as PlanResponse;
   if (!r.ok) throw new AgentError(reason(r.error));
-  const best = r.options.at(0);
-  // The plan only counts the bus for who goes by bus, as the app does.
-  const next =
-    best && trip.mode === "bus"
-      ? reducer(data, {
-          type: "tripMinutes",
-          eventId: event.id,
-          minutes: wayMinutes(best, way, request),
-          way,
-          start: event.start,
-          now,
-        })
-      : undefined;
-  return {
+  const done: Outcome = {
     said: {
       ok: true,
       evento: event.title,
       lugar: trip.place.name,
-      va_en: trip.mode === "bus" ? "omnibus" : "auto",
-      habitual: placeMode(trip.place) === "bus" ? "omnibus" : "auto",
+      va_en: modeText(trip.mode),
+      habitual: modeText(placeMode(trip.place)),
       opciones: r.options.map((o) => ({
         resumen: summaryOf(o),
         pasos: stepsOf(o).map((s) => s.text),
@@ -158,8 +147,13 @@ async function bus(
       caminando_minutos: r.walkOnly?.minutes ?? null,
       fuente: r.attribution,
     },
-    ...(next && { data: next }),
   };
+  const best = r.options.at(0);
+  // The plan only counts the bus for who goes by bus, as the app does.
+  if (!best || trip.mode !== "bus") return done;
+  const minutes = wayMinutes(best, way, request);
+  const step = { type: "tripMinutes" as const, eventId: event.id, minutes, way };
+  return { ...done, data: reducer(data, { ...step, start: event.start, now }) };
 }
 
 export function serve(

@@ -54,7 +54,7 @@ export interface Tool {
   description: string;
   inputSchema: object;
   /** What a reading tool answers. */
-  read?: (data: AppData, args: Args, now: number) => object;
+  read?: typeof details | typeof summary;
   /** A change of the data: one or more actions of the app. */
   change?: typeof saveEvaluation;
   /** Needs the server: calendars, addresses or buses (`api/_lib/agent-server.ts`). */
@@ -64,6 +64,11 @@ export interface Tool {
 }
 
 export type ServerTool = "sync" | "travel" | "bus";
+
+function summary(data: AppData, args: Args, now: number) {
+  const days = typeof args.dias === "number" ? args.dias : 7;
+  return overview(data, now, Math.min(14, Math.max(1, Math.round(days))));
+}
 
 const range = {
   desde: str("HH:MM; sin esto, desde que empieza el día"),
@@ -76,10 +81,7 @@ const tools: Record<string, Tool> = {
     description:
       "Lo que hay en critiCal: materias con su estudio semanal, evaluaciones con sus temas (ids, minutos, hechos), rutinas, bloques sin confirmar y el plan de los próximos días. Llamala antes de cambiar algo.",
     inputSchema: object({ dias: num("Días de plan a mostrar, 1 a 14 (por defecto 7)") }),
-    read: (data, args, now) => {
-      const days = typeof args.dias === "number" ? args.dias : 7;
-      return overview(data, now, Math.min(14, Math.max(1, Math.round(days))));
-    },
+    read: summary,
   },
   ver: {
     description:

@@ -30,13 +30,17 @@ import {
 import { pastSubjectIds } from "./subjectTerm.js";
 import { formOf } from "./weekForm.js";
 
+const clockOf = (tz: string) => (t: number) => instant(tz, t);
+const namesOf = (data: AppData) => (id: string) =>
+  data.activities.find((a) => a.id === id)?.name ?? "";
+
 interface View {
   data: AppData;
   now: number;
   from: number;
   to: number;
-  at: (t: number) => string;
-  nameOf: (id: string) => string;
+  at: ReturnType<typeof clockOf>;
+  nameOf: ReturnType<typeof namesOf>;
 }
 
 function routineState(t: AppTask, now: number): string {
@@ -255,7 +259,7 @@ function settingsView({ data }: View) {
     semana: s.week.map((d, i) => {
       const f = formOf(d);
       return {
-        dia: DAYS[i],
+        dia: DAYS.at(i),
         me_levanto: f.wake,
         arreglarse_minutos: Number(f.morning),
         desayuno: `${f.breakfast} (${f.breakfastMin} min)`,
@@ -310,16 +314,18 @@ function historyView({ data, from, to, at, nameOf }: View) {
   };
 }
 
+const allRoutines = ({ data, now }: View) => routinesView(data, now, true);
+
 const SECTIONS = {
   bandeja: inboxView,
   calendario: calendarView,
   evaluaciones: tasksView,
   materias: subjectsView,
-  rutinas: (v) => routinesView(v.data, v.now, true),
+  rutinas: allRoutines,
   lugares: placesView,
   ajustes: settingsView,
   historial: historyView,
-} satisfies Record<string, (v: View) => unknown>;
+};
 
 export const SECTION_NAMES = Object.keys(SECTIONS) as (keyof typeof SECTIONS)[];
 /** The longest stretch read at once. */
@@ -341,14 +347,14 @@ export function details(data: AppData, args: Args, now: number) {
     now,
     from: zonedInstant(tz, from, 0),
     to: zonedInstant(tz, addDays(to, 1), 0),
-    at: (t) => instant(tz, t),
-    nameOf: (id) => data.activities.find((a) => a.id === id)?.name ?? "",
+    at: clockOf(tz),
+    nameOf: namesOf(data),
   };
-  const pick = (s: keyof typeof SECTIONS): ((v: View) => unknown) => SECTIONS[s];
+  const asked = Object.entries(SECTIONS).filter(([name]) => wanted.some((w) => w === name));
   return {
     ahora: instant(tz, now),
     desde: from,
     hasta: to,
-    ...Object.fromEntries(wanted.map((s) => [s, pick(s)(view)])),
+    ...Object.fromEntries(asked.map(([name, read]) => [name, read(view)])),
   };
 }

@@ -14,7 +14,18 @@ import {
   subject,
   text,
 } from "./agent.js";
-import { clock, dateOf, instantOf, oneOf, rangeOf, startOf, weekday, yes } from "./agentTime.js";
+import {
+  clock,
+  dateOf,
+  instantOf,
+  oneOf,
+  rangeOf,
+  said,
+  startOf,
+  weekday,
+  when,
+  yes,
+} from "./agentTime.js";
 import { visibleEvents } from "./calendars.js";
 import { awakeProblem, bedPassedProblem } from "./dayLength.js";
 import {
@@ -61,19 +72,24 @@ export function weekly(data: AppData, ref: unknown): AppTask {
   );
 }
 
+/** The days with hours of their own, or that are left out. */
+function daysOf(h: Args): ValidHours["days"] {
+  const days = list(h, "dias").map((d) => [
+    weekday(d.dia),
+    d.no_va === true ? null : rangeOf(d, "dias"),
+  ]);
+  return days.length ? (Object.fromEntries(days) as ValidHours["days"]) : undefined;
+}
+
 function hoursOf(args: Args, was: ValidHours | undefined): ValidHours | undefined {
   if (args.sin_horario === true) return undefined;
   if (!given(args.horario)) return was;
   const h = args.horario as Args;
   if (typeof h !== "object" || Array.isArray(h))
     throw new AgentError("«horario» lleva «desde», «hasta» y «dias».");
-  const days: NonNullable<ValidHours["days"]> = {};
-  for (const d of list(h, "dias"))
-    days[weekday(d.dia)] = d.no_va === true ? null : rangeOf(d, "dias");
-  const hasDays = Object.keys(days).length > 0;
-  const all = given(h.desde) || given(h.hasta) ? rangeOf(h, "horario") : undefined;
-  if (!all && !hasDays) return undefined;
-  return { ...(all && { all }), ...(hasDays && { days }) };
+  const days = daysOf(h);
+  const all = [h.desde, h.hasta].some(given) ? rangeOf(h, "horario") : undefined;
+  return all || days ? { ...(all && { all }), ...(days && { days }) } : undefined;
 }
 
 /** A colour of the app nobody else has. */
@@ -96,20 +112,23 @@ function freeName(data: AppData, args: Args, own?: string): string {
 
 /** The times, minutes and hours of a routine, as its form takes them. */
 function sessionsOf(data: AppData, args: Args, was?: AppTask, hours?: ValidHours) {
-  const times = given(args.veces) || !was ? minutes(args.veces, "veces", 1, 14) : undefined;
-  const long = given(args.minutos) || !was ? minutes(args.minutos, "minutos", 1, 360) : undefined;
-  const sessionsPerWeek = times ?? was?.sessionsPerWeek ?? 1;
-  const sessionMinutes = long ?? was?.sessionMinutes ?? 60;
+  const sessionsPerWeek = minutes(args.veces ?? was?.sessionsPerWeek, "veces", 1, 14);
+  const sessionMinutes = minutes(args.minutos ?? was?.sessionMinutes, "minutos", 1, 360);
   if (sessionsPerWeek * sessionMinutes > 40 * 60)
     throw new AgentError("Eso suma más de 40 h por semana.");
   const validHours = hoursOf(args, hours);
-  const slot = data.settings.slotMinutes;
-  if (validHours && !hoursHold(validHours, sessionMinutes, slot))
-    throw new AgentError(`En ese horario no entra una sesión de ${String(sessionMinutes)} min.`);
-  const days = daysAllowed(validHours, sessionMinutes, slot);
-  if (sessionsPerWeek > days)
-    throw new AgentError(`Como mucho una por día: con esos días son ${String(days)} por semana.`);
+  checkFit(data, validHours, sessionsPerWeek, sessionMinutes);
   return { sessionsPerWeek, sessionMinutes, validHours };
+}
+
+/** Whether the sessions fit in the hours: one a day at most, and long enough. */
+function checkFit(data: AppData, hours: ValidHours | undefined, times: number, long: number) {
+  const slot = data.settings.slotMinutes;
+  if (hours && !hoursHold(hours, long, slot))
+    throw new AgentError(`En ese horario no entra una sesión de ${String(long)} min.`);
+  const days = daysAllowed(hours, long, slot);
+  if (times > days)
+    throw new AgentError(`Como mucho una por día: con esos días son ${String(days)} por semana.`);
 }
 
 export function saveRoutine(data: AppData, args: Args, now: number): AppData {
@@ -182,12 +201,11 @@ export function editSubject(data: AppData, args: Args, now: number): AppData {
     : a.minBlockMinutes;
   if (min > max)
     throw new AgentError("El bloque mínimo no puede ser más largo que la sesión máxima.");
-  const prefer = args.prefiero as Args | undefined;
   const activity: Activity = {
     ...a,
     ...(given(args.nombre) && { name: freeName(data, args, a.id) }),
     ...(given(args.color) && { color: colorOf(data, args, a.id) }),
-    ...(given(prefer) && { preferred: rangeOf(prefer as Args, "prefiero") }),
+    ...said({ preferred: when(args.prefiero, () => rangeOf(args.prefiero as Args, "prefiero")) }),
     ...(args.sin_preferencia === true && { preferred: undefined }),
     ...(given(args.empezar) && { startAfter: startOf(args.empezar, now) }),
     ...(given(args.usa_tiempo_libre) && {
@@ -267,79 +285,108 @@ export function arrange(data: AppData, args: Args, now: number): AppData {
   if (wanted.length === 0) throw new AgentError("Falta «bloques».");
   if (action === "mover") {
     if (wanted.length > 1) throw new AgentError("Se mueve un bloque por vez.");
-    return run(data, now, [moveBlock(data, wanted[0], args.a, now)]);
+    return run(data, now, [moveBlock(data, wanted.at(0), args.a, now)]);
   }
-  for (const id of wanted) {
-    const b = data.plan.find((x) => x.id === id);
-    if (!b) throw new AgentError(`No existe el bloque «${id}».`);
-    if (b.start <= now) throw new AgentError("Un bloque que ya empezó no se fija ni se suelta.");
-    if (action === "soltar" && !isPinned(b)) throw new AgentError(`«${id}» no está fijado.`);
-  }
+  for (const id of wanted) checkBlock(data, id, action === "soltar", now);
   return run(data, now, [{ type: action === "fijar" ? "pinAll" : "unpinAll", blockIds: wanted }]);
+}
+
+/** Only a block still to come is fixed, and only a fixed one is released. */
+function checkBlock(data: AppData, id: string, release: boolean, now: number) {
+  const b = data.plan.find((x) => x.id === id);
+  if (!b) throw new AgentError(`No existe el bloque «${id}».`);
+  if (b.start <= now) throw new AgentError("Un bloque que ya empezó no se fija ni se suelta.");
+  if (release && !isPinned(b)) throw new AgentError(`«${id}» no está fijado.`);
 }
 
 /** That day only: when the person gets up and goes to bed, and whose routine it follows. */
 export function changeDay(data: AppData, args: Args, now: number): AppData {
-  const today = localParts(data.settings.timezone, now);
-  const date = given(args.fecha) ? dateOf(args.fecha, "fecha", now) : today.date;
-  if (date < today.date) throw new AgentError("Ese día ya pasó.");
-  const own = data.overrides.find((o) => o.date === date);
+  const today = localParts(data.settings.timezone, now).date;
+  const date = when(args.fecha, () => dateOf(args.fecha, "fecha", now)) ?? today;
+  if (date < today) throw new AgentError("Ese día ya pasó.");
   const change: DayOverride = {
-    ...own,
+    ...data.overrides.find((o) => o.date === date),
     date,
-    ...(given(args.me_levanto) && { wake: clock(args.me_levanto, "me_levanto") }),
-    ...(given(args.me_acuesto) && { bed: clock(args.me_acuesto, "me_acuesto") }),
-    ...(given(args.como) && { asWeekday: weekday(args.como, "como") }),
+    ...said({
+      wake: when(args.me_levanto, () => clock(args.me_levanto, "me_levanto")),
+      bed: when(args.me_acuesto, () => clock(args.me_acuesto, "me_acuesto")),
+      asWeekday: when(args.como, () => weekday(args.como, "como")),
+    }),
   };
   const override = args.volver_a_lo_normal === true ? { date } : change;
-  const after = { ...data, overrides: [...data.overrides.filter((o) => o !== own), override] };
-  const { wake, bed } = wakingDay(after, now, date);
-  const [from, to] = [minutesToHhmm(wake), minutesToHhmm(bed % 1440)];
-  if (date === today.date && given(args.me_levanto) && wake > today.minuteOfDay)
-    throw new AgentError(`Todavía no son las ${from}.`);
-  const passed =
-    date === today.date && given(args.me_acuesto)
-      ? bedPassedProblem(from, to, today.minuteOfDay)
-      : null;
-  const wrong = awakeProblem(from, to) ?? passed;
-  if (wrong) throw new AgentError(wrong);
+  checkDay(data, override, args, now);
   return run(data, now, [{ type: "override", override }]);
+}
+
+/** The checks of «Hoy»: a day that lasts what a day does, and today nothing already past. */
+function checkDay(data: AppData, override: DayOverride, args: Args, now: number) {
+  const { date } = override;
+  const others = data.overrides.filter((o) => o.date !== date);
+  const day = wakingDay({ ...data, overrides: [...others, override] }, now, date);
+  const [from, to] = [minutesToHhmm(day.wake), minutesToHhmm(day.bed % 1440)];
+  const wrong = awakeProblem(from, to);
+  if (wrong) throw new AgentError(wrong);
+  const today = localParts(data.settings.timezone, now);
+  if (date !== today.date) return;
+  if (given(args.me_levanto) && day.wake > today.minuteOfDay)
+    throw new AgentError(`Todavía no son las ${from}.`);
+  const passed = when(args.me_acuesto, () => bedPassedProblem(from, to, today.minuteOfDay));
+  if (passed) throw new AgentError(passed);
 }
 
 export const MEALS = ["desayuno", "almuerzo", "merienda", "cena"] as const;
 export const MEAL_MOVES = ["mover", "saltear", "durante_el_evento", "automatica"] as const;
 
 export function changeMeal(data: AppData, args: Args, now: number): AppData {
-  const tz = data.settings.timezone;
   const date = dateOf(args.fecha, "fecha", now);
-  if (date < localParts(tz, now).date) throw new AgentError("Ese día ya pasó.");
+  if (date < localParts(data.settings.timezone, now).date) throw new AgentError("Ese día ya pasó.");
   const kind: MealKind = oneOf(args.comida, "comida", MEALS);
   const action = oneOf(args.accion, "accion", MEAL_MOVES);
   const step = { type: "mealChoice" as const, date, kind };
   if (action === "automatica") return run(data, now, [step]);
-  const midnight = zonedInstant(tz, date, 0);
+  if (action === "mover")
+    return run(data, now, [{ ...step, start: mealStart(data, step, args.hora, now) }]);
+  const kept = data.mealChoices?.find((c) => c.date === date && c.kind === kind)?.start;
+  const how = action === "saltear" ? { skip: true } : { during: mealDuring(data, step, now) };
+  return run(data, now, [{ ...step, ...said({ start: kept }), ...how }]);
+}
+
+interface MealDay {
+  date: string;
+  kind: MealKind;
+}
+
+/** Where the plan has that meal, in minutes of its day; one already over is not changed. */
+function mealNow(data: AppData, { date, kind }: MealDay, now: number) {
+  const midnight = zonedInstant(data.settings.timezone, date, 0);
   const at = mealTimes(data, now, midnight, midnight + 2880 * MINUTE).find(
     (m) => m.date === date && m.kind === kind,
   )?.at;
-  const kept = data.mealChoices?.find((c) => c.date === date && c.kind === kind)?.start;
-  const start = kept === undefined ? {} : { start: kept };
-  if (action === "saltear") return run(data, now, [{ ...step, ...start, skip: true }]);
   if (!at) throw new AgentError(`Ese día no hay ${kind} en el plan.`);
   if (at.end <= now) throw new AgentError("Esa comida ya pasó.");
-  if (action === "durante_el_evento") {
-    if (eventsUnder(data, at).length === 0) throw new AgentError("No hay un evento a esa hora.");
-    const during = { start: (at.start - midnight) / MINUTE, end: (at.end - midnight) / MINUTE };
-    return run(data, now, [{ ...step, ...start, during }]);
-  }
-  const long = (at.end - at.start) / MINUTE;
-  const { wake, bed } = wakingDay(data, now, date);
-  const typed = clock(args.hora, "hora");
+  const minuteOf = (t: number) => (t - midnight) / MINUTE;
+  return { at, midnight, start: minuteOf(at.start), end: minuteOf(at.end) };
+}
+
+function mealDuring(data: AppData, meal: MealDay, now: number) {
+  const { at, start, end } = mealNow(data, meal, now);
+  if (eventsUnder(data, at).length === 0) throw new AgentError("No hay un evento a esa hora.");
+  return { start, end };
+}
+
+/** The minute a meal moves to: awake, still ahead and in order with the others. */
+function mealStart(data: AppData, meal: MealDay, hour: unknown, now: number): number {
+  const { midnight, start, end } = mealNow(data, meal, now);
+  const long = end - start;
+  const { wake, bed } = wakingDay(data, now, meal.date);
+  const typed = clock(hour, "hora");
+  // After midnight it still belongs to the day before.
   const minute = typed < wake && typed + 1440 + long <= bed ? typed + 1440 : typed;
   if (minute < wake || minute + long > bed) throw new AgentError("A esa hora estás dormido.");
   if (midnight + minute * MINUTE <= now) throw new AgentError("Esa hora ya pasó.");
-  if (mealOutOfOrder(data, now, date, kind, minute, long))
+  if (mealOutOfOrder(data, now, meal.date, meal.kind, minute, long))
     throw new AgentError("Las comidas van en orden, de desayuno a cena.");
-  return run(data, now, [{ ...step, start: minute }]);
+  return minute;
 }
 
 // ---- the Bandeja ----
@@ -350,15 +397,17 @@ export function eventOf(data: AppData, id: unknown): AppEvent {
   return e;
 }
 
+function chooseOption(data: AppData, a: Args, now: number): Step {
+  const r = refreshPlan(data, now);
+  const { options } = decisions(r.input, r.result, { data, now });
+  if (!options.some((o) => o.id === a.id))
+    throw new AgentError("Esa opción ya no está: mirá «bandeja» con ver.");
+  return { type: "applyOption", optionId: String(a.id) };
+}
+
 /** What each answer takes in `id`, and the step it is. */
 const ANSWERS = {
-  elegir_opcion: (data, a, now) => {
-    const r = refreshPlan(data, now);
-    const { options } = decisions(r.input, r.result, { data, now });
-    if (!options.some((o) => o.id === a.id))
-      throw new AgentError(`Esa opción ya no está: mirá «bandeja» con ver.`);
-    return { type: "applyOption", optionId: String(a.id) };
-  },
+  elegir_opcion: chooseOption,
   deshacer_decision: (data, a) => {
     if (!data.applied?.some((d) => d.id === a.id)) throw new AgentError("No existe esa decisión.");
     return { type: "undoDecision", id: String(a.id) };
@@ -406,7 +455,7 @@ const ANSWERS = {
       throw new AgentError("Ese evento no está movido.");
     return { type: "unmoveEvent", eventId: String(a.id) };
   },
-} satisfies Record<string, (data: AppData, a: Args, now: number) => Step>;
+} satisfies Record<string, typeof chooseOption>;
 
 export const INBOX_ANSWERS = Object.keys(ANSWERS) as (keyof typeof ANSWERS)[];
 
@@ -435,7 +484,6 @@ function unsorted(data: AppData, a: Args): string {
 }
 
 export function answerInbox(data: AppData, args: Args, now: number): AppData {
-  const answer: (d: AppData, a: Args, n: number) => Step =
-    ANSWERS[oneOf(args.accion, "accion", INBOX_ANSWERS)];
+  const answer: typeof chooseOption = ANSWERS[oneOf(args.accion, "accion", INBOX_ANSWERS)];
   return run(data, now, [answer(data, args, now)]);
 }
