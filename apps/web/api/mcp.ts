@@ -2,10 +2,11 @@
 //   POST with "Authorization: Bearer <agent token>" → JSON-RPC (initialize, tools/list, tools/call).
 //   POST as the signed-in user {action: "create" | "revoke"} → a new token (shown once).
 // The tools are in `src/agentTools.ts`; here only who asks, and loading and saving.
-import { AgentError, afterChange, overview } from "../src/agent.js";
+import { AgentError, afterChange } from "../src/agent.js";
 import { INSTRUCTIONS, TOOLS, type Tool } from "../src/agentTools.js";
 import { applyWrites, diffData, loadData } from "../src/data.js";
 import { refresh } from "../src/refresh.js";
+import { serve } from "./_lib/agent-server.js";
 import { limiter } from "./_lib/rate.js";
 import { report } from "./_lib/report.js";
 import {
@@ -22,6 +23,11 @@ import { sha256 } from "./_lib/widget.js";
 
 const PREFIX = "cc_";
 const VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"];
+
+/** Syncing calendars or looking addresses up can take a while. */
+export const maxDuration = 60;
+/** How Vercel reads it for a plain Node function in `/api`. */
+export const config = { maxDuration };
 
 /** Tool calls per person: a long conversation fits, a loop does not. */
 export const calls = limiter(60, 2000);
@@ -83,7 +89,7 @@ function describe(method: string, params: Params): object | undefined {
       return {
         protocolVersion: VERSIONS.find((v) => v === params.protocolVersion) ?? VERSIONS.at(0),
         capabilities: { tools: {} },
-        serverInfo: { name: "critical", title: "critiCal", version: "1.0.0" },
+        serverInfo: { name: "critical", title: "critiCal", version: "2.0.0" },
         instructions: INSTRUCTIONS,
       };
     case "ping":
@@ -94,7 +100,11 @@ function describe(method: string, params: Params): object | undefined {
           name,
           description: t.description,
           inputSchema: t.inputSchema,
-          annotations: { readOnlyHint: !t.change, openWorldHint: false },
+          annotations: {
+            readOnlyHint: !!t.read,
+            destructiveHint: !!t.destructive,
+            openWorldHint: !!t.server,
+          },
         })),
       };
     default:
@@ -119,10 +129,13 @@ async function call(env: Env, uid: string, tool: Tool, args: Params, now: number
     const owned = loaded.owner ? loaded : { ...loaded, owner: uid };
     // The plan as the app shows it on open.
     const before = refresh(owned, now);
-    if (!tool.change) {
-      const days = typeof args.dias === "number" ? args.dias : 7;
-      return said(overview(before, now, Math.min(14, Math.max(1, Math.round(days)))));
+    if (tool.read) return said(tool.read(before, args, now));
+    if (tool.server) {
+      const done = await serve(tool.server, env, caller, before, args, now);
+      if (done.data) await applyWrites(caller.user, diffData(owned, done.data));
+      return said(done.said);
     }
+    if (!tool.change) throw new Error("tool_without_action");
     const after = tool.change(before, args, now);
     await applyWrites(caller.user, diffData(owned, after));
     return said(afterChange(before, after, now));

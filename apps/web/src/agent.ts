@@ -1,8 +1,11 @@
 // What an assistant (Claude, over `/api/mcp`) can read and change. Pure: every change is one
 // of the app's own actions, so the plan, the records and the ↶ stay exactly as if the person
 // had done it on the screen.
+import { startOf, yes } from "./agentTime.js";
+import { routinesView } from "./agentView.js";
 import { DEFAULTS } from "./calendars.js";
 import { type Activity, addDays, localParts, zonedInstant } from "./engine.js";
+import { inboxRows } from "./inbox.js";
 import {
   dateError,
   ESTIMATE_MINUTES_MAX,
@@ -15,7 +18,7 @@ import {
   UNITS_PER_TASK_MAX,
 } from "./limits.js";
 import { type AppData, type AppTask, newId, type Unit } from "./model.js";
-import { isRoutine, pendingConfirmations, progress, refreshPlan, shownTotal } from "./planning.js";
+import { pendingConfirmations, progress, refreshPlan, shownTotal } from "./planning.js";
 import { type Action, type DistributiveOmit, reducer } from "./store.js";
 import { sameName, studyOf, subjectsOf } from "./subjects.js";
 import { pastSubjectIds } from "./subjectTerm.js";
@@ -24,31 +27,31 @@ import { pastSubjectIds } from "./subjectTerm.js";
 export class AgentError extends Error {}
 
 export type Args = Record<string, unknown>;
-type Step = DistributiveOmit<Action, "now">;
+export type Step = DistributiveOmit<Action, "now">;
 
 const MINUTE = 60_000;
 const DAY = 1440;
 
 // ---- reading the arguments ----
 
-const given = (x: unknown) => x !== undefined && x !== null;
+export const given = (x: unknown) => x !== undefined && x !== null;
 /** What came, as the message shows it. */
-const shown = (x: unknown) => (typeof x === "string" ? x : JSON.stringify(x ?? ""));
+export const shown = (x: unknown) => (typeof x === "string" ? x : JSON.stringify(x ?? ""));
 const arg = (args: Args, key: string) => new Map(Object.entries(args)).get(key);
 
-function text(args: Args, key: string, max: number): string {
+export function text(args: Args, key: string, max: number): string {
   const v = arg(args, key);
   if (typeof v !== "string" || isBlank(v)) throw new AgentError(`Falta «${key}».`);
   return stripInvisible(v).slice(0, max).trim();
 }
 
-function minutes(v: unknown, key: string, min: number, max: number): number {
+export function minutes(v: unknown, key: string, min: number, max: number): number {
   if (typeof v !== "number" || !Number.isFinite(v) || v < min || v > max)
     throw new AgentError(`«${key}» tiene que ser un número entre ${String(min)} y ${String(max)}.`);
   return Math.round(v);
 }
 
-function list(args: Args, key: string): Args[] {
+export function list(args: Args, key: string): Args[] {
   const v = arg(args, key);
   if (!given(v)) return [];
   if (!Array.isArray(v) || v.some((x) => !x || typeof x !== "object"))
@@ -56,7 +59,7 @@ function list(args: Args, key: string): Args[] {
   return v as Args[];
 }
 
-function ids(args: Args, key: string): string[] {
+export function ids(args: Args, key: string): string[] {
   const v = arg(args, key);
   if (!given(v)) return [];
   if (!Array.isArray(v) || v.some((x) => typeof x !== "string"))
@@ -65,7 +68,7 @@ function ids(args: Args, key: string): string[] {
 }
 
 /** A materia by id or by name; never a routine. */
-function subject(data: AppData, ref: unknown): Activity {
+export function subject(data: AppData, ref: unknown): Activity {
   const all = subjectsOf(data);
   const found =
     typeof ref === "string"
@@ -77,7 +80,7 @@ function subject(data: AppData, ref: unknown): Activity {
   );
 }
 
-function evaluation(data: AppData, id: unknown): AppTask {
+export function evaluation(data: AppData, id: unknown): AppTask {
   const t = data.tasks.find((x) => x.id === id);
   if (t?.kind !== "deliverable") throw new AgentError(`No existe la evaluación «${shown(id)}».`);
   return t;
@@ -85,7 +88,7 @@ function evaluation(data: AppData, id: unknown): AppTask {
 
 // ---- what there is ----
 
-const instant = (tz: string, at: number) => {
+export const instant = (tz: string, at: number) => {
   const p = localParts(tz, at);
   const hh = String(Math.floor(p.minuteOfDay / 60)).padStart(2, "0");
   return `${p.date} ${hh}:${String(p.minuteOfDay % 60).padStart(2, "0")}`;
@@ -154,9 +157,8 @@ export function overview(data: AppData, now: number, days = 7) {
           temas: t.units.map(unitView),
         };
       }),
-    rutinas: data.tasks
-      .filter((t) => t.kind === "habit" && t.status === "active" && isRoutine(data, t))
-      .map((t) => ({ nombre: t.title, veces: t.sessionsPerWeek, minutos: t.sessionMinutes })),
+    rutinas: routinesView(data, now),
+    en_la_bandeja: inboxRows(data, now).length,
     sin_confirmar: pendingConfirmations(data, now).slice(-30).map(block),
     plan: data.plan.filter((b) => b.end > now && b.start < until).map(block),
     entra_todo: result.feasible,
@@ -167,7 +169,7 @@ export function overview(data: AppData, now: number, days = 7) {
 // ---- what can be changed ----
 
 /** Runs the steps in order, each a millisecond after the last: two records never share a key. */
-function run(data: AppData, now: number, steps: Step[]): AppData {
+export function run(data: AppData, now: number, steps: Step[]): AppData {
   return steps.reduce((d, s, i) => reducer(d, { ...s, now: now + i }), data);
 }
 
@@ -304,6 +306,17 @@ function workOf(from: AppTask, args: Args) {
   return { units, estimateMinutes: total, minMinutes: least };
 }
 
+/** How the plan treats it: its priority, when it can start and the day before a parcial. */
+function planningOf(args: Args, now: number): Partial<AppTask> {
+  return {
+    ...(given(args.prioridad) && { priority: minutes(args.prioridad, "prioridad", 1, 3) }),
+    ...(given(args.empezar) && { startAfter: startOf(args.empezar, now) }),
+    ...(given(args.dia_antes_solo_esta) && {
+      dayBeforeOnly: yes(args.dia_antes_solo_esta, "dia_antes_solo_esta") || undefined,
+    }),
+  };
+}
+
 export function saveEvaluation(data: AppData, args: Args, now: number): AppData {
   const from = startingPoint(data, args, now);
   const kind = kindOf(args);
@@ -318,7 +331,9 @@ export function saveEvaluation(data: AppData, args: Args, now: number): AppData 
     // Saving a detected one accepts it, as «Ajustar» does in the Bandeja.
     needsReview: undefined,
     exam: exam || undefined,
+    ...planningOf(args, now),
   };
+  if (!exam) task.dayBeforeOnly = undefined;
   return run(data, now, [{ type: "saveTask", task }]);
 }
 
@@ -462,6 +477,8 @@ export function undo(data: AppData, args: Args, now: number): AppData {
   return run(data, now, [{ type: "undoPlan", only: last }]);
 }
 
+const planOf = (d: AppData) => JSON.stringify(d.plan.map((b) => [b.taskId, b.start, b.end]));
+
 /** What a tool answers after a change: enough to tell the person what stood. */
 export function afterChange(before: AppData, after: AppData, now: number) {
   const was = new Map(before.tasks.map((t) => [t.id, JSON.stringify(t)]));
@@ -473,6 +490,9 @@ export function afterChange(before: AppData, after: AppData, now: number) {
     ok: true,
     materias: view.materias,
     evaluaciones: view.evaluaciones.filter((e) => touched.has(e.id)),
+    rutinas: view.rutinas.filter((r) => touched.has(r.id)),
+    // What the change did to the week: the person hears it moved, not only that it was saved.
+    ...(planOf(before) !== planOf(after) && { plan: view.plan }),
     sin_confirmar: view.sin_confirmar.length,
     entra_todo: view.entra_todo,
     ultimo_cambio: view.ultimo_cambio,

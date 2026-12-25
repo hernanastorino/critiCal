@@ -51,9 +51,9 @@ export function AgentSetup() {
   return (
     <Section>
       <p className="meta">
-        Con este código Claude puede ver tus materias y tu plan, cargar evaluaciones con sus temas y
-        anotar lo que estudiaste. Quien lo tenga puede hacer lo mismo: no lo compartas ni lo pegues
-        en un chat.
+        Con este código Claude puede ver y cambiar casi todo lo tuyo en critiCal: el plan, tu
+        calendario, materias, rutinas, lugares con sus direcciones y ajustes. Quien lo tenga puede
+        hacer lo mismo: no lo compartas ni lo pegues en un chat.
       </p>
       <p className="meta">
         Se muestra una sola vez. Generar uno nuevo invalida el anterior. Los cambios de Claude se

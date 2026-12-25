@@ -184,7 +184,9 @@ Hecho y en producción, además de las fases 0–5 (incluidos el widget de Scrip
 - **Gemini propio**: cada usuario puede cargar su clave de Google AI Studio en Preferencias («Tu IA (Gemini)»); se valida, se guarda cifrada en el servidor y nunca vuelve al navegador. Sin clave propia se usa la de critiCal.
 
 - **Claude organiza y registra por conversación** (diciembre de 2026): critiCal es un servidor MCP (`/api/mcp`) con un código personal que se genera en Ajustes → «Claude».
-  - Lee materias, evaluaciones con temas, estudio semanal, bloques sin confirmar y el plan. Crea materias, guarda evaluaciones con temas, fija el estudio semanal, registra sesiones (varias juntas), reabre temas y deshace el último cambio si es el que nombra.
+  - **Ve toda la cuenta y hace casi todo lo que hace la app**: `resumen` y `ver` (bandeja, calendario, evaluaciones, materias, rutinas, lugares, ajustes, historial) para leer; materias, evaluaciones, rutinas (saltear la semana, pausar, terminar), bloques, comidas, un día puntual, la Bandeja, lugares y traslados, Mi semana, Ajustes, calendarios, sincronizar, calcular traslados y ómnibus para cambiar.
+  - **Solo en la app**: conectar o revocar cuentas, claves (Gemini, widget, este código), invitados, activar avisos en un dispositivo, el aspecto, los respaldos, guardar rutas habituales de ómnibus y borrar la cuenta. Las credenciales no pasan por una conversación.
+  - Cada herramienta revisa lo mismo que la pantalla y dice por qué no puede. Las que borran están marcadas como destructivas y Claude confirma antes.
   - **Los días y las horas los sigue eligiendo el motor.** Cada cambio es una acción de la app (el mismo `reducer` de `store.ts`), así que replanifica igual y se deshace con ↶.
   - Lo que Claude guarda no pasa por la Bandeja: se confirma en la conversación.
   - Los temas son de una evaluación, pero se pueden dar por hechos con minutos del estudio semanal: los minutos bajan el silo semanal y el tema queda hecho en su parcial. Un tema a medias se parte en lo hecho («… (avance)») y lo que falta.

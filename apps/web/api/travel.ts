@@ -220,11 +220,22 @@ export function POST(req: Request): Promise<Response> {
 export async function handle(req: Request, env: Env, pause = wait): Promise<Response> {
   const caller = await authenticate(req, env, ["orsKey"]);
   if (caller instanceof Response) return caller;
+  return travelFor(caller, env, (await req.json().catch(() => null)) as TravelAsk | null, pause);
+}
+
+interface TravelAsk {
+  spots?: unknown;
+  pairs?: unknown;
+}
+
+/** The answer itself, for the app's call and for the assistant's (`api/mcp.ts`). */
+export async function travelFor(
+  caller: Caller,
+  env: Env,
+  body: TravelAsk | null,
+  pause = wait,
+): Promise<Response> {
   const { user } = caller;
-  const body = (await req.json().catch(() => null)) as {
-    spots?: unknown;
-    pairs?: unknown;
-  } | null;
   // Asked for some trips only: the rest of the places are left alone.
   const wanted = body && body.pairs !== undefined ? wantedPairs(body.pairs) : undefined;
   if (wanted === null) return json({ ok: false, error: "bad_request" }, 400);
