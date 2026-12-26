@@ -342,6 +342,30 @@ export const rowSpoken = (s: Sheet, r: Row): string =>
 /** The task as the plan would see it with the sheet's figures. */
 export const trialOf = (task: AppTask, s: Sheet): AppTask => applySheet(task, s);
 
+/**
+ * The data with a task being typed in place of its saved one. One still without its materia
+ * (none picked, or a new one not saved yet) is planned with a plain stand-in: the planner
+ * refuses a task of an unknown activity, and the figures do not depend on which one it will be.
+ */
+export function withTrial(data: AppData, trial: AppTask): AppData {
+  const known = data.activities.some((a) => a.id === trial.activityId);
+  const standIn = {
+    id: trial.activityId,
+    name: "",
+    color: "#888888",
+    academic: true,
+    maxSessionMinutes: 120,
+    minBlockMinutes: 60,
+  };
+  return {
+    ...data,
+    activities: known ? data.activities : [...data.activities, standIn],
+    tasks: data.tasks.some((t) => t.id === trial.id)
+      ? data.tasks.map((t) => (t.id === trial.id ? trial : t))
+      : [...data.tasks, trial],
+  };
+}
+
 export type Fit = "plan" | "deadline" | null;
 
 /**
@@ -351,28 +375,7 @@ export type Fit = "plan" | "deadline" | null;
  */
 export function fitOf(data: AppData, now: number, trial: AppTask): Fit {
   if (trial.kind === "habit" || trial.estimateMinutes <= 0) return null;
-  // A task still without its materia (none picked, or a new one not saved yet) is planned
-  // with a plain stand-in: the figures do not depend on which one it will be.
-  const known = data.activities.some((a) => a.id === trial.activityId);
-  const next: AppData = {
-    ...data,
-    activities: known
-      ? data.activities
-      : [
-          ...data.activities,
-          {
-            id: trial.activityId,
-            name: "",
-            color: "#888888",
-            academic: true,
-            maxSessionMinutes: 120,
-            minBlockMinutes: 60,
-          },
-        ],
-    tasks: data.tasks.some((t) => t.id === trial.id)
-      ? data.tasks.map((t) => (t.id === trial.id ? trial : t))
-      : [...data.tasks, trial],
-  };
+  const next = withTrial(data, trial);
   const { input, result } = refreshPlan(next, now);
   if (!shortfall(result).has(trial.id)) return null;
   const alone = scheduleAlone(input, trial.id).status.some(

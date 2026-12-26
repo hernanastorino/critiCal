@@ -411,6 +411,24 @@ describe("editor de tareas", () => {
     SLOW,
   );
 
+  it(
+    "«Puedo empezar» sin materia elegida, o con una nueva, no tumba el formulario",
+    () => {
+      const materia = fc.constantFrom("", "new");
+      const mode = fc.constantFrom("before", "in", "date", "now");
+      fc.assert(
+        fc.property(materia, mode, (picked, start) => {
+          open(<TaskEditor onClose={() => undefined} />);
+          type("Materia o actividad", picked);
+          type("Puedo empezar", start);
+          expect(field("Puedo empezar").value).toBe(start);
+        }),
+        { numRuns: 12 },
+      );
+    },
+    SLOW,
+  );
+
   // PRs: #204
   it(
     "tocar «Guardar» varias veces deja una sola tarea",
