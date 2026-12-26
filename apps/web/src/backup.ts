@@ -331,6 +331,19 @@ function dataProblem(raw: Task, now: number): string | null {
  */
 export const BEFORE_CREATION_DATES = Date.UTC(2000, 0, 1);
 
+/**
+ * A past meal at a place that is not in the file (deleted since, or typed by hand) is left
+ * without one: the database would refuse the row.
+ */
+function withKnownPlaces(d: AppData): AppData {
+  if (!d.mealRuns) return d;
+  const known = new Set((d.places ?? []).map((p) => p.id));
+  const mealRuns = d.mealRuns.map((r) =>
+    r.placeId === undefined || known.has(r.placeId) ? r : { ...r, placeId: undefined },
+  );
+  return { ...d, mealRuns };
+}
+
 /** `d` as the account's: new ids when needed, and every habit with a creation date. */
 function ownedBy(d: AppData, account: string): AppData {
   const fresh = needsNewIds(d, account) ? withNewIds(d) : d;
@@ -374,7 +387,8 @@ export function parseBackup(
     tasks: withEmptyDeliveriesDone(d.tasks),
     events,
   });
-  const marked = read.version < 2 ? markLegacyStudy(whole) : whole;
+  const placed = withKnownPlaces(whole);
+  const marked = read.version < 2 ? markLegacyStudy(placed) : placed;
   const { account } = options;
   const data = account === undefined ? marked : ownedBy(marked, account);
   return dropped.length > 0 ? { data, dropped } : { data };
