@@ -110,6 +110,15 @@ function inTime<T>(read: PromiseLike<T>): Promise<T> {
 /** Times the row is read again when another writer changes it in between. */
 const TRIES = 4;
 
+/** The database's code for a key already there. */
+const TAKEN = "23505";
+
+/** Creates the row, never over one: `false` when another writer created it first. */
+async function create(client: SupabaseClient, row: Row): Promise<{ error: unknown } | false> {
+  const { error } = await client.from("settings").insert([row]);
+  return error?.code === TAKEN ? false : { error };
+}
+
 /** Writes the settings row over what the database holds now. Returns the database's error, if any. */
 export async function writeSettings(client: SupabaseClient, row: Row, base: Row): Promise<unknown> {
   let next = row;
@@ -119,8 +128,13 @@ export async function writeSettings(client: SupabaseClient, row: Row, base: Row)
     );
     if (read.error) return read.error;
     const seen = read.data as Row | null;
-    // No row yet: there is nothing of anyone else's to keep.
-    if (!seen?.updated_at) break;
+    if (!seen) {
+      const made = await create(client, next);
+      // Created by another writer since it was read: read theirs and write over it.
+      if (!made) continue;
+      return made.error;
+    }
+    if (!seen.updated_at) break;
     next = mergeSettings(base, row, seen);
     // Only if nobody wrote it since it was read.
     const { data, error } = await client
