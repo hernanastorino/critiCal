@@ -1,3 +1,4 @@
+import { standingAnswers } from "./answerLog.js";
 import { eventRole, normalize, visibleEvents } from "./calendars.js";
 import {
   addDays,
@@ -116,7 +117,8 @@ export function sleptBlockIds(data: AppData): Set<string> {
 /** The oldest standing record's date that declares each part, per task. */
 function declaredBy(data: AppData): Map<string, Map<string, number>> {
   const declared = new Map<string, Map<string, number>>();
-  for (const c of standingCheckIns(data)) {
+  // With the date of the answer itself, not of the copy that «Deshacer» wrote of it.
+  for (const c of standingAnswers(data.checkIns)) {
     const mine = declared.get(c.taskId) ?? new Map<string, number>();
     for (const id of c.unitIds) {
       const at = mine.get(id);
@@ -1710,10 +1712,15 @@ export function refreshPlan(data: AppData, now: number): Refresh {
   const active = new Set(data.tasks.filter((t) => isRunning(t, now)).map((t) => t.id));
   const busy = visibleEvents(data).filter((e) => e.busy && !e.allDay);
   const past = data.plan.filter((b) => b.end <= now);
-  const today = data.plan.filter((b) => b.end > now && b.start < todayEnd && active.has(b.taskId));
+  // The block in progress stays also when its task was just closed, archived or paused.
+  const known = new Set(data.tasks.map((t) => t.id));
+  const stays = (b: PlanBlock) => active.has(b.taskId) || (b.start <= now && known.has(b.taskId));
+  const today = data.plan.filter((b) => b.end > now && b.start < todayEnd && stays(b));
   // Blocks the user placed by hand stay exactly where they are.
-  const pins = (data.pins ?? []).filter((b) => b.end > now && active.has(b.taskId));
-  const loose = today.filter((b) => !isPinned(b) && !pins.some((p) => overlaps(p, b)));
+  const pins = (data.pins ?? []).filter((b) => b.end > now && stays(b));
+  // One in progress stays also under a pin that lands on it.
+  const covered = (b: PlanBlock) => b.start > now && pins.some((p) => overlaps(p, b));
+  const loose = today.filter((b) => !isPinned(b) && !covered(b));
   const unpinned = apart(loose, now);
   // Days kept for another materia's exam count as taken, like a busy event (also for
   // blocks of tasks with nothing left to plan).
