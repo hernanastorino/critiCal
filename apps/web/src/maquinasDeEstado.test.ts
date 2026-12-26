@@ -16,7 +16,9 @@ const DAY = 24 * HOUR;
 const MON = Date.parse("2026-11-30T10:00:00Z");
 const OWNER = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 
-afterEach(() => localStorage.clear());
+afterEach(() => {
+  localStorage.clear();
+});
 
 const demo = (now: number, kind?: string): AppData => {
   localStorage.clear();

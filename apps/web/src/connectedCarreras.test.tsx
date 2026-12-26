@@ -114,7 +114,13 @@ function Poke({ saves }: Readonly<{ saves: Record<string, AppTask> }>) {
         recargar dos veces
       </button>
       {Object.entries(saves).map(([label, t]) => (
-        <button key={label} type="button" onClick={() => dispatch({ type: "saveTask", task: t })}>
+        <button
+          key={label}
+          type="button"
+          onClick={() => {
+            dispatch({ type: "saveTask", task: t });
+          }}
+        >
           {label}
         </button>
       ))}
