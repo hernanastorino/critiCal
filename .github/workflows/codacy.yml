@@ -4,8 +4,6 @@ name: Codacy
 # PR comment (file, line, rule, message), so they can be read without opening codacy.com.
 # check_run always runs main's version of this file and script, never the PR's code.
 on:
-  push:
-    branches: [claude/project-thread-5n8xhs]
   check_run:
     types: [completed]
   workflow_dispatch:
@@ -23,7 +21,7 @@ concurrency:
 jobs:
   comment:
     if: >-
-      github.event_name == 'push' || github.event_name == 'workflow_dispatch' ||
+      github.event_name == 'workflow_dispatch' ||
       github.event.check_run.app.slug == 'codacy-production'
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -40,11 +38,9 @@ jobs:
       - name: Comment Codacy's issues on the PR
         env:
           GH_TOKEN: ${{ github.token }}
-          HEAD_SHA: ${{ github.event.check_run.head_sha || github.sha }}
+          HEAD_SHA: ${{ github.event.check_run.head_sha }}
           INPUT_PR: ${{ inputs.pr }}
         run: |
-          DRY_RUN=1 HEAD_SHA= node scripts/codacy-comment.mjs 441
-          DRY_RUN=1 HEAD_SHA= node scripts/codacy-comment.mjs 436
           prs="$INPUT_PR"
           if [ -z "$prs" ]; then
             prs=$(gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA/pulls" \
