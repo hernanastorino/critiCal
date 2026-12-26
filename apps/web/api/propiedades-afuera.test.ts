@@ -367,7 +367,9 @@ describe("cuando iCloud no anda", () => {
         w.dav.calendars = [{ id: "c", name: "C", events: [] }];
         let hop = 0;
         providers = (url, init) =>
-          url.includes("icloud.com") && hop++ === at ? broken(fault, init) : undefined;
+          new URL(url).hostname.endsWith(".icloud.com") && hop++ === at
+            ? broken(fault, init)
+            : undefined;
         const body = await (await icloud.handle(post({}), env)).json();
         const whole = { connected: true, failedCalendars: 1 };
         // The fourth request reads one calendar: it is skipped, the sync goes on.

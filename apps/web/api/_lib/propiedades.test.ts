@@ -1,5 +1,4 @@
 import { Buffer } from "node:buffer";
-import { runInNewContext } from "node:vm";
 import fc from "fast-check";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { emptyData } from "../../src/demo.js";
@@ -385,11 +384,17 @@ function phoneApis(phone: Phone, texts: string[]) {
   };
 }
 
+/** Scriptable runs a script as the body of an async function; its APIs are the parameters here. */
+const AsyncFunction = (async () => undefined).constructor as new (
+  ...parts: string[]
+) => (...apis: unknown[]) => Promise<void>;
+
 /** Runs the Scriptable script on such a phone; returns the texts it shows. */
 async function paint(phone: Phone): Promise<string[]> {
   const texts: string[] = [];
   const code = widgetScript("https://app.test", "cw_x");
-  await runInNewContext(`(async () => {${code}})()`, phoneApis(phone, texts));
+  const apis = phoneApis(phone, texts);
+  await new AsyncFunction(...Object.keys(apis), code)(...Object.values(apis));
   return texts;
 }
 
