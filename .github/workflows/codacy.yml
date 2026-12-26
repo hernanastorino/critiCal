@@ -40,12 +40,14 @@ jobs:
       - name: Comment Codacy's issues on the PR
         env:
           GH_TOKEN: ${{ github.token }}
-          HEAD_SHA: ${{ github.event.check_run.head_sha }}
+          HEAD_SHA: ${{ github.event.check_run.head_sha || github.sha }}
           INPUT_PR: ${{ inputs.pr }}
         run: |
+          DRY_RUN=1 HEAD_SHA= node scripts/codacy-comment.mjs 441
+          DRY_RUN=1 HEAD_SHA= node scripts/codacy-comment.mjs 436
           prs="$INPUT_PR"
           if [ -z "$prs" ]; then
             prs=$(gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA/pulls" \
               --jq ".[] | select(.state == \"open\" and .head.sha == \"$HEAD_SHA\") | .number")
           fi
-          DRY_RUN=1 HEAD_SHA= node scripts/codacy-comment.mjs 441; DRY_RUN=1 HEAD_SHA= node scripts/codacy-comment.mjs 436
+          for pr in $prs; do node scripts/codacy-comment.mjs "$pr"; done
