@@ -199,10 +199,12 @@ const excusedTask = fc.oneof(
     ),
 );
 
-// Known gap: only the slack is compared. With such a task in the input another minimum can
-// stop fitting, because the check that protects minimums never passes (see docs/PROPIEDADES.md).
 const slacks = (r: ScheduleResult) =>
   new Map(r.status.filter((s) => s.taskId !== "x").map((s) => [s.taskId, s.slack]));
+
+/** What the tasks other than `x` lack of their minimums. */
+const lackOfOthers = (r: ScheduleResult) =>
+  r.status.filter((s) => s.taskId !== "x").reduce((sum, s) => sum + s.minDeficit, 0);
 
 // ── Critical blocks ─────────────────────────────────────────────────────────
 
@@ -241,15 +243,34 @@ const fill = fc.integer({ min: 2, max: 20 }).map((h) =>
   }),
 );
 
-// Known gap: no pinned blocks here. The planner's own «fits alone» check keeps the pins of
-// other tasks, unlike `selfShort` (see docs/PROPIEDADES.md).
+/** Blocks already fixed of any of the tasks, early on: they take the room of the others. */
+const criticalPins = fc
+  .array(
+    fc.record({
+      who: fc.constantFrom(["a", "mate"], ["b", "fisica"], ["c", "gym"], ["fill", "gym"]),
+      offset: fc.integer({ min: 0, max: 60 }),
+      slots: fc.integer({ min: 1, max: 12 }),
+    }),
+    { maxLength: 4 },
+  )
+  .map((pins) =>
+    apart(
+      pins.map((p) =>
+        pin(p.who.at(0) as string, p.who.at(1) as string, now + p.offset * HALF, p.slots),
+      ),
+    ),
+  );
+
 const criticalInput = fc
   .record({
     short: fc.tuple(shortish("a", "mate"), shortish("b", "fisica"), shortish("c", "gym")),
     fill,
     allowFreeTime: fc.boolean(),
+    frozen: criticalPins,
   })
-  .map((r) => base({ tasks: [...r.short, r.fill], allowFreeTime: r.allowFreeTime }));
+  .map((r) =>
+    base({ tasks: [...r.short, r.fill], allowFreeTime: r.allowFreeTime, frozen: r.frozen }),
+  );
 
 /** Whether a task's own rules let it take that half hour. */
 function allowed(t: Task, from: number, input: ScheduleInput): boolean {
@@ -281,7 +302,8 @@ function checkCritical(input: ScheduleInput): number {
     r.status.filter((s) => s.minDeficit > 0 && !excused.has(s.taskId)).map((s) => s.taskId),
   );
   const short = input.tasks.filter((t) => missing.has(t.id));
-  for (const b of r.blocks) {
+  // What is fixed gives its time to nobody.
+  for (const b of r.blocks.filter((x) => !x.frozen)) {
     const wanted = short.some((t) => couldTake(t, b, input, r));
     if (wanted) expect(b.level).toBe("critical");
     if (b.taskId === "fill") expect(b.level === "critical").toBe(wanted);
@@ -518,6 +540,24 @@ describe("engine properties: the plan", () => {
       }),
       { numRuns: 150 },
     );
+  }, 180_000);
+
+  it("a task that fits nowhere makes no other minimum fall short", () => {
+    let reached = 0;
+    const others = fc.tuple(plainTask("a"), plainTask("b"), plainTask("c"));
+    fc.assert(
+      fc.property(others, excusedTask, (tasks, x) => {
+        const without = schedule(base({ tasks }));
+        const input = base({ tasks: [...tasks, x] });
+        const withX = schedule(input);
+        // One at a time: with another that fits nowhere, what is lacking has two causes.
+        if (selfShort(input, withX).join() !== "x") return;
+        reached += 1;
+        expect(lackOfOthers(withX)).toBeLessThanOrEqual(lackOfOthers(without));
+      }),
+      { numRuns: 300 },
+    );
+    expect(reached).toBeGreaterThan(0);
   }, 180_000);
 
   // PRs: #22, #119

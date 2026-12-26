@@ -1,7 +1,7 @@
 import { buildSlots } from "./availability.js";
 import { overlaps } from "./intervals.js";
 import { joinList } from "./list.js";
-import { type ScheduleInput, type ScheduleResult, schedule } from "./scheduler.js";
+import { ownFrozen, type ScheduleInput, type ScheduleResult, schedule } from "./scheduler.js";
 import { addDays, localParts, zonedInstant } from "./time.js";
 import { travelBuffers } from "./travel.js";
 import { type CalendarEvent, type Interval, MINUTE, type Task } from "./types.js";
@@ -49,7 +49,7 @@ export function scheduleAlone(input: ScheduleInput, id: string): ScheduleResult 
   return schedule({
     ...input,
     tasks: input.tasks.filter((t) => t.id === id),
-    frozen: input.frozen?.filter((b) => b.taskId === id),
+    frozen: ownFrozen(input, id),
   });
 }
 
