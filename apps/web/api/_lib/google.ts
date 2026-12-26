@@ -164,11 +164,14 @@ export function diffPlan(
   blocks: readonly PlanBlockRow[],
   existing: readonly GoogleEvent[],
 ): PlanDiff {
-  const byBlock = new Map(
-    existing
-      .filter((e) => e.status !== "cancelled")
-      .map((e) => [e.extendedProperties?.private?.criticalBlock, e] as const),
-  );
+  const blockOf = (e: GoogleEvent) => e.extendedProperties?.private?.criticalBlock;
+  // Two syncs at once (the app's and the server's) can each create the event of a block:
+  // the one with the lowest id stays, the same for both, and the others are deleted.
+  const live = existing
+    .filter((e) => e.status !== "cancelled")
+    .sort((a, b) => (a.id < b.id ? -1 : 1));
+  const byBlock = new Map<string | undefined, GoogleEvent>();
+  for (const e of live) if (!byBlock.has(blockOf(e))) byBlock.set(blockOf(e), e);
   const wanted = new Set(blocks.map((b) => b.id));
   const create: PlanBlockRow[] = [];
   const update: PlanBlockRow[] = [];
@@ -177,9 +180,8 @@ export function diffPlan(
     if (match) update.push({ ...b, google_event_id: match.id });
     else create.push(b);
   }
-  const remove = existing
-    .filter((e) => e.status !== "cancelled")
-    .filter((e) => !wanted.has(e.extendedProperties?.private?.criticalBlock ?? ""))
+  const remove = live
+    .filter((e) => !wanted.has(blockOf(e) ?? "") || byBlock.get(blockOf(e)) !== e)
     .map((e) => e.id);
   return { create, update, remove };
 }

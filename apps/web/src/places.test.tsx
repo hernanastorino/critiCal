@@ -495,6 +495,7 @@ describe("places", () => {
     const deleted: unknown[][] = [];
     const client = {
       from: () => ({
+        select: () => ({ maybeSingle: () => Promise.resolve({ data: null, error: null }) }),
         upsert: async () => ({ error: null }),
         delete: () => {
           const filters: unknown[] = [];

@@ -168,6 +168,9 @@ export function subjectName(title: string): string {
 const wasRemoved = (data: AppData, title: string) =>
   !!data.removedSubjects?.includes(normalize(subjectName(title)));
 
+/** Dropped by the import and recovered by the person: the import does not drop it again. */
+const byHand = (t: AppTask) => t.status === "active" && t.autoDroppedAt !== undefined;
+
 /**
  * Keeps tasks in step with deadline events: a new parcial/entrega/presentación
  * creates a task (marked for review) under the matching activity, and a moved
@@ -192,6 +195,7 @@ export function importFromCalendars(
     if (
       !t.sourceEventId ||
       t.status !== "active" ||
+      byHand(t) ||
       (t.deadline ?? Number.POSITIVE_INFINITY) <= now
     )
       continue;
@@ -209,7 +213,9 @@ export function importFromCalendars(
     if (role !== "parcial" && role !== "entrega" && role !== "presentacion") {
       // No longer an evaluation (tag removed, calendar role changed): its task stops
       // being planned; dropped, not deleted, so check-ins keep their history.
-      const stale = tasks.find((t) => t.sourceEventId === e.id && t.status === "active");
+      const stale = tasks.find(
+        (t) => t.sourceEventId === e.id && t.status === "active" && !byHand(t),
+      );
       if (stale) {
         tasks = tasks.map((t) =>
           t === stale ? { ...t, status: "dropped" as const, endedAt: now, autoDroppedAt: now } : t,
@@ -227,6 +233,8 @@ export function importFromCalendars(
         existing.status === "dropped" &&
         existing.autoDroppedAt !== undefined &&
         existing.autoDroppedAt === existing.endedAt;
+      // Its event is an evaluation again: it follows the calendar like any other.
+      const follows = back || byHand(existing);
       // The event says whether it is an exam: a parcial turned entrega stops being one.
       // Only a change of role re-decides it; the user may have (un)marked it by hand.
       // Tasks from before roles were kept just start remembering theirs.
@@ -237,7 +245,7 @@ export function importFromCalendars(
       const mine =
         existing.deadlineSyncedFrom !== undefined && existing.deadlineSyncedFrom === deadline;
       if (
-        back ||
+        follows ||
         roleChanged ||
         (!mine && existing.deadline !== deadline) ||
         existing.title !== title
@@ -250,7 +258,7 @@ export function importFromCalendars(
                 title,
                 sourceRole: role,
                 ...(examChanged ? { exam, dayBeforeOnly: exam && t.dayBeforeOnly } : {}),
-                ...(back
+                ...(follows
                   ? { status: "active" as const, endedAt: undefined, autoDroppedAt: undefined }
                   : {}),
               }

@@ -1,7 +1,7 @@
 # critiCal — trabajo pendiente y cómo seguirlo
 
 Este archivo es para que cualquier agente, sin más contexto que el repo, retome el trabajo.
-La fuente de verdad del producto es [`SPEC.md`](SPEC.md) (sobre todo §14–§18); la operación, [`OPERATIONS.md`](OPERATIONS.md).
+La fuente de verdad del producto es [`SPEC.md`](SPEC.md) (sobre todo §14–§18); la operación, [`OPERATIONS.md`](OPERATIONS.md); los estados de cada cosa y sus invariantes, [`ESTADOS.md`](ESTADOS.md).
 Mantené este archivo al día: al empezar, al abrir o mergear un PR, y antes de cortar.
 
 **Que quede corto**: acá va solo lo pendiente, lo que está en curso y lo que está en validación. Un tema se **borra** de este archivo (no se pasa a «hecho») cuando cumple todo esto: PR con todos los checks en verde, mergeado a `main`, vuelta limpia del agente atacante y prueba en producción sin problemas. Lo que se hizo queda en la SPEC (✅) y en el historial de git.
@@ -55,10 +55,11 @@ Vigilar: un error nuevo se clasifica (seguridad primero: sesión o tokens filtra
 
 ## 1. En curso
 
-| Qué                                    | Estado                                                                                                                    | Qué falta                                                       |
-| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| Ciclo del agente atacante sobre `main` | 54.ª (2026-12-09): Media y Bajas arregladas en #395 y #396                                                                | Otra vuelta cuando se junten 2–3 PRs (§5).                      |
-| Rediseño Liquid Glass (SPEC §19)       | 2026-12-15: apariencia completa detrás del interruptor de Ajustes › Apariencia (`glass.css`, `ui.ts`), arranca en Clásica | Probarla en producción en el iPhone y pulir lo que se vea raro. |
+| Qué                                             | Estado                                                                                                                    | Qué falta                                                           |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| Ciclo del agente atacante sobre `main`          | 54.ª (2026-12-09): Media y Bajas arregladas en #395 y #396                                                                | Otra vuelta cuando se junten 2–3 PRs (§5).                          |
+| Máquinas de estado ([`ESTADOS.md`](ESTADOS.md)) | 2026-12-25: diez fallas arregladas (#437 a #440), con una migración (`as_weekday`)                                        | Mergear el PR y probar en producción con dos dispositivos a la vez. |
+| Rediseño Liquid Glass (SPEC §19)                | 2026-12-15: apariencia completa detrás del interruptor de Ajustes › Apariencia (`glass.css`, `ui.ts`), arranca en Clásica | Probarla en producción en el iPhone y pulir lo que se vea raro.     |
 
 Si en esta tabla hay un PR con checks corriendo, esperá y seguilo; no empieces otro tema.
 

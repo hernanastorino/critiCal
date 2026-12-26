@@ -27,6 +27,13 @@ const uuid = () => {
   return `00000000-0000-4000-8000-${String(counter).padStart(12, "0")}`;
 };
 
+/** A different `updated_at` for every write, as the database's trigger leaves it. */
+let writesSeen = 0;
+const touched = () => {
+  writesSeen += 1;
+  return new Date(Date.UTC(2026, 0, 1) + writesSeen).toISOString();
+};
+
 /** The error PostgREST gives for a foreign key or a unique index. */
 const refused = (code: string) => ({ error: { code, message: `refused ${code}` } });
 
@@ -34,6 +41,10 @@ const refused = (code: string) => ({ error: { code, message: `refused ${code}` }
 const refuseNothing = (table: string, row: Row): string | undefined =>
   table === "" && row.id === "" ? "22000" : undefined;
 export type Refuse = typeof refuseNothing;
+
+/** `target` with some of its methods replaced, for a test that holds or changes a request. */
+export const overriding = <T extends object>(target: T, methods: object): T =>
+  Object.assign(Object.create(target) as T, methods);
 
 export function dbClient(
   userId: string,
@@ -57,6 +68,7 @@ export function dbClient(
     inserting: boolean,
   ): { row: Row } | { code: string } => {
     const row: Row = { user_id: userId, ...input };
+    if (table === "settings") row.updated_at = touched();
     const code = refuse?.(table, row);
     if (code) return { code };
     if (inserting && !KEYS.has(table) && cell(row, "id") === undefined) row.id = uuid();
@@ -155,6 +167,29 @@ export function dbClient(
     return query;
   };
 
+  /** `update(values).eq(…).select()`: the rows that match change, and come back. */
+  const update = (table: string, values: Row) => {
+    const tests: Parameters<Row[]["some"]>[0][] = [];
+    const query = {
+      eq(col: string, value: unknown) {
+        tests.push((r) => cell(r, col) === value);
+        return query;
+      },
+      select() {
+        const rows = rowsOf(table);
+        const hit = rows.filter((r, i) => tests.every((t) => t(r, i, rows)));
+        const next = { ...values, updated_at: touched() };
+        tables.set(
+          table,
+          rows.map((r) => (hit.includes(r) ? { ...r, ...next } : r)),
+        );
+        writes.push({ op: "update", table, rows: hit.length });
+        return Promise.resolve({ data: hit.map((r) => ({ ...r, ...next })), error: null });
+      },
+    };
+    return query;
+  };
+
   const select = (columns = "*") => {
     const filters: [string, string, string][] = [];
     const sorts: { col: string; sign: number }[] = [];
@@ -226,6 +261,7 @@ export function dbClient(
     upsert: (rows: Row | Row[], options?: { ignoreDuplicates?: boolean }) =>
       write(table, rows, false, options?.ignoreDuplicates),
     insert: (rows: Row | Row[]) => write(table, rows, true),
+    update: (values: Row) => update(table, values),
     delete: () => remove(table),
   });
   const rpc = (name: string) =>

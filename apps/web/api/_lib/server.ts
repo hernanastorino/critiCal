@@ -176,6 +176,26 @@ export async function deleteByExternalId(
   }
 }
 
+/**
+ * After a sync: true when the connection was taken away while it ran, and then what it
+ * imported goes too. Disconnecting forgets the secret first and the data after, so either
+ * this sees the secret gone or that deletes what was written here.
+ */
+export async function forgetIfDisconnected(
+  { uid, user, admin }: Caller,
+  source: "google" | "icloud",
+): Promise<boolean> {
+  const secret = await admin.rpc("get_oauth_token", { p_user: uid, p_provider: source });
+  if (secret.error) throw secret.error;
+  if (typeof secret.data === "string") return false;
+  await pruneCalendars(user, source, []);
+  if (source === "google") {
+    const channels = await admin.from("google_channels").delete().eq("user_id", uid);
+    if (channels.error) throw channels.error;
+  }
+  return true;
+}
+
 /** Forgets calendars (and their events) that the source no longer lists. */
 export async function pruneCalendars(
   user: SupabaseClient,

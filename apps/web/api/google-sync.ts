@@ -4,9 +4,22 @@
 // 3. keeps push channels so later changes reach the webhook (production only),
 // 4. mirrors future plan_blocks into a single green "📚 Plan" calendar.
 import { SyncError } from "./_lib/google-api.js";
-import { importGoogle, mirrorPlan, openGoogle, watchCalendars } from "./_lib/google-run.js";
+import {
+  type GoogleSession,
+  importGoogle,
+  mirrorPlan,
+  openGoogle,
+  watchCalendars,
+} from "./_lib/google-run.js";
 import { report } from "./_lib/report.js";
-import { authenticate, type Env, json, readBody, readEnv } from "./_lib/server.js";
+import {
+  authenticate,
+  type Env,
+  forgetIfDisconnected,
+  json,
+  readBody,
+  readEnv,
+} from "./_lib/server.js";
 
 /** Vercel entry point. It passes its own second argument, so env is read here. */
 export function POST(req: Request): Promise<Response> {
@@ -20,18 +33,30 @@ export async function handle(req: Request, env: Env): Promise<Response> {
     const body = await readBody(req);
     const session = await openGoogle(caller, env, body.refreshToken);
     if (!session) return json({ connected: false, error: "no_refresh_token" });
-    const now = Date.now();
-    const result = await importGoogle(session, now);
-    if (env.appUrl) {
-      // Lets the database's cron reach this deployment.
-      await caller.admin.rpc("register_app_url", { p_url: env.appUrl });
-      await watchCalendars(session, result.calendarIds, env.appUrl, now);
+    let done: Response;
+    try {
+      done = json({ connected: true, ...(await syncBoth(session, env)) });
+    } catch (e) {
+      done = await failure(e, env);
     }
-    const mirrored = await mirrorPlan(session, now, result.planCalendar);
-    return json({ connected: true, imported: result.imported, ...mirrored });
+    // Also after a failure: revoking the access makes the sync fail halfway.
+    const gone = await forgetIfDisconnected(caller, "google");
+    return gone ? json({ connected: false, error: "no_refresh_token" }) : done;
   } catch (e) {
     return failure(e, env);
   }
+}
+
+/** Calendars in, channels kept, the plan out. */
+async function syncBoth(session: GoogleSession, env: Env) {
+  const now = Date.now();
+  const { imported, calendarIds, planCalendar } = await importGoogle(session, now);
+  if (env.appUrl) {
+    // Lets the database's cron reach this deployment.
+    await session.caller.admin.rpc("register_app_url", { p_url: env.appUrl });
+    await watchCalendars(session, calendarIds, env.appUrl, now);
+  }
+  return { imported, ...(await mirrorPlan(session, now, planCalendar)) };
 }
 
 export async function failure(e: unknown, env: Env): Promise<Response> {
