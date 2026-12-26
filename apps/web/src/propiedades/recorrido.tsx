@@ -117,17 +117,11 @@ export function choose(step: Step): HTMLElement | undefined {
 const isField = (el: HTMLElement) =>
   el.matches("textarea, input:not([type=checkbox], [type=radio], [type=range])");
 
-// Known gap: a part of a delivery can be given a name nobody can see (only a zero-width space).
-const textFor = (el: HTMLElement, text: string) =>
-  /^Nueva parte|^Nombre de /.test(nameOf(el))
-    ? text.replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u2069]/g, "")
-    : text;
-
 function act(el: HTMLElement, step: Step): void {
   if (el instanceof HTMLSelectElement) {
     const options = [...el.options].filter((o) => !o.disabled);
     type(el, options.at(step.one % Math.max(1, options.length))?.value ?? "");
-  } else if (isField(el)) type(el, textFor(el, step.text));
+  } else if (isField(el)) type(el, step.text);
   else if (el.matches("[type=range]")) type(el, String(step.one % 600));
   else if (step.how === "press") press(el);
   else tap(el);

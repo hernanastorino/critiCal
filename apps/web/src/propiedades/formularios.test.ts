@@ -564,15 +564,17 @@ describe("partes", () => {
   it(
     "toda parte que el campo acepta tiene nombre visible y el respaldo la toma",
     () => {
-      // Known gap: a name of only zero-width characters is taken (`parseUnit` uses `trim`).
-      const nameArb = fc.constantFrom("Práctico 5", "B", "x".repeat(80), "x".repeat(81), "", "  ");
+      const nameArb = fc.constantFrom(
+        ...["Práctico 5", "B", "x".repeat(80), "x".repeat(81), "", "  "],
+        ...["\u200b", " \u2066\u202e ", "Prá\u200bctico"],
+      );
       let accepted = 0;
       fc.assert(
         fc.property(nameArb, fc.integer({ min: -10, max: 200_000 }), (name, n) => {
           const part = parseUnit(`${name} (${n})`);
           if (!part || "error" in part) return;
           accepted += 1;
-          expect(part.title.trim()).not.toBe("");
+          expect(looksBlank(part.title)).toBe(false);
           expect(part.title.length).toBeLessThanOrEqual(TITLE_MAX);
           const task: AppTask = {
             ...habitTask(1, 60),
@@ -673,6 +675,7 @@ describe("Repartir tiempo", () => {
   it("un reparto aceptado no deja temas nuevos sin nombre, repetidos ni larguísimos", () => {
     const name = fc.constantFrom(
       ...["Límites", "limites", " LÍMITES ", "Series", "", "   ", "a".repeat(80), "a".repeat(81)],
+      ...["\u200b", "\u2060 \u202e", "Ser\u200bies"],
     );
     const fold = (t: string) =>
       t.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, " ").trim();
@@ -692,7 +695,7 @@ describe("Repartir tiempo", () => {
         if (!canAccept(given)) return;
         accepted += 1;
         const titles = applySheet(delivery(), given).units.map((u) => u.title);
-        expect(titles.filter((t) => !t.trim() || t.length > TITLE_MAX)).toEqual([]);
+        expect(titles.filter((t) => looksBlank(t) || t.length > TITLE_MAX)).toEqual([]);
         expect(new Set(titles.map(fold)).size).toBe(titles.length);
       }),
       { numRuns: 500 },
