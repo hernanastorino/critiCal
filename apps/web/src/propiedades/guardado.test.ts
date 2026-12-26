@@ -20,7 +20,7 @@ import {
 import { defaultSettings, emptyData } from "../demo.js";
 import { useFreshSave } from "../freshSave.js";
 import type { AppData, AppTask, CheckIn } from "../model.js";
-import { clearLocal, writeLocal } from "../offline.js";
+import { clearLocal, isOffline, writeLocal } from "../offline.js";
 import { standingCheckIns } from "../planning.js";
 import { writeSettings } from "../settingsRow.js";
 import { type Action, loadDemo, reducer, StoreProvider, type useStore } from "../store.js";
@@ -912,6 +912,11 @@ function ourEdit(w: World, op: Op) {
   if (id !== uuid(2, 3) || !w.gone) w.expected.set(id, `mio ${w.n}`);
 }
 
+/** A reload rejects without a network, for its caller to handle. Anything else is a failure. */
+const cutOff = (e: unknown) => {
+  if (!isOffline(e)) throw e;
+};
+
 async function run(w: World, op: Op) {
   w.n += 1;
   if (op.op === "pause") await wait(op.ms);
@@ -920,8 +925,8 @@ async function run(w: World, op: Op) {
     if (op.up) window.dispatchEvent(new Event("online"));
   } else if (op.op === "refresh") {
     act(() => {
-      void w.app.sync().refresh();
-      void w.app.sync().refresh();
+      void w.app.sync().refresh().catch(cutOff);
+      void w.app.sync().refresh().catch(cutOff);
     });
   } else if (op.op === "local" || op.op === "add") {
     act(() => {

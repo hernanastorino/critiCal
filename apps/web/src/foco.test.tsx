@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App.js";
 import { demoData, TIMEZONE } from "./demo.js";
 import type { DemoKind } from "./demoPruebas.js";
@@ -25,6 +25,9 @@ import {
   wait,
 } from "./propiedades/kitG.js";
 import { reducer } from "./store.js";
+
+// Each test walks the whole app, about 3 s here: over vitest's 5 s on a busy CI machine.
+vi.setConfig({ testTimeout: 60_000 });
 
 installInert();
 afterEach(() => {
