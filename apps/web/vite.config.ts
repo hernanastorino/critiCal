@@ -54,7 +54,7 @@ export default defineConfig({
     name: "web",
     environment: "jsdom",
     include: ["src/**/*.test.{ts,tsx}"],
-    setupFiles: ["src/test-setup.ts"],
+    setupFiles: ["src/test-setup.ts", "../../vitest.properties.ts"],
     // A developer's .env.local (local Supabase, invented providers) must not change tests.
     env: { VITE_SUPABASE_URL: "", VITE_SUPABASE_PUBLISHABLE_KEY: "", VITE_FAKE_PROVIDERS: "" },
   },
