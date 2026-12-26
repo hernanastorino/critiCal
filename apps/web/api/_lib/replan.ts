@@ -56,7 +56,9 @@ export async function serverSync(env: Env, uid: string, now = Date.now()): Promi
   } finally {
     // Google disconnected while this ran: nothing imported may stay behind.
     if (opened)
-      await forgetIfDisconnected(caller, "google").catch((e) => console.warn("disconnected", e));
+      await forgetIfDisconnected(caller, "google").catch((e: unknown) => {
+        console.warn("disconnected", e);
+      });
     await caller.release?.().catch((e) => console.warn("release", e));
   }
 }

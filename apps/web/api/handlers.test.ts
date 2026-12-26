@@ -502,28 +502,31 @@ describe("disconnected while a sync was running", () => {
     tables.settings = { data: { timezone: "UTC" }, google_plan_calendar: "plan" };
   };
   /** What was done to `table` after its last write of imported data. */
-  const lastOp = (table: string) => writes.filter((w) => w.table === table).at(-1)?.op;
+  const lastOp = (table: string) => writes.findLast((w) => w.table === table)?.op;
 
   it("iCloud: what the sync imported does not stay behind", async () => {
     revokedMidway(JSON.stringify({ appleId: "a", appPassword: "b" }));
     const day = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10).replaceAll("-", "");
     const ms = (body: string) =>
       new Response(`<multistatus xmlns="DAV:">${body}</multistatus>`, { status: 207 });
-    vi.stubGlobal("fetch", async (url: string, init: RequestInit = {}) => {
+    const answer = (url: string, method?: string) => {
       if (url === "https://caldav.icloud.com/")
         return ms(
           "<response><current-user-principal><href>/1/p/</href></current-user-principal></response>",
         );
       if (url.endsWith("/1/p/"))
         return ms("<response><calendar-home-set><href>/1/</href></calendar-home-set></response>");
-      if (init.method === "PROPFIND")
+      if (method === "PROPFIND")
         return ms(
           "<response><href>/1/cal/</href><propstat><prop><displayname>P</displayname><resourcetype><calendar/></resourcetype></prop><status>HTTP/1.1 200 OK</status></propstat></response>",
         );
       return ms(
         `<response><calendar-data>BEGIN:VEVENT\nUID:ok\nDTSTART:${day}T120000Z\nDTEND:${day}T130000Z\nEND:VEVENT</calendar-data></response>`,
       );
-    });
+    };
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) =>
+      Promise.resolve(answer(url, init?.method)),
+    );
     const res = await icloud(req("good"), env);
     expect(await res.json()).toEqual({ connected: false, error: "not_connected" });
     expect(writes.some((w) => w.table === "calendar_events" && w.op === "upsert")).toBe(true);
@@ -534,12 +537,13 @@ describe("disconnected while a sync was running", () => {
   it("Google: also when revoking the access makes the sync fail halfway", async () => {
     vi.spyOn(console, "error").mockImplementation(vi.fn());
     revokedMidway("refresh");
-    vi.stubGlobal("fetch", async (url: string) => {
+    const answer = (url: string) => {
       if (url.includes("oauth2")) return Response.json({ access_token: "at" });
       if (url.includes("/users/me/calendarList?"))
         return Response.json({ items: [{ id: "work", summary: "Trabajo" }] });
       return Response.json({ error: "invalid_credentials" }, { status: 401 });
-    });
+    };
+    vi.stubGlobal("fetch", (url: string) => Promise.resolve(answer(url)));
     const res = await google(req("good"), env);
     expect(await res.json()).toEqual({ connected: false, error: "no_refresh_token" });
     expect(writes.some((w) => w.table === "calendars" && w.op === "upsert")).toBe(true);

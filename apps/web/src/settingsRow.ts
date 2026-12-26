@@ -39,14 +39,14 @@ function mergeKeys(base: Row, mine: Row, theirs: Row, depth: number): Row {
 }
 
 /** What tells the entries of each list apart, to merge them one by one. */
-const LISTS = new Map<string, (entry: Row) => string>([
-  ["pins", (p) => String(p.id)],
-  ["applied", (d) => String(d.id)],
-  ["spots", (s) => String(s.key)],
-  ["movedEvents", (m) => String(m.eventId)],
-  ["mealChoices", (m) => `${String(m.date)}|${String(m.kind)}`],
-  ["subjectChoices", (c) => String(c.id)],
-  ["routineSplits", (r) => String(r.routine)],
+const LISTS = new Map([
+  ["pins", (p: Row) => String(p.id)],
+  ["applied", (d: Row) => String(d.id)],
+  ["spots", (s: Row) => String(s.key)],
+  ["movedEvents", (m: Row) => String(m.eventId)],
+  ["mealChoices", (m: Row) => `${String(m.date)}|${String(m.kind)}`],
+  ["subjectChoices", (c: Row) => String(c.id)],
+  ["routineSplits", (r: Row) => String(r.routine)],
 ]);
 
 const entriesOf = (state: Row, list: string) => (cell(state, list) ?? []) as Row[];
@@ -96,9 +96,14 @@ export function mergeSettings(base: Row, mine: Row, now: Row): Row {
 const READ_MS = 15_000;
 
 function inTime<T>(read: PromiseLike<T>): Promise<T> {
-  return new Promise((ok, no) => {
-    const id = setTimeout(() => no(new Error("Failed to fetch (settings, no answer)")), READ_MS);
-    read.then(ok, no).then(() => clearTimeout(id));
+  return new Promise((resolve, reject) => {
+    const id = setTimeout(() => {
+      reject(new Error("Failed to fetch (settings, no answer)"));
+    }, READ_MS);
+    const stop = () => {
+      clearTimeout(id);
+    };
+    read.then(resolve, reject).then(stop, stop);
   });
 }
 

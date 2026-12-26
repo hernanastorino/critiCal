@@ -6,7 +6,7 @@ import { type AppData, type AppEvent, type AppTask, stableId } from "./model.js"
 import { endOfDay, pendingConfirmations } from "./planning.js";
 import { refresh } from "./refresh.js";
 import { type Action, loadDemo, reducer } from "./store.js";
-import { dbClient, type Row } from "./testingDb.js";
+import { dbClient, overriding, type Row } from "./testingDb.js";
 
 // Estados y transiciones que no deben alcanzarse (docs/ESTADOS.md). Cada prueba nombra la
 // invariante que cuida.
@@ -251,13 +251,11 @@ describe("dos escritores a la vez", () => {
     const b = reducer(base, { type: "locate", text: "Online", placeId: null, now: MON });
     const real = db.client.from.bind(db.client);
     let raced = false;
-    const client = {
-      ...db.client,
+    const client = overriding(db.client, {
       from: (table: string) => {
         const t = real(table);
         if (table !== "settings") return t;
-        return {
-          ...t,
+        return overriding(t, {
           update: (values: Row) => ({
             eq: (col: string, v: unknown) => ({
               select: async (cols: string) => {
@@ -269,9 +267,9 @@ describe("dos escritores a la vez", () => {
               },
             }),
           }),
-        };
+        });
       },
-    } as unknown as typeof db.client;
+    });
     await applyWrites(client, diffData(base, b));
     expect(raced).toBe(true);
     expect((await load()).noTravel).toEqual(expect.arrayContaining(["zoom", "online"]));
@@ -359,7 +357,7 @@ describe("cualquier secuencia de acciones deja un estado válido", () => {
         now,
       };
     }
-    const ahead = d.plan.filter((b) => b.start > now).at(0);
+    const ahead = d.plan.find((b) => b.start > now);
     if (ahead && k < 0.95)
       return { type: "pin", blockId: ahead.id, start: ahead.start + HOUR, now };
     return { type: "undoPlan", now };
@@ -371,7 +369,7 @@ describe("cualquier secuencia de acciones deja un estado válido", () => {
     let d = demo(now, seed % 2 ? "pruebas" : undefined);
     for (let i = 0; i < 15; i++) {
       now += Math.floor(r() * 5 * HOUR);
-      const next = d.plan.filter((b) => b.start > now).at(0);
+      const next = d.plan.find((b) => b.start > now);
       // Cada tanto un evento nuevo cae sobre el próximo bloque.
       if (next && r() < 0.3) {
         const event: AppEvent = {

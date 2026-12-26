@@ -8,7 +8,7 @@ vi.mock("../../src/data.js", async (original) => ({
   loadData: async () => stored.current,
   applyWrites: async (_client: unknown, w: unknown) => writes(w),
 }));
-const forget = vi.fn().mockResolvedValue(false);
+const forget = vi.fn<(...a: unknown[]) => Promise<boolean>>().mockResolvedValue(false);
 const release = vi.fn(async () => {});
 const caller = { uid: "u1", user: {}, admin: {}, release };
 vi.mock("./server.js", async (original) => ({

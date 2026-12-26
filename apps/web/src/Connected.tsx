@@ -662,7 +662,7 @@ function SyncProvider({
   syncedAt: React.MutableRefObject<number | null>;
   latest: React.MutableRefObject<AppData | null>;
   changes: React.MutableRefObject<number>;
-  arrived: React.MutableRefObject<Chunk[]>;
+  arrived: React.RefObject<Chunk[]>;
   owned: (d: AppData) => AppData;
   children: React.ReactNode;
 }) {

@@ -42,6 +42,10 @@ const refuseNothing = (table: string, row: Row): string | undefined =>
   table === "" && row.id === "" ? "22000" : undefined;
 export type Refuse = typeof refuseNothing;
 
+/** `target` with some of its methods replaced, for a test that holds or changes a request. */
+export const overriding = <T extends object>(target: T, methods: object): T =>
+  Object.assign(Object.create(target) as T, methods);
+
 export function dbClient(
   userId: string,
   tables: Map<string, Row[]> = new Map<string, Row[]>(),
@@ -165,7 +169,7 @@ export function dbClient(
 
   /** `update(values).eq(…).select()`: the rows that match change, and come back. */
   const update = (table: string, values: Row) => {
-    const tests: ((r: Row) => boolean)[] = [];
+    const tests: Parameters<Row[]["some"]>[0][] = [];
     const query = {
       eq(col: string, value: unknown) {
         tests.push((r) => cell(r, col) === value);
@@ -173,7 +177,7 @@ export function dbClient(
       },
       select() {
         const rows = rowsOf(table);
-        const hit = rows.filter((r) => tests.every((t) => t(r)));
+        const hit = rows.filter((r, i) => tests.every((t) => t(r, i, rows)));
         const next = { ...values, updated_at: touched() };
         tables.set(
           table,

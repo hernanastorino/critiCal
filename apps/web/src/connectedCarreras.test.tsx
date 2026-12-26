@@ -5,26 +5,27 @@ import { applyWrites, diffData } from "./data.js";
 import { emptyData } from "./demo.js";
 import type { AppData, AppTask } from "./model.js";
 import { clearLocal, readLocal } from "./offline.js";
+import type { loadSpan } from "./remote.js";
 import { useStore } from "./store.js";
-import { dbClient, type Refuse, type Row } from "./testingDb.js";
+import { dbClient, overriding, type Refuse, type Row } from "./testingDb.js";
 
 // Carreras del guardado y la recarga (docs/ESTADOS.md, «Copia del dispositivo»).
 
 vi.mock("./monitoring.js", async (original) => ({
-  ...(await original<typeof import("./monitoring.js")>()),
+  ...(await original<object>()),
   reportError: vi.fn(),
 }));
 
 /** Lo que espera cada semana del historial antes de pedirse. */
 const span = vi.hoisted(() => ({
-  before: undefined as ((from: number) => Promise<void>) | undefined,
+  before: vi.fn<(from: number) => Promise<void>>(),
 }));
 vi.mock("./remote.js", async (original) => {
-  const real = await original<typeof import("./remote.js")>();
+  const real = await original<{ loadSpan: typeof loadSpan }>();
   return {
     ...real,
-    loadSpan: async (...args: Parameters<typeof real.loadSpan>) => {
-      await span.before?.(args[1].from);
+    loadSpan: async (...args: Parameters<typeof loadSpan>) => {
+      await span.before(args[1].from);
       return real.loadSpan(...args);
     },
   };
@@ -72,16 +73,28 @@ const base = (tasks: AppTask[]): AppData => ({
   tasks,
 });
 
+const wait = (ms: number) =>
+  act(async () => {
+    await new Promise((resolve) => {
+      setTimeout(resolve, ms);
+    });
+  });
+
 /** Un pedido retenido hasta que la prueba lo suelte. */
 const gate = () => {
   let open: () => void = vi.fn();
   const held = new Promise<void>((resolve) => {
     open = resolve;
   });
-  return { held, open: () => open() };
+  return {
+    held,
+    open: () => {
+      open();
+    },
+  };
 };
 
-function Poke({ saves }: { saves: Record<string, AppTask> }) {
+function Poke({ saves }: Readonly<{ saves: Record<string, AppTask> }>) {
   const { data, dispatch } = useStore();
   const sync = useSync();
   return (
@@ -137,7 +150,7 @@ describe("C1: tras una recarga, la copia y su base son la misma", () => {
     await waitFor(() =>
       expect(screen.getByTestId("titles").textContent).toBe("Informe corregido|Nueva"),
     );
-    await act(() => new Promise((r) => setTimeout(r, 100)));
+    await wait(100);
     expect(tables.get("tasks")?.map((t) => t.title)).toEqual(["Informe corregido", "Nueva"]);
   });
 });
@@ -151,14 +164,12 @@ describe("C3: «guardado» quiere decir guardado", () => {
     const { held, open } = gate();
     let holding = false;
     let asked = false;
-    const client = {
-      ...db.client,
+    const client = overriding(db.client, {
       from: (table: string) => {
         const t = real(table);
         if (table !== "check_ins") return t;
         // La lectura que sigue al rechazo queda en camino.
-        return {
-          ...t,
+        return overriding(t, {
           select: (...args: Parameters<typeof t.select>) => {
             const query = t.select(...args) as unknown as PromiseLike<unknown>;
             if (!holding) return query;
@@ -173,9 +184,9 @@ describe("C3: «guardado» quiere decir guardado", () => {
             });
             return slow;
           },
-        };
+        });
       },
-    } as unknown as typeof db.client;
+    });
     mount(client, {
       mala: task(TASK, "Mala", { units: [{ id: UNIT, title: "Parte", estimateMinutes: 30 }] }),
       buena: task(FRESH, "Buena"),
@@ -234,8 +245,7 @@ describe("C2: el historial que llega nunca se escribe de vuelta ni se pierde", (
     const slow = gate();
     const state = { hold: "", waiting: false };
     const rewritten: string[] = [];
-    const client = {
-      ...db.client,
+    const client = overriding(db.client, {
       rpc: async (name: string) => {
         if (state.hold === "sync") {
           state.waiting = true;
@@ -245,8 +255,7 @@ describe("C2: el historial que llega nunca se escribe de vuelta ni se pierde", (
       },
       from: (table: string) => {
         const t = real(table);
-        return {
-          ...t,
+        return overriding(t, {
           upsert: async (rows: Row[], options?: { ignoreDuplicates?: boolean }) => {
             if (table === "plan_blocks") rewritten.push(...rows.map((r) => String(r.id)));
             if (table === "tasks" && state.hold === "write") {
@@ -255,18 +264,18 @@ describe("C2: el historial que llega nunca se escribe de vuelta ni se pierde", (
             }
             return t.upsert(rows, options);
           },
-        };
+        });
       },
-    } as unknown as typeof db.client;
+    });
     // Las semanas viejas quedan en camino hasta que la prueba las suelte.
     const weeks = gate();
-    span.before = () => weeks.held;
+    span.before.mockReturnValue(weeks.held);
     return { client, old, rewritten, state, slow, weeks, tables };
   };
   afterEach(() => {
-    span.before = undefined;
+    span.before.mockReset();
   });
-  const settle = () => act(() => new Promise((r) => setTimeout(r, 300)));
+  const settle = () => wait(300);
 
   it("una semana que llega durante un guardado no se vuelve a escribir", async () => {
     const h = await withHistory();
@@ -293,10 +302,10 @@ describe("C2: el historial que llega nunca se escribe de vuelta ni se pierde", (
     // Llegan todas menos la más vieja: la carga sigue abierta cuando termina la sincronización.
     const last = gate();
     const oldest = Math.min(...h.old.map((b) => b.start)) - 2 * DAY;
-    span.before = async (from) => {
+    span.before.mockImplementation(async (from) => {
       await h.weeks.held;
       if (from <= oldest + 2 * DAY) await last.held;
-    };
+    });
     mount(h.client, {});
     await waitFor(() => expect(screen.getByTestId("titles").textContent).toBe("Informe"));
     h.state.hold = "sync";

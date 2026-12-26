@@ -185,9 +185,9 @@ export async function forgetIfDisconnected(
   { uid, user, admin }: Caller,
   source: "google" | "icloud",
 ): Promise<boolean> {
-  const { data, error } = await admin.rpc("get_oauth_token", { p_user: uid, p_provider: source });
-  if (error) throw error;
-  if (data) return false;
+  const secret = await admin.rpc("get_oauth_token", { p_user: uid, p_provider: source });
+  if (secret.error) throw secret.error;
+  if (typeof secret.data === "string") return false;
   await pruneCalendars(user, source, []);
   if (source === "google") {
     const channels = await admin.from("google_channels").delete().eq("user_id", uid);
