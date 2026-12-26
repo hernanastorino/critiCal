@@ -406,22 +406,13 @@ describe("una versión nueva", () => {
 
 // --- Something breaks ----------------------------------------------------------------------
 
-/** Known gap: an object that cannot be turned into text breaks the error screen itself. */
-const printable = (what: unknown) => {
-  try {
-    return typeof String(what) === "string";
-  } catch {
-    return false;
-  }
-};
-
-const anyError = fc
-  .oneof(
-    fc.anything(),
-    fc.string().map((m) => new Error(m)),
-    fc.record({ message: fc.string(), code: fc.string() }),
-  )
-  .filter(printable);
+const anyError = fc.oneof(
+  fc.anything(),
+  // It cannot be turned into text: `String` throws on it.
+  fc.constant(Object.create(null)),
+  fc.string().map((m) => new Error(m)),
+  fc.record({ message: fc.string(), code: fc.string() }),
+);
 
 function Breaks({ what }: { what: unknown }): never {
   throw what;

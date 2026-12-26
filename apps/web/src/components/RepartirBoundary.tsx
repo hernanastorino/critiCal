@@ -1,5 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode, useEffect } from "react";
-import { reportError } from "../monitoring.js";
+import { asError, reportError } from "../monitoring.js";
 import { useToast } from "./Toast.js";
 
 /** A failure inside the sheet closes it with a notice: the rest of the app keeps standing. */
@@ -14,8 +14,7 @@ export class SheetBoundary extends Component<
   }
 
   override componentDidCatch(error: unknown, info: ErrorInfo) {
-    const err = error instanceof Error ? error : new Error(String(error));
-    reportError(err, { componentStack: (info.componentStack ?? "").slice(0, 2000) });
+    reportError(asError(error), { componentStack: (info.componentStack ?? "").slice(0, 2000) });
     this.props.onClose();
   }
 
