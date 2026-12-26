@@ -26,7 +26,11 @@ export function Celebrations() {
   const left = useRef<Map<string, number> | null>(null);
   const totals = useRef<Map<string, number>>(new Map());
   const seenCheckIns = useRef<Set<string> | null>(null);
+  const lastNotice = useRef(toast.current);
   useEffect(() => {
+    // The notice of what was just done, if it came along with this change.
+    const own = toast.current === lastNotice.current ? null : toast.current;
+    lastNotice.current = toast.current;
     const now = new Map<string, { title: string; left: number }>();
     const sizes = new Map<string, number>();
     for (const p of progress(data, Date.now())) {
@@ -46,15 +50,22 @@ export function Celebrations() {
     if (!before) return;
     const [first] = justClosed(before, now);
     if (!first) return;
-    // Undo takes back the check-in that closed it, only if one just came in for it.
+    // Undo is the one of the notice of what closed it, which this one goes in place of; with
+    // none, it takes back the check-in that closed it, only if one just came in for it.
     const taskId = [...now].find(([, v]) => v.title === first)?.[0];
     const incoming = standingCheckIns(data).filter((c) => c.taskId === taskId && !seen?.has(c.id));
     // What came in is only a copy or a retirement (an undo): that is not a new delivery.
     if (incoming.length > 0 && incoming.every((c) => isUndoCopy(data, c))) return;
     const fresh = incoming.at(-1);
+    const undoFresh =
+      fresh &&
+      (() => {
+        dispatch({ type: "undoCheckIn", id: fresh.id });
+      });
     toast.show(`${clipName(first)}: entrega cerrada. Bien ahí.`, {
       roy: "festejo",
-      ...(fresh ? { undo: () => dispatch({ type: "undoCheckIn", id: fresh.id }) } : {}),
+      undo: own?.undo ?? undoFresh,
+      over: own,
     });
   }, [data, toast, dispatch]);
   return null;
