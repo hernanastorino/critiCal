@@ -170,9 +170,8 @@ const placeName = dirtyArb(fc.constantFrom("Casa", "Facu", "Gym", "Club Náutico
 const aliasList = fc
   .array(fc.constantFrom("casa", "CASA", "Facu", "gym", "La Cancha", "fing", ""), { maxLength: 4 })
   .map((l) => l.join(", "));
-// Known gap: an address over the limit (a pasted draft) marks «Nombre», not «Dirección».
 const addressField = fc.oneof(
-  fc.constantFrom("", "Rivera 2500", "  ", "a".repeat(ADDRESS_MAX)),
+  fc.constantFrom("", "Rivera 2500", "  ", "a".repeat(ADDRESS_MAX), "a".repeat(ADDRESS_MAX + 1)),
   dirtyArb(fc.constant("")),
 );
 
