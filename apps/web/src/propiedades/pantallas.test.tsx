@@ -98,7 +98,8 @@ const escapes: Rule = (before, done, after) => {
   const [b, a] = [before.dialogs.length, after.dialogs.length];
   if (a < b - 1) return "Escape cerró dos hojas";
   if (a === b - 1 && b > 0 && before.editing !== after.editing) return "Escape cerró dos cosas";
-  if (a > b && !/^¿Descartar/.test(after.dialogs.at(-1) ?? "")) return "Escape abrió una hoja";
+  if (a > b && !(after.dialogs.at(-1) ?? "").startsWith("¿Descartar"))
+    return "Escape abrió una hoja";
   if (a < b && b === 1 && before.search !== "") return "Escape cerró con algo en el buscador";
   if (b === 0 && before.editing && after.editing) return "Escape no salió del modo edición";
   return null;
@@ -116,8 +117,8 @@ const harmless: Rule = (before, done, after) =>
 
 /** Not a question: what was already decided, and the note over the options to choose from. */
 const asks = (card: Element) =>
-  !/^Deshacer: /.test(card.querySelector("button")?.getAttribute("aria-label") ?? "") &&
-  !/» no entra$/.test(card.querySelector(".title")?.textContent ?? "");
+  !card.querySelector("button")?.getAttribute("aria-label")?.startsWith("Deshacer: ") &&
+  !card.querySelector(".title")?.textContent.endsWith("» no entra");
 
 /** The number on the tab is the number of decisions waiting. */
 const counted: Rule = (_before, _done, after) => {
@@ -153,7 +154,7 @@ const told: Rule = (before, done, after) => {
   const [answers, pinned] = count(before.data);
   const [answersNow, pinnedNow] = count(after.data);
   const grew = Number(answersNow) > Number(answers) || Number(pinnedNow) > Number(pinned);
-  if (!grew || /^Deshacer/.test(done.name)) return null;
+  if (!grew || done.name.startsWith("Deshacer")) return null;
   return document.querySelector(".snack .snack-btn") ? null : "no ofrece «Deshacer»";
 };
 

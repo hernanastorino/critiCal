@@ -89,7 +89,7 @@ const visitsArb = fc.array(
 );
 type Visit = typeof visitsArb extends fc.Arbitrary<(infer V)[]> ? V : never;
 
-const asking = () => /^¿Descartar/.test(nameOf(topDialog() ?? document.body));
+const asking = () => nameOf(topDialog() ?? document.body).startsWith("¿Descartar");
 
 /** Writes in the form (or not) and closes it: whether it asked first, or null if it was not there. */
 async function visit(path: readonly string[], v: Visit): Promise<boolean | null> {

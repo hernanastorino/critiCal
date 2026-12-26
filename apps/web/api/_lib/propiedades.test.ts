@@ -444,7 +444,9 @@ describe("sincronizar con Google desde la app", () => {
             "fetch",
             () =>
               new Promise<Response>((resolve) => {
-                open.push(() => resolve(Response.json({ connected: true })));
+                open.push(() => {
+                  resolve(Response.json({ connected: true }));
+                });
               }),
           );
           const asked: Promise<unknown>[] = [];

@@ -521,12 +521,48 @@ const BREAKS: Break[] = [
   ],
   ["fecha vieja", /La fecha de .*fuera de 2000/, set(task, "deadline", Date.UTC(1999, 11, 1))],
   ["fecha lejana", /La fecha de .*fuera de 2000/, set(task, "deadline", Date.UTC(2040, 0, 1))],
-  ["materia repetida", /repetidos/, (d) => twice(d.activities)],
-  ["tarea repetida", /repetid/, (d) => twice(d.tasks)],
-  ["registro repetido", /registros duplicados/, (d) => twice(d.checkIns)],
-  ["lugar repetido", /lugares repetidos/, (d) => twice(d.places)],
-  ["día repetido", /día de ajuste repetido/, (d) => twice(d.overrides)],
-  ["parte repetida", /dos partes con el mismo id/, (d) => twice(task(d).units)],
+  [
+    "materia repetida",
+    /repetidos/,
+    (d) => {
+      twice(d.activities);
+    },
+  ],
+  [
+    "tarea repetida",
+    /repetid/,
+    (d) => {
+      twice(d.tasks);
+    },
+  ],
+  [
+    "registro repetido",
+    /registros duplicados/,
+    (d) => {
+      twice(d.checkIns);
+    },
+  ],
+  [
+    "lugar repetido",
+    /lugares repetidos/,
+    (d) => {
+      twice(d.places);
+    },
+  ],
+  [
+    "día repetido",
+    /día de ajuste repetido/,
+    (d) => {
+      twice(d.overrides);
+    },
+  ],
+  [
+    "parte repetida",
+    /dos partes con el mismo id/,
+    (d) => {
+      twice(task(d).units);
+    },
+  ],
   [
     "parte en dos tareas",
     /partes repetidas entre tareas/,
@@ -678,7 +714,7 @@ describe("un respaldo inválido", () => {
     });
     fc.assert(
       fc.property(sizes, fc.constantFrom("done", "dropped"), ({ events, active, total }, old) => {
-        const file = fileOf(emptyData() as AppData);
+        const file = fileOf(emptyData());
         const [t, e] = [first(file.data.tasks), first(file.data.events)];
         file.data.tasks = Array.from({ length: total }, (_, i) => ({
           ...t,
