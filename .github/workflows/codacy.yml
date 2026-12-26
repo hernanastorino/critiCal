@@ -1,18 +1,51 @@
 name: Codacy
 
+# Codacy's check only says how many issues a PR adds. When it finishes, this lists them in a
+# PR comment (file, line, rule, message), so they can be read without opening codacy.com.
+# check_run always runs main's version of this file and script, never the PR's code.
 on:
   push:
     branches: [claude/project-thread-5n8xhs]
+  check_run:
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: PR number
+        required: true
 
 permissions:
   contents: read
 
+concurrency:
+  group: codacy-${{ github.event.check_run.head_sha || inputs.pr }}
+
 jobs:
-  probe:
+  comment:
+    if: >-
+      github.event_name == 'push' || github.event_name == 'workflow_dispatch' ||
+      github.event.check_run.app.slug == 'codacy-production'
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
     steps:
-      - run: |
-          base="https://api.codacy.com/api/v3/analysis/organizations/gh/hernanastorino/repositories/critiCal/pull-requests/441"
-          curl -sS -w '\nHTTP %{http_code}\n' "$base"
-          curl -sS -w '\nHTTP %{http_code}\n' "$base/issues?status=new&limit=100"
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: Comment Codacy's issues on the PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.check_run.head_sha }}
+          INPUT_PR: ${{ inputs.pr }}
+        run: |
+          prs="$INPUT_PR"
+          if [ -z "$prs" ]; then
+            prs=$(gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA/pulls" \
+              --jq ".[] | select(.state == \"open\" and .head.sha == \"$HEAD_SHA\") | .number")
+          fi
+          DRY_RUN=1 HEAD_SHA= node scripts/codacy-comment.mjs 441; DRY_RUN=1 HEAD_SHA= node scripts/codacy-comment.mjs 436

@@ -19,6 +19,8 @@ En la Mac: Safari → Archivo → **Agregar al Dock**.
 
 Pipeline: PR → preview protegida contra staging (`preview.yml`: URL comentada en el PR, E2E; no corre las migraciones del PR) y CI (Biome, tsc, Vitest con cobertura, E2E iPhone/Safari, gitleaks, pgTAP/RLS, CodeQL, Codacy) → merge → staging (migraciones + build en Vercel + E2E contra el deploy) → producción.
 
+Errores de Codacy: el check de Codacy solo dice cuántos hay. Cuando termina, `codacy.yml` los comenta en el PR con archivo, línea, regla, mensaje y sugerencia (sin token: la API de Codacy es pública para repos públicos). Para pedirlo a mano: `gh workflow run Codacy -f pr=<número>`.
+
 ## Secretos
 
 Nunca en el repo. Dónde vive cada uno:
