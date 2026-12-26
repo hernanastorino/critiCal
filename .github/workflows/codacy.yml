@@ -1,0 +1,18 @@
+name: Codacy
+
+on:
+  push:
+    branches: [claude/project-thread-5n8xhs]
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          base="https://api.codacy.com/api/v3/analysis/organizations/gh/hernanastorino/repositories/critiCal/pull-requests/441"
+          curl -sS -w '\nHTTP %{http_code}\n' "$base"
+          curl -sS -w '\nHTTP %{http_code}\n' "$base/issues?status=new&limit=100"
