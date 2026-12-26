@@ -3,6 +3,7 @@
 // class calendars, no entrega or parcial from this week on) moves to «Anteriores» by itself:
 // it leaves the lists and its weekly study stops being planned. Nothing is deleted, and a new
 // class or evaluation of it (a recursada, a February exam) brings it back on its own.
+import { standingAnswers } from "./answerLog.js";
 import { eventRole, normalize } from "./calendars.js";
 import type { Activity } from "./engine.js";
 import { addDays, localParts, zonedInstant } from "./engine.js";
@@ -81,9 +82,8 @@ function frameOf(data: AppData, now: number): TermFrame {
   const { date: today, weekday } = localParts(tz, now);
   const semester = data.preferences?.semester;
   const records = new Map<string, number>();
-  for (const c of data.checkIns) {
-    if (c.status !== "retired")
-      records.set(c.taskId, Math.max(records.get(c.taskId) ?? 0, c.createdAt));
+  for (const c of standingAnswers(data.checkIns)) {
+    records.set(c.taskId, Math.max(records.get(c.taskId) ?? 0, c.createdAt));
   }
   return {
     now,

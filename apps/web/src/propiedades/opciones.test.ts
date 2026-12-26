@@ -33,7 +33,6 @@ import {
   stepOf,
   TZ,
   tight,
-  touchesPast,
   withClash,
 } from "./kitB.js";
 
@@ -190,7 +189,7 @@ describe("lo que ofrece la Bandeja cuando no se llega a todo", () => {
     const ways = ["use-free-time", "minimum-only"];
     fc.assert(
       fc.property(situation, fc.nat(20), (x, n) => {
-        const { now, data, taken, asked } = worked(x);
+        const { now, taken, asked } = worked(x);
         const share = n % 2 ? taken.find((t) => t.option.kind === "proportional") : undefined;
         const one = share ?? at(taken, n);
         if (!one) return;
@@ -215,8 +214,6 @@ describe("lo que ofrece la Bandeja cuando no se llega a todo", () => {
         const out = [...same, ...mine, ...against];
         expect([option.id, next.filter((id) => out.includes(id))]).toEqual([option.id, []]);
         again += 1;
-        // Known gap: a silo taken out with its block in progress does not get that block back.
-        if (touchesPast(data, after, now)) return;
         const back = act(after, { type: "undoPlan" }, now);
         expect(offers(back).sort()).toEqual(asked.options.map((o) => o.id).sort());
       }),

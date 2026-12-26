@@ -73,17 +73,33 @@ const turn: fc.Arbitrary<Turn> = fc.record({
 const closed = (d: AppData) =>
   new Set(d.tasks.filter((t) => t.status !== "active").map((t) => t.id));
 
-/** What happened stays: ended blocks are the same (while their task is) and none is new. */
-function pastStands(before: AppData, after: AppData, now: number, name: string): void {
+const keyOf = (b: PlanBlock) => [b.id, b.taskId, b.start, b.end].join("|");
+
+/**
+ * What happened stays: ended blocks are the same (while their task is) and none is new. Only the
+ * ↶ of a deletion brings some back, and only ones that had begun when seen (`begun`).
+ */
+function pastStands(
+  before: AppData,
+  after: AppData,
+  now: number,
+  name: string,
+  begun: ReadonlySet<string>,
+): void {
   const alive = new Set(after.tasks.map((t) => t.id));
-  const key = (b: PlanBlock) => [b.id, b.taskId, b.start, b.end].join("|");
-  const was = before.plan.filter((b) => b.end <= now && alive.has(b.taskId)).map(key);
-  // Known gap: taking back with the ↶ something added leaves its blocks already over with no task.
-  // See docs/PROPIEDADES.md.
-  const is = after.plan.filter((b) => b.end <= now && alive.has(b.taskId)).map(key);
+  const was = before.plan.filter((b) => b.end <= now && alive.has(b.taskId)).map(keyOf);
+  const had = new Set(before.tasks.map((t) => t.id));
+  const old = after.plan.filter((b) => b.end <= now || b.start < now);
+  // With no task there is no block.
+  expect([name, old.filter((b) => !alive.has(b.taskId))]).toEqual([name, []]);
+  const back = old.filter((b) => name === "↶" && !had.has(b.taskId)).map(keyOf);
+  expect([name, back.filter((k) => !begun.has(k))]).toEqual([name, []]);
+  const is = old.filter((b) => b.end <= now && had.has(b.taskId)).map(keyOf);
   expect([name, is.sort()]).toEqual([name, was.sort()]);
   const known = new Set(before.plan.map((b) => b.id));
-  const early = after.plan.filter((b) => b.start < now && !known.has(b.id)).map(key);
+  const early = after.plan
+    .filter((b) => b.start < now && had.has(b.taskId) && !known.has(b.id))
+    .map(keyOf);
   expect([name, early]).toEqual([name, []]);
 }
 
@@ -123,14 +139,16 @@ describe("cualquier secuencia de acciones", () => {
       fc.property(starts, fc.array(turn, { minLength: 1, maxLength: 6 }), (s, turns) => {
         let now = s.now;
         let d = withClash(s.data, now, "choque");
+        const begun = new Set<string>();
         for (const t of turns) {
           now += t.wait * MIN;
           if (t.open) d = refreshed(d, now);
           const step: Step | undefined = t.back ? { type: "undoPlan" } : stepOf(d, now, t.c);
           if (!step) continue;
           const name = t.back ? "↶" : t.c.name;
+          for (const b of d.plan) if (b.start <= now) begun.add(keyOf(b));
           const next = act(d, step, now);
-          pastStands(d, next, now, name);
+          pastStands(d, next, now, name, begun);
           planStands(refreshed(next, now), now, name);
           expect([name, unasked(refreshed(next, now), now)]).toEqual([name, []]);
           if (!t.open && t.wait > 0) late += 1;
@@ -161,6 +179,8 @@ describe("reacomodos", () => {
           const today = (d: AppData, now: number) =>
             d.plan.filter((b) => b.end > now && b.start < endOfDay(TZ, s.now)).map(blockKey);
           let d = act(asked, { type: "rejectProposal", id: proposal.id }, s.now);
+          // What it leaves is settled: planning again moves nothing, today or later.
+          expect(planKeys(refreshed(d, s.now))).toEqual(planKeys(d));
           const kept = new Set(today(d, s.now));
           for (const id of proposal.conflicts) expect(d.plan.some((b) => b.id === id)).toBe(false);
           let now = s.now;

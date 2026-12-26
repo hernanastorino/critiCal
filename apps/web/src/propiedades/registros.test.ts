@@ -84,8 +84,10 @@ function oneDelivery(estimates: readonly number[] = [60, 90, 30]): AppData {
 // --- The parts of a delivery, against a small model of who says each one is done ------------------
 
 interface Model {
-  /** The answers of each block, oldest first: the parts each one declares (null: taken back). */
-  logs: Map<string, (string[] | null)[]>;
+  /** The answers of each block not taken back, oldest first: the parts each one declares. */
+  logs: Map<string, string[][]>;
+  /** The records of those answers, as the app named them. */
+  ids: Map<string, string[]>;
   hand: Set<string>;
 }
 
@@ -121,8 +123,6 @@ const op: fc.Arbitrary<Op> = fc.oneof(
 
 const declared = (m: Model) => new Set([...m.logs.values()].flatMap((l) => l.at(-1) ?? []));
 const doneIn = (m: Model) => UNITS.filter((u) => m.hand.has(u) || declared(m).has(u));
-const newestOf = (d: AppData, blockId: string) =>
-  d.checkIns.filter((c) => c.blockId === blockId).at(-1);
 
 function taskOf(d: AppData): AppTask {
   const t = d.tasks.find((x) => x.id === "t");
@@ -138,12 +138,12 @@ function answerBlock(m: Model, o: Extract<Op, { op: "answer" }>, i: number): Ste
   return { type: "checkIn", checkIn };
 }
 
-function undoBlock(d: AppData, m: Model, blockId: string): Step | undefined {
-  const last = newestOf(d, blockId);
-  const log = m.logs.get(blockId) ?? [];
-  if (!last || log.at(-1) === null) return undefined;
-  m.logs.set(blockId, [...log, log.at(-2) ?? null]);
-  return { type: "undoCheckIn", id: last.id };
+/** Takes back the answer that stands, as the notice and the ↶ do: by its own record. */
+function undoBlock(m: Model, blockId: string): Step | undefined {
+  const id = m.ids.get(blockId)?.pop();
+  if (!id) return undefined;
+  m.logs.set(blockId, (m.logs.get(blockId) ?? []).slice(0, -1));
+  return { type: "undoCheckIn", id };
 }
 
 /** Marked by hand in the form, or the mark taken off. */
@@ -178,7 +178,7 @@ function logUnit(m: Model, o: Extract<Op, { op: "log" }>, now: number): Step {
 
 function stepFor(d: AppData, m: Model, o: Op, now: number, i: number): Step | undefined {
   if (o.op === "answer") return answerBlock(m, o, i);
-  if (o.op === "undo") return undoBlock(d, m, o.block);
+  if (o.op === "undo") return undoBlock(m, o.block);
   if (o.op === "hand") return byHand(d, m, o.unit, now);
   return o.op === "reopen" ? reopen(m, o.unit) : logUnit(m, o, now);
 }
@@ -193,7 +193,7 @@ function follow(
   list: { o: Op; wait: number }[],
   look: (d: AppData, m: Model, was: AppData) => void,
 ) {
-  const m: Model = { logs: new Map(), hand: new Set() };
+  const m: Model = { logs: new Map(), ids: new Map(), hand: new Set() };
   let d = oneDelivery();
   let now = NOW;
   list.forEach(({ o, wait }, i) => {
@@ -202,6 +202,12 @@ function follow(
     const step = stepFor(d, m, o, now, i);
     if (!step) return;
     const next = act(d, step, now);
+    // The same answer again writes nothing.
+    if (o.op === "answer" && next.checkIns.length === d.checkIns.length)
+      m.logs.set(o.block, (m.logs.get(o.block) ?? []).slice(0, -1));
+    for (const c of next.checkIns.slice(d.checkIns.length)) {
+      if (c.origin !== "undo") m.ids.set(c.blockId, [...(m.ids.get(c.blockId) ?? []), c.id]);
+    }
     look(next, m, d);
     d = next;
   });
