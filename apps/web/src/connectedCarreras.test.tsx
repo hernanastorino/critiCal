@@ -18,7 +18,7 @@ vi.mock("./monitoring.js", async (original) => ({
 
 /** Lo que espera cada semana del historial antes de pedirse. */
 const span = vi.hoisted(() => ({
-  before: vi.fn<(from: number) => Promise<void>>(),
+  before: vi.fn(),
 }));
 vi.mock("./remote.js", async (original) => {
   const real = await original<{ loadSpan: typeof loadSpan }>();
@@ -302,7 +302,7 @@ describe("C2: el historial que llega nunca se escribe de vuelta ni se pierde", (
     // Llegan todas menos la más vieja: la carga sigue abierta cuando termina la sincronización.
     const last = gate();
     const oldest = Math.min(...h.old.map((b) => b.start)) - 2 * DAY;
-    span.before.mockImplementation(async (from) => {
+    span.before.mockImplementation(async (from: number) => {
       await h.weeks.held;
       if (from <= oldest + 2 * DAY) await last.held;
     });

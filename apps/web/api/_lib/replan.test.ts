@@ -8,13 +8,13 @@ vi.mock("../../src/data.js", async (original) => ({
   loadData: async () => stored.current,
   applyWrites: async (_client: unknown, w: unknown) => writes(w),
 }));
-const forget = vi.fn<(...a: unknown[]) => Promise<boolean>>().mockResolvedValue(false);
+const forget = vi.fn().mockResolvedValue(false);
 const release = vi.fn(async () => {});
 const caller = { uid: "u1", user: {}, admin: {}, release };
 vi.mock("./server.js", async (original) => ({
   ...(await original<typeof import("./server.js")>()),
   actAs: async () => caller,
-  forgetIfDisconnected: (...a: unknown[]) => forget(...a),
+  forgetIfDisconnected: (...a: unknown[]) => forget(...a) as Promise<boolean>,
 }));
 const steps = vi.hoisted(() => ({
   openGoogle: vi.fn(),
