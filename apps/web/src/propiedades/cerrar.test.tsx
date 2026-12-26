@@ -103,11 +103,7 @@ async function visit(path: readonly string[], v: Visit): Promise<boolean | null>
   await wait(500);
   const now = written();
   const changed = JSON.stringify(now) !== JSON.stringify(was);
-  // Known gap: the form of a place counts as a change by being open: ✕, the backdrop and
-  // «‹ Ajustes» ask with nothing written (Escape and «Cancelar» do not).
-  const own = path[1] !== "Lugares y traslados" || changed;
-  if (!own) closers.escape();
-  else if (!v.close()) closers.cross();
+  if (!v.close()) closers.cross();
   await wait(500);
   await settleHistory();
   expect(asking(), `${path.join(" > ")}: ${nameOf(field ?? document.body)}`).toBe(changed);
@@ -133,6 +129,23 @@ describe("cerrar un formulario", () => {
     );
     expect(seen.filter((s) => s === true).length).toBeGreaterThan(8);
     expect(seen.filter((s) => s === false).length).toBeGreaterThan(4);
+  }, 180_000);
+});
+
+describe("un lugar abierto sin tocar", () => {
+  it("se cierra sin preguntar y al volver está la lista, no el formulario", async () => {
+    for (const open of ["Agregar lugar", "Editar "]) {
+      // Only the test demo has places to edit.
+      await openApp({ demo: "pruebas", at: Date.UTC(2026, 10, 4, 15) });
+      expect(await go(["Ajustes", "Lugares y traslados", open]), open).toBe(true);
+      press(find("Cerrar") ?? document.body);
+      await wait(500);
+      await settleHistory();
+      expect(topDialog()).toBeUndefined();
+      expect(await go(["Ajustes", "Lugares y traslados"])).toBe(true);
+      expect([find("Nombre"), find("Agregar lugar") !== undefined]).toEqual([undefined, true]);
+      closePage();
+    }
   }, 180_000);
 });
 

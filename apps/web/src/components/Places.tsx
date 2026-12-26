@@ -1,7 +1,7 @@
 import { type Dispatch, useEffect, useId, useRef, useState } from "react";
 import { useSync } from "../Connected.js";
 import { normalize } from "../calendars.js";
-import { dropDrafts, useDraft } from "../drafts.js";
+import { closeIdlePlace, dropDrafts, useDraft } from "../drafts.js";
 import { dayDate } from "../format.js";
 import { useFreshSave } from "../freshSave.js";
 import {
@@ -64,6 +64,8 @@ export function Places() {
   const { data, now, dispatch } = useStore();
   const sync = useSync();
   const places = data.places ?? [];
+  // Once, before the form is read: one left untouched does not come back (as in Rutinas).
+  useState(closeIdlePlace);
   const [held, setEditing] = useDraft<Place | null>("places:editing", () => null);
   // The id of the saved place the form was opened on (null: a new one).
   const [from, setFrom] = useDraft<string | null>("places:from", () => null);
