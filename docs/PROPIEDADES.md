@@ -15,16 +15,16 @@ Una prueba común fija un caso («con este evento, el bloque va a las 15»). Una
 
 ## Resultado
 
-| | Fallas |
-| --- | --- |
-| Encontradas en los PR mergeados (hasta el #442) | 765 |
-| Con una propiedad que las cuida | 477 |
-| — vistas fallar al volver a poner esa misma falla | 436 |
-| — por una falla hermana de la misma regla | 41 |
-| Con lógica, pero sin propiedad (cada una con su motivo) | 141 |
-| Visuales | 98 |
-| De CI, despliegue o configuración | 30 |
-| Solo de redacción | 19 |
+|                                                         | Fallas |
+| ------------------------------------------------------- | ------ |
+| Encontradas en los PR mergeados (hasta el #442)         | 765    |
+| Con una propiedad que las cuida                         | 477    |
+| — vistas fallar al volver a poner esa misma falla       | 436    |
+| — por una falla hermana de la misma regla               | 41     |
+| Con lógica, pero sin propiedad (cada una con su motivo) | 141    |
+| Visuales                                                | 98     |
+| De CI, despliegue o configuración                       | 30     |
+| Solo de redacción                                       | 19     |
 
 ## Fallas de hoy que encontraron estas pruebas
 
