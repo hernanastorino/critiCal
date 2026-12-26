@@ -75,8 +75,8 @@ describe("4 y 5. opciones de a 15 min; «Un poco de todo» no se repite", () => 
           ? t
           : {
               ...t,
-              estimateMinutes: Math.round((t.estimateMinutes * 1.5) / 15) * 15,
-              minMinutes: Math.round((t.minMinutes * 1.5) / 15) * 15 + 7,
+              estimateMinutes: Math.round((t.estimateMinutes * 1.75) / 15) * 15,
+              minMinutes: Math.round((t.minMinutes * 1.75) / 15) * 15 + 7,
             },
       ),
     };

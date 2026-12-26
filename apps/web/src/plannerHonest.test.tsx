@@ -5,7 +5,7 @@ import { ToastProvider } from "./components/Toast.js";
 import { demoData } from "./demo.js";
 import { zonedInstant } from "./engine.js";
 import type { AppData, AppTask } from "./model.js";
-import { decisions, refreshPlan, routineShortfalls } from "./planning.js";
+import { decisions, inboxResult, refreshPlan, routineShortfalls } from "./planning.js";
 import { reducer, StoreProvider, useStore } from "./store.js";
 import { runningSince } from "./testing.js";
 import { weekLeft } from "./week-review.js";
@@ -93,7 +93,7 @@ describe("an activity that does not fit even alone", () => {
     for (const o of dec.options) {
       const after = reducer(d, { type: "applyOption", optionId: o.id, now: NOW });
       const next = refreshPlan(after, NOW);
-      expect(shortIds(next.result), o.label).toEqual(shortIds(o.result));
+      expect(shortIds(inboxResult(next.result)), o.label).toEqual(shortIds(o.result));
       expect(minimumOf(after, "parcial-calc"), o.label).toBe(minimumOf(d, "parcial-calc"));
       expect(minimumOf(after, "informe-fis"), o.label).toBe(minimumOf(d, "informe-fis"));
     }

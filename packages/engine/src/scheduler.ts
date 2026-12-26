@@ -195,11 +195,20 @@ function sameButTasks(a: ScheduleInput, b: ScheduleInput): boolean {
   return true;
 }
 
+const NOTHING_FROZEN: readonly PlanBlock[] = [];
+
+/** The frozen blocks of one task (the same list for every task with none: it is a cache key). */
+export function ownFrozen(input: ScheduleInput, taskId: string): readonly PlanBlock[] {
+  const own = (input.frozen ?? []).filter((b) => b.taskId === taskId);
+  return own.length > 0 ? own : NOTHING_FROZEN;
+}
+
 /** What was found for a task, with the rest of the input it was found with. */
 const aloneCache = new WeakMap<Task, { input: ScheduleInput; short: boolean }[]>();
 
 /**
- * Whether the task's minimum does not fit even with all the time to itself. The options
+ * Whether the task's minimum does not fit even with all the time to itself, what
+ * the others hold fixed included (as `scheduleAlone` counts it). The options
  * run `schedule` many times over inputs that differ in other tasks, not in this one, so
  * the answer is kept while the task and the rest of the input are the same objects.
  */
@@ -207,8 +216,8 @@ function fitsNowhere(input: ScheduleInput, task: Task): boolean {
   const kept = aloneCache.get(task) ?? [];
   const hit = kept.find((k) => sameButTasks(k.input, input));
   if (hit) return hit.short;
-  const only = schedule({ ...input, tasks: [task] }, true);
-  const short = only.status.some((s) => s.minDeficit > 0);
+  const only = planOnce({ ...input, tasks: [task], frozen: ownFrozen(input, task.id) }, true);
+  const short = only.result.status.some((s) => s.minDeficit > 0);
   kept.push({ input, short });
   // A few inputs per task are enough: the options reuse the plan's own.
   if (kept.length > 8) kept.shift();
@@ -287,11 +296,39 @@ function surroundingsOf(input: ScheduleInput): Surroundings {
   return made;
 }
 
+interface Planned {
+  result: ScheduleResult;
+  /** The tasks whose minimum does not fit even with all the time to themselves. */
+  impossible: ReadonlySet<string>;
+  /** Those, and the routines that may fall behind: what they lack counts against nobody. */
+  excused: ReadonlySet<string>;
+}
+
+/** What is missing of the minimums that count. */
+const lackOf = ({ result, excused }: Planned): number =>
+  result.status.reduce((sum, s) => sum + (excused.has(s.taskId) ? 0 : s.minDeficit), 0);
+
 /**
- * `alone` is internal: the check of a task that fits nowhere runs the plan with that
- * task by itself, and must not look for more of them.
+ * The plan of an input. A task that fits nowhere stays short whatever it gets, but it can
+ * take the room of a minimum that does fit: when one is short, the plan is made again with
+ * those tasks after the minimums of the others, and kept if that leaves less missing.
  */
-export function schedule(input: ScheduleInput, alone = false): ScheduleResult {
+export function schedule(input: ScheduleInput): ScheduleResult {
+  const plan = planOnce(input);
+  const lack = plan.impossible.size > 0 ? lackOf(plan) : 0;
+  if (lack === 0) return plan.result;
+  const yielding = planOnce(input, false, plan.impossible);
+  return lackOf(yielding) < lack ? yielding.result : plan.result;
+}
+
+const NONE: ReadonlySet<string> = new Set();
+
+/**
+ * One pass of the plan. `alone`: the check of a task that fits nowhere, which runs the plan
+ * with that task by itself and must not look for more of them. `last`: the tasks whose
+ * minimums are placed after all the others, and until then do not count as pending.
+ */
+function planOnce(input: ScheduleInput, alone = false, last = NONE): Planned {
   const { settings, now } = input;
   const slotMinutes = settings.slotMinutes;
   const frozen = input.frozen ?? [];
@@ -449,7 +486,7 @@ export function schedule(input: ScheduleInput, alone = false): ScheduleResult {
     groupKeys = { signature, keys, lists };
     return groupKeys;
   };
-  const needOf = (p: Prepared) => Math.max(0, p.min - p.done.minutes);
+  const needOf = (p: Prepared) => (last.has(p.task.id) ? 0 : Math.max(0, p.min - p.done.minutes));
   const isComplex = (p: Prepared) => !!(p.task.avoid?.length || p.task.validHours);
   // Tasks with the same id share what is placed: the tallies below need one owner each.
   const shared = counters.size !== prepared.length;
@@ -496,7 +533,7 @@ export function schedule(input: ScheduleInput, alone = false): ScheduleResult {
     const pending: { p: Prepared; need: number }[] = [];
     let complex = false;
     for (const p of prepared) {
-      const need = Math.max(0, p.min - p.done.minutes);
+      const need = needOf(p);
       if (need <= 0) continue;
       pending.push({ p, need });
       if (p.task.avoid?.length || p.task.validHours) complex = true;
@@ -666,7 +703,8 @@ export function schedule(input: ScheduleInput, alone = false): ScheduleResult {
     }
   };
 
-  for (const p of prepared) place(p, p.min, true);
+  for (const p of prepared) if (!last.has(p.task.id)) place(p, p.min, true);
+  for (const p of prepared) if (last.has(p.task.id)) place(p, p.min, true);
   for (const p of prepared) place(p, p.target, false);
 
   // The check of a task by itself only asks whether its minimum was reached.
@@ -679,7 +717,8 @@ export function schedule(input: ScheduleInput, alone = false): ScheduleResult {
       slack: 0,
       level: "ok" as const,
     }));
-    return { blocks: [], status, feasible: false, unresolvedLocations: [], meals: [] };
+    const result = { blocks: [], status, feasible: false, unresolvedLocations: [], meals: [] };
+    return { result, impossible: NONE, excused: NONE };
   }
 
   const blocks = collectBlocks(board);
@@ -687,11 +726,9 @@ export function schedule(input: ScheduleInput, alone = false): ScheduleResult {
   // its own: it must not make the others' time critical (it could use it, but no cut
   // would make it fit).
   const impossible = new Set<string>();
-  if (!alone) {
-    for (const p of prepared) {
-      if (p.min - p.done.minutes <= 0) continue;
-      if (fitsNowhere(input, p.task)) impossible.add(p.task.id);
-    }
+  for (const p of prepared) {
+    if (p.min - p.done.minutes <= 0) continue;
+    if (fitsNowhere(input, p.task)) impossible.add(p.task.id);
   }
   // What does not count against the others: a task that fits nowhere, and a routine that
   // may fall behind.
@@ -750,14 +787,14 @@ export function schedule(input: ScheduleInput, alone = false): ScheduleResult {
   }
   blocks.sort((a, b) => a.start - b.start);
 
-  return {
+  const result = {
     blocks,
     status,
     feasible: status.every((s) => s.minDeficit === 0),
     unresolvedLocations: travel.unresolved,
-    // The check of a task by itself only looks at its status.
-    meals: alone ? [] : mealsOf(around, input),
+    meals: mealsOf(around, input),
   };
+  return { result, impossible, excused };
 }
 
 /**
