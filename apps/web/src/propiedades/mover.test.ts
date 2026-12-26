@@ -2,14 +2,14 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { demoData, TIMEZONE } from "../demo.js";
-import { pruebasData } from "../demoPruebas.js";
+import { DEMO_KIND_KEY, pruebasData } from "../demoPruebas.js";
 import { dropTarget, keyboardLanding, nearestFree } from "../drag.js";
 import { addDays, localParts, type PlanBlock, weekdayOf, zonedInstant } from "../engine.js";
 import { lanes } from "../lanes.js";
 import type { AppData, AppTask } from "../model.js";
 import { moveBounds, moveRefusal, pinRefusal } from "../moveBounds.js";
 import { isPinned, isRoutine, wakingDay } from "../planning.js";
-import { reducer } from "../store.js";
+import { loadDemo, reducer } from "../store.js";
 import { NOW } from "./kitE.js";
 
 const SLOW = 60_000;
@@ -343,8 +343,9 @@ describe("el plan de hoy y el de la demo", () => {
     SLOW,
   );
 
-  // Known gap: loaded on a Thursday the Gym gets nothing that week (Sunday from 18:00 has no
-  // room left either, which is expected).
+  // Not on a Thursday: this plans the bare data, without the history the app seeds when it loads
+  // the demo, and that history is where Wednesday's Gym is (the next property loads it that way).
+  // Sunday from 18:00 has no room left, which is expected.
   const loadArb = fc
     .integer({ min: 0, max: 6 * 48 + 35 })
     .filter((halves) => halves < 3 * 48 || halves >= 4 * 48);
@@ -364,6 +365,31 @@ describe("el plan de hoy y el de la demo", () => {
         }),
         { numRuns: 20 },
       );
+    },
+    SLOW,
+  );
+
+  it(
+    "la Demo de pruebas abierta como la abre la app tiene un Gym en la semana, también un jueves",
+    () => {
+      localStorage.setItem(DEMO_KIND_KEY, "pruebas");
+      const anyTime = fc.integer({ min: 0, max: 7 * 48 - 1 });
+      const thursday = fc.integer({ min: 3 * 48, max: 4 * 48 - 1 });
+      fc.assert(
+        fc.property(fc.oneof(anyTime, thursday), (halves) => {
+          const monday = zonedInstant(TIMEZONE, "2026-11-16", 0);
+          const now = monday + halves * 30 * 60_000;
+          const data = replanned(loadDemo(now), now);
+          const gym = data.activities.find((a) => a.name === "Gym")?.id;
+          const sunday = zonedInstant(TIMEZONE, "2026-11-23", 0);
+          const mine = data.plan.filter(
+            (b) => b.activityId === gym && b.start >= monday && b.start < sunday,
+          );
+          expect(mine.length).toBeGreaterThan(0);
+        }),
+        { numRuns: 20 },
+      );
+      localStorage.removeItem(DEMO_KIND_KEY);
     },
     SLOW,
   );
