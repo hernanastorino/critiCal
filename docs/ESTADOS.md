@@ -4,6 +4,7 @@ Qué estados tiene cada cosa, qué los cambia y qué no puede pasar nunca. La fu
 
 - **Explícita**: el estado está escrito en un campo (`status`, `origin`…). **Implícita**: sale de combinar campos, ids o el reloj.
 - Cada invariante tiene un código (`T1`, `P1`…) que usan las pruebas y los issues. **Si cambiás una transición, cambiá su tabla en el mismo PR.**
+- Reglas generales con entradas al azar: [`PROPIEDADES.md`](PROPIEDADES.md).
 - Las pruebas de las invariantes: `maquinasDeEstado.test.ts`, que incluye secuencias al azar, y `connectedCarreras.test.tsx`, más las de `apps/web/api`.
 
 ## 1. Fallas encontradas y arregladas (2026-12-25)
