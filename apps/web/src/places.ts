@@ -201,17 +201,28 @@ function dropClaimedSpots(data: AppData): AppData {
   return kept.length === spots.length ? data : { ...data, spots: kept };
 }
 
-/** A saved place (other than `exceptId`) already called `name`, ignoring case and accents. */
-export const nameTaken = (places: readonly Place[], name: string, exceptId?: string) => {
-  const key = spotKey(name);
-  return !!key && places.some((p) => p.id !== exceptId && spotKey(p.name) === key);
-};
-
 /** A name or alias with no case, spaces or invisible characters, to tell if two are the same. */
 const aliasKey = (text: string) => spotKey(stripInvisible(text)).replace(/\s/g, "");
 
 /** Whether two names are the same for the app (case, spaces and invisible characters aside). */
 export const sameName = (a: string, b: string) => !!aliasKey(a) && aliasKey(a) === aliasKey(b);
+
+/**
+ * The saved place (other than `exceptId`) that already goes by `name`: the one called that
+ * (ignoring case and accents), else one with it among its aliases.
+ */
+export function placeNamed(places: readonly Place[], name: string, exceptId?: string) {
+  const key = spotKey(name);
+  if (!key) return undefined;
+  const others = places.filter((p) => p.id !== exceptId);
+  return (
+    others.find((p) => spotKey(p.name) === key) ??
+    others.find((p) => p.aliases.some((a) => sameName(a, name)))
+  );
+}
+
+export const nameTaken = (places: readonly Place[], name: string, exceptId?: string) =>
+  placeNamed(places, name, exceptId) !== undefined;
 
 /** The first of the comma-separated `aliases` that another place already has as name or alias. */
 export const aliasTaken = (places: readonly Place[], aliases: string, exceptId?: string) =>

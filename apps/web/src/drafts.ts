@@ -24,6 +24,11 @@ let scope = "demo";
 const storeKey = () => `${STORE}:${scope}`;
 const pageKey = () => `critical.settingsPage:${scope}`;
 
+/** Which form of Lugares is open: kept so what is typed in it finds it again, nothing typed by itself. */
+const OPEN_PLACE = ["places:editing", "places:from"];
+/** A key of Ajustes whose draft is something typed and not saved. */
+const isTyped = (key: string) => !key.startsWith(SHEET_PREFIX) && !OPEN_PLACE.includes(key);
+
 const isEntry = (e: unknown): e is Entry =>
   typeof e === "object" && e !== null && !Array.isArray(e) && "value" in e && "base" in e;
 
@@ -121,8 +126,7 @@ function preferencesEditorDrafted(): boolean {
 
 /** Whether something typed on this screen of Ajustes waits unsaved (a draft of unknown screen counts). */
 export function hasPageDrafts(page: string): boolean {
-  for (const [k, e] of drafts)
-    if (!k.startsWith(SHEET_PREFIX) && (!e.page || e.page === page)) return true;
+  for (const [k, e] of drafts) if (isTyped(k) && (!e.page || e.page === page)) return true;
   return false;
 }
 
@@ -136,7 +140,7 @@ export function clearPageDrafts(page: string): void {
 
 /** Whether something typed in Ajustes waits unsaved. */
 export function hasSettingsDrafts(): boolean {
-  for (const k of drafts.keys()) if (!k.startsWith(SHEET_PREFIX)) return true;
+  for (const k of drafts.keys()) if (isTyped(k)) return true;
   return preferencesEditorDrafted();
 }
 
@@ -165,6 +169,12 @@ export function clearSettingsDrafts(): void {
   for (const k of [...drafts.keys()]) if (!k.startsWith(SHEET_PREFIX)) drafts.delete(k);
   if (preferencesEditorDrafted()) drafts.delete(`${SHEET_PREFIX}editor`);
   persist();
+}
+
+/** Forgets the open form of a place when nothing was typed in it: the list comes back. */
+export function closeIdlePlace(): void {
+  const open = drafts.get("places:editing")?.value as { id: string } | undefined;
+  if (open && !drafts.has(`place:${open.id}`)) dropDrafts("places:");
 }
 
 /** A stored draft of a sheet's form, if any. */

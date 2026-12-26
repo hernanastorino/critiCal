@@ -57,10 +57,6 @@ const dirtyArb = (base: fc.Arbitrary<string>) =>
 
 const newName = dirtyArb(fc.constantFrom("Química", "Cálculo II", "Gym", "química  ii"));
 
-// Known gap: «Materia» compares the typed text and saves the stripped one, so a name with an
-// invisible character can duplicate another. Its cases drop those characters.
-const visible = (s: string) => [...s].filter((c) => !INVISIBLES.includes(c)).join("");
-
 const NAME_DOORS = new Map<string, (name: string) => void>([
   [
     "Inicio de cuatrimestre",
@@ -88,7 +84,7 @@ const NAME_DOORS = new Map<string, (name: string) => void>([
     (name) => {
       open(<ActivitySettings />);
       openRow();
-      type("Nombre de la materia", visible(name));
+      type("Nombre de la materia", name);
       press(/^Guardar/);
     },
   ],
@@ -174,9 +170,8 @@ const placeName = dirtyArb(fc.constantFrom("Casa", "Facu", "Gym", "Club Náutico
 const aliasList = fc
   .array(fc.constantFrom("casa", "CASA", "Facu", "gym", "La Cancha", "fing", ""), { maxLength: 4 })
   .map((l) => l.join(", "));
-// Known gap: an address over the limit (a pasted draft) marks «Nombre», not «Dirección».
 const addressField = fc.oneof(
-  fc.constantFrom("", "Rivera 2500", "  ", "a".repeat(ADDRESS_MAX)),
+  fc.constantFrom("", "Rivera 2500", "  ", "a".repeat(ADDRESS_MAX), "a".repeat(ADDRESS_MAX + 1)),
   dirtyArb(fc.constant("")),
 );
 
@@ -188,12 +183,9 @@ function checkPlaces(d: AppData) {
     expect((p.address ?? "").length).toBeLessThanOrEqual(ADDRESS_MAX);
     const lower = p.aliases.map((a) => a.toLowerCase());
     expect(new Set(lower).size).toBe(lower.length);
-    // Known gap: a new name is only compared with other names, not with their aliases, so
-    // each place is checked against the ones added before it.
-    const earlier = places.slice(0, i);
-    const words = earlier.flatMap((o) => [o.name, ...o.aliases]);
+    const words = places.filter((_, j) => j !== i).flatMap((o) => [o.name, ...o.aliases]);
     expect(p.aliases.filter((a) => words.some((o) => samePlaceName(o, a)))).toEqual([]);
-    expect(earlier.filter((o) => samePlaceName(o.name, p.name))).toEqual([]);
+    expect(words.filter((o) => samePlaceName(o, p.name))).toEqual([]);
     expect(p.aliases.filter((a) => samePlaceName(a, p.name))).toEqual([]);
   }
 }
@@ -406,6 +398,24 @@ describe("editor de tareas", () => {
           expect(saved?.estimateMinutes).toBe(task.estimateMinutes);
         }),
         { numRuns: 15 },
+      );
+    },
+    SLOW,
+  );
+
+  it(
+    "«Puedo empezar» sin materia elegida, o con una nueva, no tumba el formulario",
+    () => {
+      const materia = fc.constantFrom("", "new");
+      const mode = fc.constantFrom("before", "in", "date", "now");
+      fc.assert(
+        fc.property(materia, mode, (picked, start) => {
+          open(<TaskEditor onClose={() => undefined} />);
+          type("Materia o actividad", picked);
+          type("Puedo empezar", start);
+          expect(field("Puedo empezar").value).toBe(start);
+        }),
+        { numRuns: 12 },
       );
     },
     SLOW,

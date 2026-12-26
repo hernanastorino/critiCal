@@ -92,6 +92,9 @@ export function withNewIds(d: AppData, fresh: () => string = newId): AppData {
     proposals: d.proposals.map(proposal),
     ...(d.pins && { pins: d.pins.map(placed) }),
     ...(d.places && { places: d.places.map((p) => ({ ...p, id: id(p.id) })) }),
+    ...(d.mealRuns && {
+      mealRuns: d.mealRuns.map((r) => ({ ...r, placeId: r.placeId && id(r.placeId) })),
+    }),
     ...(d.travelTimes && {
       travelTimes: d.travelTimes.map((t) => ({ ...t, from: id(t.from), to: id(t.to) })),
     }),

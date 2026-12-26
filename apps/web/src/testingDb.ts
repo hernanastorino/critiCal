@@ -92,6 +92,8 @@ export function dbClient(
       if ("code" in taken) return Promise.resolve(refused(taken.code));
       const { row } = taken;
       const at = rows.findIndex((r) => keyOf(table, r) === keyOf(table, row));
+      // One settings row per account (its primary key).
+      if (inserting && table === "settings" && at >= 0) return Promise.resolve(refused("23505"));
       if (at < 0) rows.push(row);
       else if (!ignore) rows.splice(at, 1, { ...rows.at(at), ...row });
     }

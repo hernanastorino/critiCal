@@ -85,6 +85,14 @@ export const ADDRESS_MAX = SPOT_TEXT_MAX;
 /** Longest text of the «Alias» field (all of them, with their commas). */
 export const ALIASES_FIELD_MAX = 500;
 
+// The rest of the CHECKs of `size_limits` a backup file could break: the database refuses
+// more aliases (of a materia or a place, together also `ALIASES_FIELD_MAX`), a longer block
+// id or event of origin, or more parts in one record.
+export const ALIASES_MAX = 50;
+export const BLOCK_ID_MAX = 200;
+export const SOURCE_EVENT_ID_MAX = 1000;
+export const RECORD_UNITS_MAX = 1000;
+
 /**
  * Text without the characters that turn the writing direction (U+202A–U+202E, U+2066–U+2069):
  * pasted into a name they flip the text around it, the list and the notices that quote it.

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { mergeSettings, writeSettings } from "./settingsRow.js";
+import { dbClient } from "./testingDb.js";
 
 const row = (state: object, data: object = {}) => ({ data, state });
 const pin = (id: string, start: number) => ({ id, taskId: "t", start, end: start + 60 });
@@ -38,6 +39,20 @@ describe("mergeSettings (docs/ESTADOS.md, S1 y L1)", () => {
       row({ pins: [pin("suyo", 130), pin("otro", 500)] }),
     );
     expect(merged.state).toEqual({ pins: [pin("otro", 500), pin("mio", 100)] });
+  });
+
+  it("sin fila todavía, dos dispositivos que la crean a la vez no se pisan", async () => {
+    const db = dbClient("u");
+    const base = row({}, { slotMinutes: 30 });
+    const one = row({ freeTimeUntil: 5 }, { slotMinutes: 30 });
+    const other = row({ preferences: { holidaysOff: true } }, { slotMinutes: 15 });
+    const errors = await Promise.all(
+      [one, other].map((mine) => writeSettings(db.client, mine, base)),
+    );
+    expect(errors).toEqual([null, null]);
+    expect(db.rows("settings")).toMatchObject([
+      row({ freeTimeUntil: 5, preferences: { holidaysOff: true } }, { slotMinutes: 15 }),
+    ]);
   });
 
   it("una lectura que no contesta cuenta como sin conexión, y no traba los guardados", async () => {

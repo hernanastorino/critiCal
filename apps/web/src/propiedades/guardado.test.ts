@@ -892,7 +892,7 @@ async function theirEdit(w: World, op: Op["op"]) {
     w.gone = true;
   }
   if (op === "theirSetting") {
-    const row = w.tables.get("settings")?.at(0) ?? {};
+    const row = w.tables.get("settings")?.at(0) ?? { data: startData().settings, state: {} };
     w.margin = 20 + w.n;
     const data = { ...(row.data as object), travelMarginMinutes: w.margin };
     await w.other.from("settings").upsert({ ...row, data });
@@ -930,13 +930,14 @@ async function run(w: World, op: Op) {
   } else await theirEdit(w, op.op);
 }
 
-async function newWorld(delays: number[]): Promise<World> {
+/** `fresh`: an account with no settings row yet, so that either device may be the one to create it. */
+async function newWorld(delays: number[], fresh: boolean): Promise<World> {
   localStorage.clear();
   await clearLocal();
   const db = strictDb(ACCOUNT_A);
   await applyWrites(db.client, diffData(emptyData(), startData()));
-  // Known gap: with no settings row yet, two writers creating it at once overwrite each other.
-  await db.client.from("settings").upsert({ data: startData().settings, state: {} });
+  if (fresh) db.tables.set("settings", []);
+  else await db.client.from("settings").upsert({ data: startData().settings, state: {} });
   const net = { offline: false, delays, at: 0 };
   const app = await signedIn(slowClient(db.client, net));
   const expected = new Map(startData().tasks.map((t) => [t.id, t.title]));
@@ -950,20 +951,25 @@ const delays = fc.array(fc.nat(8), { minLength: 3, maxLength: 9 });
 describe("lo de este dispositivo y lo de otro, cruzados con recargas y cortes", () => {
   it("al final la base y la pantalla tienen los dos cambios, y lo borrado afuera no traba nada", async () => {
     await fc.assert(
-      fc.asyncProperty(delays, fc.array(ops, { minLength: 3, maxLength: 10 }), async (ms, list) => {
-        const w = await newWorld(ms);
-        for (const op of list) await run(w, op);
-        w.net.offline = false;
-        await wait(60);
-        await settle(w.app);
-        const want = Object.fromEntries(w.expected);
-        expect(titles(w.tables.get("tasks") ?? [])).toEqual(want);
-        expect(titles(w.app.data().tasks)).toEqual(want);
-        if (w.margin !== null) expect(w.app.data().settings.travelMarginMinutes).toBe(w.margin);
-        // What another device deleted is dropped, not reported as a change that failed.
-        expect(screen.queryByRole("alert")).toBeNull();
-        cleanup();
-      }),
+      fc.asyncProperty(
+        delays,
+        fc.array(ops, { minLength: 3, maxLength: 10 }),
+        fc.boolean(),
+        async (ms, list, fresh) => {
+          const w = await newWorld(ms, fresh);
+          for (const op of list) await run(w, op);
+          w.net.offline = false;
+          await wait(60);
+          await settle(w.app);
+          const want = Object.fromEntries(w.expected);
+          expect(titles(w.tables.get("tasks") ?? [])).toEqual(want);
+          expect(titles(w.app.data().tasks)).toEqual(want);
+          if (w.margin !== null) expect(w.app.data().settings.travelMarginMinutes).toBe(w.margin);
+          // What another device deleted is dropped, not reported as a change that failed.
+          expect(screen.queryByRole("alert")).toBeNull();
+          cleanup();
+        },
+      ),
       { numRuns: 18 },
     );
   }, 180_000);

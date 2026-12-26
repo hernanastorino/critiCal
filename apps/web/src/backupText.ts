@@ -26,16 +26,20 @@ function cleanTask(t: unknown): unknown {
     : task;
 }
 
-/** A place with its name, address and every alias cleaned. */
-function cleanPlace(p: unknown): unknown {
-  const place = cleanList([p], ["name", "address"]);
-  const one = Array.isArray(place) ? place.at(0) : p;
-  if (!isRec(one) || !Array.isArray(one.aliases)) return one;
+/** `x` with every alias cleaned. */
+function cleanAliases(x: unknown): unknown {
+  if (!isRec(x) || !Array.isArray(x.aliases)) return x;
   return {
-    ...one,
-    aliases: one.aliases.map((a) => (typeof a === "string" ? stripInvisible(a) : a)),
+    ...x,
+    aliases: x.aliases.map((a) => (typeof a === "string" ? stripInvisible(a) : a)),
   };
 }
+
+/** A materia with its name and every alias cleaned. */
+const cleanActivity = (a: unknown) => cleanAliases(cleanKey(a, "name"));
+
+/** A place with its name, address and every alias cleaned. */
+const cleanPlace = (p: unknown) => cleanAliases(cleanKey(cleanKey(p, "name"), "address"));
 
 /** The data of a backup with every title, name, topic, place, alias and address cleaned. */
 export function cleanBackupTexts(d: Rec): Rec {
@@ -44,7 +48,7 @@ export function cleanBackupTexts(d: Rec): Rec {
     if (d[key] !== undefined) out[key] = value;
   };
   set("events", cleanList(d.events, ["title", "location"]));
-  set("activities", cleanList(d.activities, ["name"]));
+  set("activities", Array.isArray(d.activities) ? d.activities.map(cleanActivity) : d.activities);
   set("calendars", cleanList(d.calendars, ["name"]));
   set("spots", cleanList(d.spots, ["text", "basis"]));
   set("tentativeSeen", cleanList(d.tentativeSeen, ["title"]));

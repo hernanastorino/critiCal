@@ -1,7 +1,7 @@
 import { type Dispatch, useEffect, useId, useRef, useState } from "react";
 import { useSync } from "../Connected.js";
 import { normalize } from "../calendars.js";
-import { dropDrafts, useDraft } from "../drafts.js";
+import { closeIdlePlace, dropDrafts, useDraft } from "../drafts.js";
 import { dayDate } from "../format.js";
 import { useFreshSave } from "../freshSave.js";
 import {
@@ -22,8 +22,8 @@ import {
   minutesBetween,
   nameTaken,
   type PlacePair,
+  placeNamed,
   sameName,
-  spotKey,
   tripPairs,
 } from "../places.js";
 import { computeTravel } from "../remote.js";
@@ -64,6 +64,8 @@ export function Places() {
   const { data, now, dispatch } = useStore();
   const sync = useSync();
   const places = data.places ?? [];
+  // Once, before the form is read: one left untouched does not come back (as in Rutinas).
+  useState(closeIdlePlace);
   const [held, setEditing] = useDraft<Place | null>("places:editing", () => null);
   // The id of the saved place the form was opened on (null: a new one).
   const [from, setFrom] = useDraft<string | null>("places:from", () => null);
@@ -593,30 +595,43 @@ function AliasTaken({ id, alias }: { id: string; alias?: string }) {
   );
 }
 
-/** What is wrong with the place form, if anything: the message under the name, and whether it blocks saving. */
+type PlaceField = "name" | "address" | "aliases";
+
+/** A message of the form, under the field it is about. */
+function FieldProblem({ id, text }: { id: string; text?: string }) {
+  return text ? (
+    <p className="meta problem" id={id} role="alert">
+      {text}
+    </p>
+  ) : null;
+}
+
+/** What is wrong with the place form, if anything: one message, said under its field, and whether it blocks saving. */
 function placeProblem(x: {
   form: { name: string; address: string; aliases: string };
   taken: boolean;
   aliasDup?: string;
   empty: boolean;
   tried: boolean;
-}): { problem: string | null; blocked: boolean; field: "name" | "address" | "aliases" } {
+}): { said: Partial<Record<PlaceField, string>>; blocked: boolean; field: PlaceField } {
   const { form, taken, aliasDup, empty, tried } = x;
   const longAlias = form.aliases.split(",").some((a) => a.trim().length > BACKUP_TEXT_MAX);
   // The fields stop at their limits as you type; a pasted or restored draft is checked here.
   const longName = form.name.trim().length > NAME_MAX;
   const longAddress = form.address.trim().length > ADDRESS_MAX;
   const blocked = !!(empty || taken || aliasDup || longAlias || longName || longAddress);
-  const messages: [boolean, string][] = [
-    [taken, "Ya tenés un lugar con ese nombre: elegí otro o editá ese."],
-    [longName, `El nombre tiene como máximo ${NAME_MAX} caracteres.`],
-    [longAddress, `La dirección tiene como máximo ${ADDRESS_MAX} caracteres.`],
-    [longAlias, `Cada alias tiene como máximo ${BACKUP_TEXT_MAX} caracteres.`],
-    [empty && (tried || form.name !== ""), "Poné un nombre para el lugar."],
+  // Top to bottom, as the fields are.
+  const messages: [boolean, PlaceField, string][] = [
+    [taken, "name", "Ya tenés un lugar con ese nombre: elegí otro o editá ese."],
+    [longName, "name", `El nombre tiene como máximo ${NAME_MAX} caracteres.`],
+    [empty && (tried || form.name !== ""), "name", "Poné un nombre para el lugar."],
+    [longAddress, "address", `La dirección tiene como máximo ${ADDRESS_MAX} caracteres.`],
+    [longAlias, "aliases", `Cada alias tiene como máximo ${BACKUP_TEXT_MAX} caracteres.`],
   ];
   // The first field, top to bottom, that stops the save: where the keyboard goes on «Guardar».
   const field = empty || taken || longName ? "name" : longAddress ? "address" : "aliases";
-  return { problem: messages.find(([on]) => on)?.[1] ?? null, blocked, field };
+  const found = messages.filter(([on]) => on).slice(0, 1);
+  return { said: Object.fromEntries(found.map(([, at, text]) => [at, text])), blocked, field };
 }
 
 function PlaceForm({
@@ -666,7 +681,7 @@ function PlaceForm({
   // A tap on a greyed «Guardar» says why; an empty name is only an error after that.
   const [tried, setTried] = useState(false);
   const empty = isBlank(name);
-  const { problem, blocked, field } = placeProblem({ form, taken, aliasDup, empty, tried });
+  const { said, blocked, field } = placeProblem({ form, taken, aliasDup, empty, tried });
   // Bus times are worked out from the addresses: without one there is nothing to compute.
   const noAddress = travelMode === "bus" && isBlank(address);
   const nameField = useRef<HTMLInputElement>(null);
@@ -722,14 +737,10 @@ function PlaceForm({
         maxLength={NAME_MAX}
         onChange={(e) => setName(e.target.value)}
         placeholder="Facu"
-        invalid={!!problem}
+        invalid={!!said.name}
         errorId={`taken-${place.id}`}
       />
-      {problem && (
-        <p className="meta problem" id={`taken-${place.id}`} role="alert">
-          {problem}
-        </p>
-      )}
+      <FieldProblem id={`taken-${place.id}`} text={said.name} />
       <TextField
         label="Dirección"
         help="Para calcular los tiempos de viaje."
@@ -739,7 +750,10 @@ function PlaceForm({
         onChange={(e) => setAddress(e.target.value)}
         placeholder="Julio Herrera y Reissig 565, Montevideo"
         describedBy={noAddress ? `address-${place.id}` : undefined}
+        invalid={!!said.address}
+        errorId={`long-address-${place.id}`}
       />
+      <FieldProblem id={`long-address-${place.id}`} text={said.address} />
       {noAddress && (
         <p className="meta problem" id={`address-${place.id}`}>
           Sin dirección no se puede calcular el viaje en ómnibus: poné la dirección de este lugar.
@@ -753,10 +767,12 @@ function PlaceForm({
         maxLength={ALIASES_FIELD_MAX}
         onChange={(e) => setAliases(e.target.value)}
         placeholder="FING, Facultad"
-        invalid={!!aliasDup}
+        invalid={!!(aliasDup || said.aliases)}
         errorId={`alias-taken-${place.id}`}
+        describedBy={said.aliases ? `long-alias-${place.id}` : undefined}
       />
       <AliasTaken id={`alias-taken-${place.id}`} alias={aliasDup} />
+      <FieldProblem id={`long-alias-${place.id}`} text={said.aliases} />
       <fieldset className="field mode-set">
         <legend>Cómo llegar ahí (por defecto)</legend>
         <div className="day-chips">
@@ -978,9 +994,7 @@ function SpotNaming({
   const [name, setName] = useState("");
   const taken = nameTaken(data.places ?? [], name);
   // «Abuela» is already a place: likely this very one, written another way.
-  const takenBy = taken
-    ? (data.places ?? []).find((p) => spotKey(p.name) === spotKey(name))
-    : undefined;
+  const takenBy = placeNamed(data.places ?? [], name);
   // Spaces or invisible characters only: «Guardar» stays off and says why.
   const blank = name !== "" && isBlank(name);
   const takenId = useId();

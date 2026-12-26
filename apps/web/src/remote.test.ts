@@ -280,7 +280,8 @@ describe("remote", () => {
       "upsert:task_units",
       "upsert:day_overrides",
       "upsert:plan_blocks",
-      "upsert:settings",
+      // No row yet: it is created, never written over one another device just made.
+      "insert:settings",
       "upsert:check_ins",
       "delete:task_units",
       "delete:plan_blocks",
