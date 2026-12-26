@@ -157,8 +157,10 @@ async function planCalendarOf(
   const { token, timeZone } = s;
   const { uid, user } = s.caller;
   const stored = await storedPlanCalendar(user);
-  const found = known ?? choosePlanCalendar(await listCalendars(token), stored).keep;
-  const plan = found ?? (await createPlan(token, timeZone));
+  const plan =
+    known ??
+    choosePlanCalendar(await listCalendars(token), stored).keep ??
+    (await createPlan(token, timeZone));
   if (stored !== plan.id) {
     const { error } = await user
       .from("settings")
