@@ -23,10 +23,13 @@ const steps = vi.hoisted(() => ({
   mirrorPlan: vi.fn(),
 }));
 vi.mock("./google-run.js", () => steps);
+const reported = vi.fn();
+vi.mock("./report.js", () => ({ report: (...a: unknown[]) => reported(...a) }));
 const icloud = vi.fn();
 vi.mock("../icloud-sync.js", () => ({ syncICloudFor: (...a: unknown[]) => icloud(...a) }));
 
 const { replan, serverSync } = await import("./replan.js");
+const { SyncError } = await import("./google-api.js");
 
 const now = Date.UTC(2026, 10, 4, 12);
 const env = { url: "u", publishable: "p", secret: "s", appUrl: "https://app" };
@@ -77,5 +80,26 @@ describe("server re-plan", () => {
     const r = await serverSync({ ...env, appUrl: undefined }, "u1", now);
     expect(r).toMatchObject({ google: false, icloud: true });
     expect(steps.mirrorPlan).not.toHaveBeenCalled();
+  });
+
+  it("reports a database failure around Google, not an access that was revoked", async () => {
+    stored.current = { ...demoData(now), plan: [] };
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    icloud.mockImplementation(async () => Response.json({ connected: false }));
+    reported.mockClear();
+    steps.openGoogle.mockRejectedValueOnce(new SyncError("token_refresh_failed", 400));
+    await serverSync(env, "u1", now);
+    expect(reported).not.toHaveBeenCalled();
+    const down = new Error("db down");
+    steps.openGoogle.mockRejectedValueOnce(down);
+    await serverSync(env, "u1", now);
+    expect(reported).toHaveBeenCalledWith(env, down, "google-sync");
+    // The last look for a disconnection, which only a sync with Google takes.
+    reported.mockClear();
+    steps.openGoogle.mockResolvedValueOnce({ token: "t" });
+    steps.importGoogle.mockResolvedValueOnce({ calendarIds: [], imported: 0 });
+    forget.mockRejectedValueOnce(down);
+    await serverSync(env, "u1", now);
+    expect(reported).toHaveBeenCalledWith(env, down, "google-sync");
   });
 });

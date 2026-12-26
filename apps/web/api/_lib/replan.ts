@@ -3,7 +3,9 @@ import { applyWrites, diffData, loadData } from "../../src/data.js";
 import type { AppData, Proposal } from "../../src/model.js";
 import { refresh } from "../../src/refresh.js";
 import { syncICloudFor } from "../icloud-sync.js";
+import { SyncError } from "./google-api.js";
 import { importGoogle, mirrorPlan, openGoogle, watchCalendars } from "./google-run.js";
+import { report } from "./report.js";
 import { actAs, type Caller, type Env, forgetIfDisconnected } from "./server.js";
 
 const sameConflicts = (a: Proposal, b: Proposal) =>
@@ -39,8 +41,10 @@ export async function serverSync(env: Env, uid: string, now = Date.now()): Promi
   const caller = await actAs(env, uid);
   let opened = false;
   try {
-    const google = await openGoogle(caller, env).catch((e) => {
+    const google = await openGoogle(caller, env).catch(async (e) => {
       console.warn("google token", e);
+      // A refused access is expected; a database that cannot be read is not.
+      if (!(e instanceof SyncError)) await report(env, e, "google-sync");
       return null;
     });
     let imported: Awaited<ReturnType<typeof importGoogle>> | undefined;
@@ -56,8 +60,9 @@ export async function serverSync(env: Env, uid: string, now = Date.now()): Promi
   } finally {
     // Google disconnected while this ran: nothing imported may stay behind.
     if (opened)
-      await forgetIfDisconnected(caller, "google").catch((e: unknown) => {
+      await forgetIfDisconnected(caller, "google").catch(async (e: unknown) => {
         console.warn("disconnected", e);
+        await report(env, e, "google-sync");
       });
     await caller.release?.().catch((e) => console.warn("release", e));
   }
