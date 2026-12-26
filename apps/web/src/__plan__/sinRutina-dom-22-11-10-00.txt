@@ -1,13 +1,13 @@
 {
   "blocks": "14d10c297fa1",
-  "status": "5bfa8ec52ae6",
+  "status": "e9415abf266a",
   "meals": "2154fd5c3a80",
   "feasible": false,
   "options": [
     "drop:gym:db929abe0e31",
     "use-free-time:d6e785c2d313",
-    "lower-minimum:parcial-calc:92e4dbc71577",
-    "proportional:634dc17d3678",
+    "lower-minimum:parcial-calc:3525757e8d54",
+    "proportional:59e1505c98be",
     "drop:parcial-calc:981aad9fcb16"
   ],
   "hasOptions": true,

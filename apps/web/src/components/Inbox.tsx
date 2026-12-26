@@ -42,6 +42,7 @@ import {
   DECISIONS_SHOWN_MS,
   earlyTripText,
   endOfDay,
+  inboxResult,
   MEAL_NAMES,
   mealOffers,
   onlyImpossibleLeft,
@@ -149,7 +150,7 @@ export function Inbox({
     missedMeals,
     dispatch,
   } = useStore();
-  const { result: plan } = useStore();
+  const plan = inboxResult(useStore().result);
   const offline = !!useSync()?.status.offline;
   const toast = useToast();
   const tz = data.settings.timezone;

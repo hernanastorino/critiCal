@@ -185,10 +185,7 @@ describe("rutinas", () => {
           sessions += mine;
           const lack = (task.sessionsPerWeek ?? 0) - mine;
           expect(lack).toBeGreaterThanOrEqual(0);
-          // Known gap: a routine that asks nothing more of this week has no row where to say what the
-          // next one lacks (planning.ts, `withMissing`). See docs/PROPIEDADES.md.
-          const row = status.get(task.id);
-          if (lack > 0 && row) expect(row.targetDeficit).toBeGreaterThan(0);
+          if (lack > 0) expect(status.get(task.id)?.targetDeficit).toBeGreaterThan(0);
           expect(mine).toBe(inWeek(only, task, next).length);
         }
       }),

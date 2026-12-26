@@ -218,7 +218,7 @@ export function blockStartOf(data: AppData, c: CheckIn): number {
 /** Minutes really worked on a task, from check-ins. */
 export function doneMinutes(data: AppData, taskId: string, since = 0): number {
   return standingCheckIns(data)
-    .filter((c) => c.taskId === taskId && blockStartOf(data, c) >= since)
+    .filter((c) => c.taskId === taskId && (since <= 0 || blockStartOf(data, c) >= since))
     .reduce((sum, c) => sum + c.minutesDone, 0);
 }
 
@@ -531,6 +531,16 @@ export function routineWorkBehind(data: AppData, now: number): PlanBlock[] {
 }
 
 /**
+ * What counts toward a delivery's minimum is what lowers «Faltan»: with parts, the parts done
+ * (by hand or by a record; minutes logged without parts move neither); without, the minutes
+ * logged.
+ */
+const minimumDone = (task: AppTask, logged: number): number =>
+  task.units.length > 0
+    ? task.units.filter((u) => !u.skipped && u.doneAt).reduce((n, u) => n + u.estimateMinutes, 0)
+    : logged;
+
+/**
  * What is left of each active task: its unmarked parts adjusted by the materia's learned
  * effort ratio (what the plan reserves, so «Faltan» and the calendar agree), or its estimate
  * minus what was logged. `weekAt`: an instant of the week the weekly habits are counted in (default `now`).
@@ -572,9 +582,7 @@ export function progress(data: AppData, now: number, weekAt = now): TaskProgress
         };
       }
       // Hours and check-ins are both block time, break included (SPEC §18.17).
-      const done = standingCheckIns(data)
-        .filter((c) => c.taskId === task.id)
-        .reduce((sum, c) => sum + c.minutesDone, 0);
+      const done = doneMinutes(data, task.id);
       const total = taskTotal(task);
       const capLeft = Math.max(0, total - done);
       // With parts, what is left is the parts still unmarked (left out ones are neither
@@ -589,14 +597,7 @@ export function progress(data: AppData, now: number, weekAt = now): TaskProgress
                 .reduce((sum, u) => sum + u.estimateMinutes, 0),
             )
           : capLeft;
-      // What counts toward the minimum is what lowers «Faltan»: with parts, the parts done
-      // (by hand or by a record; minutes logged without parts move neither); without, the minutes.
-      const doneMin =
-        task.units.length > 0
-          ? task.units
-              .filter((u) => !u.skipped && u.doneAt)
-              .reduce((n, u) => n + u.estimateMinutes, 0)
-          : done;
+      const doneMin = minimumDone(task, done);
       const ratio = task.units.length > 0 ? effortRatio(effort, task.activityId) : undefined;
       const left = ratio === undefined ? remaining : scaled(task, remaining, ratio);
       return {
@@ -1383,11 +1384,16 @@ export function scheduleInput(data: AppData, now: number, frozen: PlanBlock[]): 
   };
 }
 
+export interface PlanResult extends ScheduleResult {
+  /** What the Bandeja asks about, when it is not all of it (`inboxResult`). */
+  inbox?: ScheduleResult;
+}
+
 export interface Refresh {
   plan: PlanBlock[];
   proposal?: Proposal;
   input: ScheduleInput;
-  result: ScheduleResult;
+  result: PlanResult;
 }
 
 /**
@@ -1625,10 +1631,17 @@ function nextWeekRoutines(
   return { blocks, missing };
 }
 
-/** What the next week's routines could not place counts as missing, like anything that does not fit. */
-function withMissing(result: ScheduleResult, missing: Map<string, number>): ScheduleResult {
-  if (missing.size === 0) return result;
-  const status = result.status.map((s) => {
+const fits = (status: ScheduleResult["status"]) => status.every((s) => s.minDeficit === 0);
+
+/**
+ * What the next week's routines could not place counts as missing, like anything that does
+ * not fit. One that asks nothing more of this week has no status yet: it gets one.
+ */
+function withMissing(result: ScheduleResult, missing: Map<string, number>): PlanResult {
+  // A routine that fell behind is not reported as missing, so it is not why the plan fails
+  // to fit either: it fits when no minimum is left short, this week or the next.
+  if (missing.size === 0) return { ...result, feasible: fits(result.status) };
+  const lacking = (s: ScheduleResult["status"][number]) => {
     const m = missing.get(s.taskId) ?? 0;
     return m > 0
       ? {
@@ -1638,9 +1651,23 @@ function withMissing(result: ScheduleResult, missing: Map<string, number>): Sche
           level: "critical" as const,
         }
       : s;
-  });
-  return { ...result, status };
+  };
+  const known = new Set(result.status.map((s) => s.taskId));
+  const none = { scheduledMinutes: 0, minDeficit: 0, targetDeficit: 0, slack: 0 };
+  const added = [...missing.keys()]
+    .filter((taskId) => !known.has(taskId))
+    .map((taskId) => lacking({ taskId, ...none, level: "ok" }));
+  const own = result.status.map(lacking);
+  const status = [...own, ...added];
+  const inbox = { ...result, status: own, feasible: result.feasible || fits(own) };
+  return { ...result, status, feasible: fits(status), inbox };
 }
+
+/**
+ * The plan as the Bandeja asks about it: while this week fits, what only next week's
+ * routines lack is not asked until that week comes (SPEC §5).
+ */
+export const inboxResult = (result: PlanResult): ScheduleResult => result.inbox ?? result;
 
 /** When today's bedtime is, if an override sets it (as the planner reads it: at or before waking is after midnight). */
 function bedInstant(
@@ -1772,18 +1799,13 @@ export function refreshPlan(data: AppData, now: number): Refresh {
   const held = next.blocks.map((b) => ({ ...b, taskId: `${b.taskId}#next` }));
   const main = schedule({ ...input, frozen: [...keep, ...held] });
   const placed = main.blocks.filter((b) => !b.taskId.endsWith("#next"));
-  const settled = withMissing(
+  const result = withMissing(
     lateRoutines(data, {
       ...main,
       blocks: [...placed, ...next.blocks].sort((a, b) => a.start - b.start),
     }),
     next.missing,
   );
-  // A routine that fell behind is not reported as missing, so it is not why the plan fails
-  // to fit either: it fits when no minimum is left short.
-  const result = settled.feasible
-    ? settled
-    : { ...settled, feasible: settled.status.every((s) => s.minDeficit === 0) };
   const plan = [...past, ...result.blocks.map((b) => ({ ...b, frozen: undefined }))];
   if (conflicts.length === 0) return { plan, input, result };
 
@@ -1959,13 +1981,18 @@ function simulated(
     ...option,
     label: named,
     get result() {
-      real ??= settledPlan(after, from.now).result;
+      real ??= inboxResult(settledPlan(after, from.now).result);
       return real;
     },
   };
 }
 
+/** What a plan lacks of all it was asked. */
+const lackOf = (r: ScheduleResult) => r.status.reduce((sum, s) => sum + s.targetDeficit, 0);
+
 /**
+ * With every minimum met, «Usar tiempo libre» promises more of the targets: with no free
+ * time that helps, it would change nothing and is not offered.
  * «Quedarme con el mínimo» promises the targets are covered. When the cut cannot be made
  * in the tasks (with parts, what is left is measured by them, so a lower estimate changes
  * nothing), choosing it would only say «Listo» and leave the plan as it was: it is not
@@ -1976,6 +2003,8 @@ function keepsItsPromise(
   result: ScheduleResult,
   option: PlanOption,
 ): boolean {
+  if (option.kind === "use-free-time")
+    return !result.feasible || lackOf(option.result) < lackOf(result);
   if (option.kind !== "minimum-only") return true;
   // Tasks with no minimum are not cut (cutting them to 0 is «No hacer»).
   const cuttable = new Set(input.tasks.filter((t) => t.minRemainingMinutes > 0).map((t) => t.id));
@@ -2035,7 +2064,8 @@ function relaxRecommendations(
   if ((data.relaxContextUntil ?? 0) > now) return [];
   const until = endOfDay(data.settings.timezone, now);
   const relaxedData = { ...data, relaxContextUntil: until };
-  const plan = refreshPlan(relaxedData, now);
+  const { input, result: planned } = refreshPlan(relaxedData, now);
+  const relaxed = inboxResult(planned);
   const free = (r: ScheduleResult) =>
     r.blocks
       .filter((b) => b.soft && !b.frozen)
@@ -2044,9 +2074,9 @@ function relaxRecommendations(
     r.status
       .filter((s) => !impossible.includes(s.taskId))
       .reduce((sum, s) => sum + s.targetDeficit, 0);
-  const savedFree = Math.round(free(result) - free(plan.result));
-  const savedDeficit = Math.round(lack(result) - lack(plan.result));
-  const fixes = !result.feasible && plan.result.feasible;
+  const savedFree = Math.round(free(result) - free(relaxed));
+  const savedDeficit = Math.round(lack(result) - lack(relaxed));
+  const fixes = !result.feasible && relaxed.feasible;
   const reasons = [
     ...(fixes ? ["llegás a todos los mínimos"] : []),
     ...(savedFree > 0 ? [`te ahorrás ${hours(savedFree)} de tiempo libre`] : []),
@@ -2057,18 +2087,19 @@ function relaxRecommendations(
     {
       id: "relax-context",
       message: `Si mezclás más materias por día, ${joinList(reasons)}.`,
-      input: plan.input,
-      result: plan.result,
+      input,
+      result: relaxed,
     },
   ];
 }
 
 export function decisions(
   input: ScheduleInput,
-  result: ScheduleResult,
+  planned: PlanResult,
   /** With the user's data, the options are checked to do what they say. */
   from?: { data: AppData; now: number },
 ): Decisions {
+  const result = inboxResult(planned);
   const impossible = result.feasible ? [] : selfShort(input, result);
   const offered = result.feasible
     ? targetOptions(input, result)
@@ -2298,14 +2329,7 @@ function estimateAfter(task: AppTask, old: Task, next: Task) {
 
 /** The stored minimum that leaves what the option previewed (what was done counts in it). */
 function minimumAfter(data: AppData, task: AppTask, next: Task): number {
-  const done =
-    task.kind === "habit"
-      ? 0
-      : Math.ceil(
-          standingCheckIns(data)
-            .filter((c) => c.taskId === task.id)
-            .reduce((s, c) => s + c.minutesDone, 0),
-        );
+  const done = task.kind === "habit" ? 0 : Math.ceil(minimumDone(task, doneMinutes(data, task.id)));
   // Quarter hours (as the sliders): the minimum down.
   const exact = Math.round(next.minRemainingMinutes) + done;
   const minimum = floorStep(exact) || exact;
