@@ -8,11 +8,13 @@ vi.mock("../../src/data.js", async (original) => ({
   loadData: async () => stored.current,
   applyWrites: async (_client: unknown, w: unknown) => writes(w),
 }));
+const forget = vi.fn().mockResolvedValue(false);
 const release = vi.fn(async () => {});
 const caller = { uid: "u1", user: {}, admin: {}, release };
 vi.mock("./server.js", async (original) => ({
   ...(await original<typeof import("./server.js")>()),
   actAs: async () => caller,
+  forgetIfDisconnected: (...a: unknown[]) => forget(...a),
 }));
 const steps = vi.hoisted(() => ({
   openGoogle: vi.fn(),
@@ -60,6 +62,8 @@ describe("server re-plan", () => {
     writes.mockImplementation(() => order.push("replan"));
     const r = await serverSync(env, "u1", now);
     expect(order).toEqual(["open", "import", "watch", "icloud", "replan", "mirror"]);
+    // Last of all, in case Google was disconnected meanwhile.
+    expect(forget).toHaveBeenCalledWith(caller, "google");
     expect(release).toHaveBeenCalled();
     expect(r).toMatchObject({ google: true, icloud: false });
   });

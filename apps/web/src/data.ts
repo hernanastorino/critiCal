@@ -16,6 +16,7 @@ import type {
   Spot,
   TravelTime,
 } from "./model.js";
+import { writeSettings } from "./settingsRow.js";
 import { habitsAsRoutines } from "./subjects.js";
 
 // Database rows <-> AppData. No browser globals: the server functions use it too.
@@ -73,6 +74,7 @@ export const overrideOf = (o: Row): DayOverride => ({
   date: o.date as string,
   wake: (o.wake as number) ?? undefined,
   bed: (o.bed as number) ?? undefined,
+  asWeekday: (o.as_weekday as number | null) ?? undefined,
 });
 
 export const blockOf = (b: Row, activityId: string): PlanBlock => ({
@@ -565,7 +567,8 @@ const changed = <T extends { id: string }>(before: T[], after: T[]) => {
 };
 
 export interface Writes {
-  upserts: { table: string; rows: Row[] }[];
+  /** `base`: for `settings`, the row as this copy knew it, to write only what it changed. */
+  upserts: { table: string; rows: Row[]; base?: Row }[];
   deletes: { table: string; ids: string[] }[];
   inserts: { table: string; rows: Row[] }[];
 }
@@ -625,93 +628,42 @@ export const isPermanent = (e: unknown) =>
   !!e &&
   /^(2[23][0-9A-Z]{3}|42501)$/.test(String((e as { code?: unknown }).code));
 
+/** What the `settings` row keeps of the app's data. */
+const settingsOf = (d: AppData): Row => ({
+  data: d.settings,
+  state: {
+    proposals: d.proposals,
+    freeTimeUntil: d.freeTimeUntil,
+    relaxContextUntil: d.relaxContextUntil,
+    preferences: d.preferences,
+    applied: d.applied,
+    pins: d.pins,
+    noTravel: d.noTravel,
+    spots: d.spots,
+    eventTravel: d.eventTravel,
+    tripModes: d.tripModes,
+    tripMinutes: d.tripMinutes,
+    mealChoices: d.mealChoices,
+    mealsFrozenThrough: d.mealsFrozenThrough,
+    notSubjects: d.notSubjects,
+    removedSubjects: d.removedSubjects,
+    subjectChoices: d.subjectChoices,
+    routineSplits: d.routineSplits,
+    movedEvents: d.movedEvents,
+    tentativeSeen: d.tentativeSeen,
+    tentativeHoldUntil: d.tentativeHoldUntil,
+    planHistory: d.planHistory,
+  } satisfies State,
+});
+
 export function diffData(prev: AppData, next: AppData): Writes {
   const upserts: Writes["upserts"] = [];
   const inserts: Writes["inserts"] = [];
   const deletes: Writes["deletes"] = [];
 
-  const settingsChanged =
-    JSON.stringify([
-      prev.settings,
-      prev.proposals,
-      prev.freeTimeUntil,
-      prev.relaxContextUntil,
-      prev.preferences,
-      prev.applied,
-      prev.pins,
-      prev.noTravel,
-      prev.spots,
-      prev.eventTravel,
-      prev.tripModes,
-      prev.tripMinutes,
-      prev.mealChoices,
-      prev.mealsFrozenThrough,
-      prev.notSubjects,
-      prev.removedSubjects,
-      prev.subjectChoices,
-      prev.routineSplits,
-      prev.movedEvents,
-      prev.tentativeSeen,
-      prev.tentativeHoldUntil,
-      prev.planHistory,
-    ]) !==
-    JSON.stringify([
-      next.settings,
-      next.proposals,
-      next.freeTimeUntil,
-      next.relaxContextUntil,
-      next.preferences,
-      next.applied,
-      next.pins,
-      next.noTravel,
-      next.spots,
-      next.eventTravel,
-      next.tripModes,
-      next.tripMinutes,
-      next.mealChoices,
-      next.mealsFrozenThrough,
-      next.notSubjects,
-      next.removedSubjects,
-      next.subjectChoices,
-      next.routineSplits,
-      next.movedEvents,
-      next.tentativeSeen,
-      next.tentativeHoldUntil,
-      next.planHistory,
-    ]);
-  if (settingsChanged) {
-    upserts.push({
-      table: "settings",
-      rows: [
-        {
-          data: next.settings,
-          state: {
-            proposals: next.proposals,
-            freeTimeUntil: next.freeTimeUntil,
-            relaxContextUntil: next.relaxContextUntil,
-            preferences: next.preferences,
-            applied: next.applied,
-            pins: next.pins,
-            noTravel: next.noTravel,
-            spots: next.spots,
-            eventTravel: next.eventTravel,
-            tripModes: next.tripModes,
-            tripMinutes: next.tripMinutes,
-            mealChoices: next.mealChoices,
-            mealsFrozenThrough: next.mealsFrozenThrough,
-            notSubjects: next.notSubjects,
-            removedSubjects: next.removedSubjects,
-            subjectChoices: next.subjectChoices,
-            routineSplits: next.routineSplits,
-            movedEvents: next.movedEvents,
-            tentativeSeen: next.tentativeSeen,
-            tentativeHoldUntil: next.tentativeHoldUntil,
-            planHistory: next.planHistory,
-          },
-        },
-      ],
-    });
-  }
+  const [was, is] = [settingsOf(prev), settingsOf(next)];
+  if (JSON.stringify(was) !== JSON.stringify(is))
+    upserts.push({ table: "settings", rows: [is], base: was });
 
   const acts = changed(prev.activities, next.activities);
   if (acts.length) {
@@ -837,10 +789,17 @@ export function diffData(prev: AppData, next: AppData): Writes {
   const overrides = next.overrides.filter(
     (o) => JSON.stringify(prev.overrides.find((p) => p.date === o.date)) !== JSON.stringify(o),
   );
+  // «como un domingo»: named only by who uses it (or took it off).
+  const asDay = [...overrides, ...prev.overrides].some((o) => o.asWeekday !== undefined);
   if (overrides.length) {
     upserts.push({
       table: "day_overrides",
-      rows: overrides.map((o) => ({ date: o.date, wake: o.wake ?? null, bed: o.bed ?? null })),
+      rows: overrides.map((o) => ({
+        date: o.date,
+        wake: o.wake ?? null,
+        bed: o.bed ?? null,
+        ...(asDay && { as_weekday: o.asWeekday ?? null }),
+      })),
     });
   }
   const keptDays = new Set(next.overrides.map((o) => o.date));
@@ -969,7 +928,6 @@ async function deleteIn(
 
 /** Parents first: activities â†’ tasks â†’ units/blocks. */
 const WRITE_ORDER = [
-  "settings",
   "calendars",
   "activities",
   "tasks",
@@ -979,12 +937,20 @@ const WRITE_ORDER = [
   "travel_times",
   "meal_runs",
   "plan_blocks",
+  // Read first and merged with what the others wrote: it waits for the rest, not the rest for it.
+  "settings",
 ];
+
+async function writeRows(client: SupabaseClient, u: Writes["upserts"][number]) {
+  const row = u.rows.at(0);
+  if (u.base && row) return { error: await writeSettings(client, row, u.base) };
+  return client.from(u.table).upsert(u.rows);
+}
 
 export async function applyWrites(client: SupabaseClient, w: Writes): Promise<void> {
   for (const table of WRITE_ORDER) {
     for (const u of w.upserts.filter((x) => x.table === table)) {
-      const { error } = await client.from(table).upsert(u.rows);
+      const { error } = await writeRows(client, u);
       if (error) throw error;
     }
   }
@@ -1040,16 +1006,19 @@ export async function applyWritesEach(
   w: Writes,
 ): Promise<{ table: string; row: Row; error: unknown }[]> {
   const refused: { table: string; row: Row; error: unknown }[] = [];
-  const each = async (table: string, rows: Row[], options?: object) => {
+  const each = async (table: string, rows: Row[], options?: object, base?: Row) => {
     for (const row of rows) {
-      const { error } = await client.from(table).upsert([row], options);
+      const { error } = base
+        ? await writeRows(client, { table, rows: [row], base })
+        : await client.from(table).upsert([row], options);
       if (!error) continue;
       if (!isPermanent(error)) throw error;
       refused.push({ table, row, error });
     }
   };
   for (const table of WRITE_ORDER)
-    for (const u of w.upserts.filter((x) => x.table === table)) await each(table, u.rows);
+    for (const u of w.upserts.filter((x) => x.table === table))
+      await each(table, u.rows, undefined, u.base);
   for (const i of w.inserts)
     await each(i.table, i.rows, { onConflict: "id", ignoreDuplicates: true });
   // Deletes have nothing the database could refuse but the network.

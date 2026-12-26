@@ -108,6 +108,7 @@ export interface AppTask {
   /**
    * Set with endedAt when the import dropped it (its event stopped being an evaluation).
    * Still equal to endedAt: the user has not touched it since, so it may come back.
+   * On an active task: the user recovered it, so it stays even without its event.
    */
   autoDroppedAt?: number;
   /**
@@ -285,7 +286,7 @@ export interface AppData {
   movedEvents?: { eventId: string; from: number; start: number; end: number }[];
   /** Upcoming tentative events last seen, to notice one that falls through. */
   tentativeSeen?: { id: string; title: string; start: number; end: number }[];
-  /** A plan B was turned down: today's blocks stay as they are until then (end of day). */
+  /** A plan B or a rearrangement was turned down: today's blocks stay as they are until then (end of day). */
   tentativeHoldUntil?: number;
   /** What the plan looked like before each reorganization, newest last (up to 20). */
   planHistory?: PlanVersion[];

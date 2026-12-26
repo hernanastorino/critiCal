@@ -825,7 +825,9 @@ function apply(data: AppData, action: Action): AppData {
           {
             ...data,
             tasks: data.tasks.map((t) =>
-              t.id === action.taskId ? { ...t, status: action.status } : t,
+              // An active task has no end. `autoDroppedAt` stays: it tells the import that
+              // the person wants it although its event is gone.
+              t.id === action.taskId ? { ...t, status: action.status, endedAt: undefined } : t,
             ),
           },
           now,
@@ -896,10 +898,9 @@ function apply(data: AppData, action: Action): AppData {
         ...data,
         plan: data.plan.filter((b) => !p.conflicts.includes(b.id)),
         proposals: data.proposals.filter((x) => x.id !== p.id),
-        // No to a plan B: today keeps its blocks for the rest of the day.
-        ...(p.id.startsWith("tentative@")
-          ? { tentativeHoldUntil: endOfDay(data.settings.timezone, now) }
-          : {}),
+        // No to a plan B or to a rearrangement: today keeps its blocks for the rest of the
+        // day, or the next refresh would apply what was just turned down.
+        tentativeHoldUntil: endOfDay(data.settings.timezone, now),
       };
     }
     case "applyOption": {
@@ -1081,7 +1082,7 @@ function apply(data: AppData, action: Action): AppData {
           ...t,
           estimateMinutes: d.estimate,
           minMinutes: d.min,
-          status: action.taskId ? ("active" as const) : t.status,
+          ...(action.taskId ? { status: "active" as const, endedAt: undefined } : {}),
         };
       });
       return refresh({ ...data, tasks }, now);

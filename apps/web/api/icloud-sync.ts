@@ -18,6 +18,7 @@ import {
   type Caller,
   deleteByExternalId,
   type Env,
+  forgetIfDisconnected,
   json,
   pruneCalendars,
   readBody,
@@ -47,6 +48,26 @@ export async function handle(req: Request, env: Env): Promise<Response> {
 export async function syncICloudFor(
   caller: Caller,
   body: Record<string, unknown> = {},
+): Promise<Response> {
+  const opened = { done: false };
+  const res = await run(caller, body, opened);
+  if (!opened.done) return res;
+  try {
+    // Disconnected from another screen while it ran: nothing imported may stay behind.
+    const gone = await forgetIfDisconnected(caller, "icloud");
+    return gone ? json({ connected: false, error: "not_connected" }) : res;
+  } catch (e) {
+    console.error(e);
+    await report(readEnv(), e, "icloud-sync");
+    return res;
+  }
+}
+
+/** `opened.done`: the account's calendars were reached, so there may be imported data. */
+async function run(
+  caller: Caller,
+  body: Record<string, unknown>,
+  opened: { done: boolean },
 ): Promise<Response> {
   const { uid, user, admin } = caller;
   try {
@@ -102,6 +123,7 @@ export async function syncICloudFor(
       });
       if (error) throw error;
     }
+    opened.done = true;
 
     const timeZone = await timeZoneOf(user);
     const now = Date.now();

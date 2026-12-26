@@ -1691,6 +1691,19 @@ function lateRoutines(data: AppData, result: ScheduleResult): ScheduleResult {
   };
 }
 
+/**
+ * The blocks without the ones on top of another. Two writers (two devices, or one and the
+ * server) that re-plan at once leave the blocks of both plans in the database: the one that
+ * starts first stays, the same on every device, and the other is planned again.
+ */
+function apart(blocks: PlanBlock[], now: number): PlanBlock[] {
+  const kept: PlanBlock[] = [];
+  const order = (a: PlanBlock, b: PlanBlock) =>
+    Number(b.start <= now) - Number(a.start <= now) || a.start - b.start || (a.id < b.id ? -1 : 1);
+  for (const b of [...blocks].sort(order)) if (!kept.some((k) => overlaps(k, b))) kept.push(b);
+  return kept.length === blocks.length ? blocks : kept;
+}
+
 export function refreshPlan(data: AppData, now: number): Refresh {
   const tz = data.settings.timezone;
   const todayEnd = endOfDay(tz, now);
@@ -1700,7 +1713,8 @@ export function refreshPlan(data: AppData, now: number): Refresh {
   const today = data.plan.filter((b) => b.end > now && b.start < todayEnd && active.has(b.taskId));
   // Blocks the user placed by hand stay exactly where they are.
   const pins = (data.pins ?? []).filter((b) => b.end > now && active.has(b.taskId));
-  const unpinned = today.filter((b) => !isPinned(b) && !pins.some((p) => overlaps(p, b)));
+  const loose = today.filter((b) => !isPinned(b) && !pins.some((p) => overlaps(p, b)));
+  const unpinned = apart(loose, now);
   // Days kept for another materia's exam count as taken, like a busy event (also for
   // blocks of tasks with nothing left to plan).
   const kept = keptDays(data, now);
