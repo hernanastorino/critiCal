@@ -171,6 +171,44 @@ describe("sincronizar con Google", () => {
   });
 });
 
+/** The stored «📚 Plan» calendar and the events it holds. */
+const inUse = (w: World, id: string) => ({
+  calendar: w.google.calendars.some((c) => c.id === id),
+  events: (w.google.events.get(id) ?? []).map((e) => e.id),
+});
+
+describe("una lectura de la base que falla", () => {
+  it("no toca el «📚 Plan» en uso ni sus eventos, haya los calendarios Plan que haya", {
+    timeout: 60_000,
+  }, async () => {
+    const reads = new Set<string>();
+    await fc.assert(
+      fc.asyncProperty(account, fc.nat(2), fc.nat(20), async (a, stored, pick) => {
+        const plans = Math.max(1, a.plans);
+        const picked = { ...a, plans, storedPlan: stored % plans };
+        const isRead = (op: string) => op === "select";
+        holder.world = googleWorld(picked);
+        await sync();
+        const total = world().log.filter((c) => isRead(c.op)).length;
+        const w = googleWorld(picked);
+        holder.world = w;
+        let seen = 0;
+        w.before = (c) => {
+          if (!isRead(c.op) || seen++ !== pick % total) return false;
+          reads.add(c.target);
+          return true;
+        };
+        const plan = `plan${picked.storedPlan}`;
+        const before = inUse(w, plan);
+        await sync();
+        expect(inUse(w, plan)).toEqual(before);
+      }),
+      { numRuns: 120 },
+    );
+    expect([...reads].sort()).toEqual(["calendar_events", "plan_blocks", "settings"]);
+  });
+});
+
 describe("un evento borrado mientras se sincroniza", () => {
   // PRs: #51
   it("borrarlo de nuevo cuenta como hecho", { timeout: 60_000 }, async () => {

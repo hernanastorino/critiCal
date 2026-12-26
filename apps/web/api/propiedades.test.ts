@@ -94,37 +94,35 @@ interface Scenario {
   send: () => Promise<Response>;
   /** Only faults in these calls are in play (by default, all but Auth's own lookup). */
   only?: string[];
-  /** Known gap: the current code ignores these failures (see docs/PROPIEDADES.md). */
+  /** Failures that do not matter here: the outcome is the same without that answer. */
   ignored?: string[];
+  /** Failures that are reported while the request goes on and answers as usual. */
+  reportedOnly?: string[];
+  /** What this scenario's world has that the usual one does not. */
+  prepare?: (w: World) => void;
 }
 
+/** The stored id of the «📚 Plan» calendar, which the usual world has as «plan». */
+const storedPlan = (id: string | null) => (w: World) => {
+  w.tables.set("settings", [{ user_id: "u1", data: {}, google_plan_calendar: id }]);
+};
+
+/** Only the cron needs the address, and it keeps the one it had. */
+const GOOGLE_SYNC = { reportedOnly: ["rpc register_app_url"] };
+
 const SCENARIOS: Scenario[] = [
-  {
-    name: "google-sync",
+  { name: "google-sync", send: () => google.handle(post({}), env), ...GOOGLE_SYNC },
+  // The Plan in use is not the first one listed, and then none is stored yet.
+  ...[storedPlan("plan-dup"), storedPlan(null)].map((prepare, i) => ({
+    name: `google-sync, Plan ${i}`,
     send: () => google.handle(post({}), env),
-    // Known gap: none of these is looked at. The first four can lose or garble data (see docs/PROPIEDADES.md);
-    // the rest is watch bookkeeping the cron makes up for.
-    ignored: [
-      "select settings",
-      "upsert settings",
-      "upsert calendars",
-      "select calendar_events",
-      "select plan_blocks",
-      "insert google_channels",
-      "delete google_channels",
-      "rpc register_app_url",
-    ],
-  },
-  {
-    name: "icloud-sync",
-    send: () => icloud.handle(post({}), env),
-    // Known gap: without the zone Montevideo is assumed, without the stored list nothing is pruned.
-    ignored: ["select settings", "select calendar_events"],
-  },
+    prepare,
+    ...GOOGLE_SYNC,
+  })),
+  { name: "icloud-sync", send: () => icloud.handle(post({}), env) },
   {
     name: "icloud connect",
     send: () => icloud.handle(post({ action: "connect", appleId: "a", appPassword: "b" }), env),
-    ignored: ["select settings", "select calendar_events"],
   },
   { name: "icloud disconnect", send: () => icloud.handle(post({ action: "disconnect" }), env) },
   {
@@ -157,9 +155,12 @@ const SCENARIOS: Scenario[] = [
     name: "travel spots",
     send: () => travel.handle(post({ spots: ["Herrera 565"] }), env, noPause),
   },
-  // Known gap: clearing or saving the Gemini key answers 500 without reporting, so only the
-  // status is swept here.
   { name: "gemini key status", send: () => syllabus.handle(post({ action: "key_status" }), env) },
+  { name: "gemini key clear", send: () => syllabus.handle(post({ action: "clear_key" }), env) },
+  {
+    name: "gemini key save",
+    send: () => syllabus.handle(post({ action: "set_key", key: "k".repeat(20) }), env),
+  },
 ];
 
 const nameOf = (c: Call) => `${c.op} ${c.target}`;
@@ -176,13 +177,20 @@ const harmless = (failed: Call, c: Call) =>
     failed.target === "calendar_events" &&
     c.target === "calendars");
 
+/** A new world, as the scenario wants it. */
+function worldOf(s: Scenario): World {
+  const w = fresh();
+  s.prepare?.(w);
+  return w;
+}
+
 async function failingCall(s: Scenario, pick: number) {
-  fresh();
+  worldOf(s);
   await s.send();
   const candidates = world().log.flatMap((c, i) => (inPlay(s, c) ? [i] : []));
-  const at = candidates.at(pick % Math.max(1, candidates.length));
+  const at = candidates.at(pick);
   if (at === undefined) return null;
-  const w = fresh();
+  const w = worldOf(s);
   w.before = (_call, i) => i === at;
   const res = await s.send();
   const failed = w.log.at(at) as Call;
@@ -193,7 +201,7 @@ async function failingCall(s: Scenario, pick: number) {
     failed.target === "get_oauth_token" &&
     !w.log.slice(at + 1).some((c) => c.target === "get_oauth_token");
   return {
-    lastLook,
+    onlyReported: lastLook || !!s.reportedOnly?.includes(nameOf(failed)),
     where: `${s.name}: ${nameOf(failed)}`,
     answeredFailure: res.status >= 500 || body.ok === false || body.connected === false,
     reported: w.reports.length > 0,
@@ -210,21 +218,27 @@ describe("una falla de la base", () => {
     timeout: 60_000,
   }, async () => {
     const seen = new Set<string>();
-    await fc.assert(
-      fc.asyncProperty(fc.constantFrom(...SCENARIOS), fc.nat(30), async (s, pick) => {
+    // Every call of every scenario: drawn at random, some were never the one to fail.
+    for (const s of SCENARIOS) {
+      for (let pick = 0; ; pick++) {
         const got = await failingCall(s, pick);
-        if (!got) return;
-        const { lastLook, where } = got;
-        if (lastLook) {
+        if (!got) break;
+        const { onlyReported, where } = got;
+        if (onlyReported) {
           expect({ where, reported: got.reported }).toEqual({ where, reported: true });
-          return;
+          continue;
         }
         seen.add(where);
-        expect(got).toEqual({ lastLook, where, answeredFailure: true, reported: true, wentOn: [] });
-      }),
-      { numRuns: 400 },
-    );
-    expect(seen.size).toBeGreaterThan(35);
+        expect(got).toEqual({
+          onlyReported,
+          where,
+          answeredFailure: true,
+          reported: true,
+          wentOn: [],
+        });
+      }
+    }
+    expect(seen.size).toBeGreaterThan(60);
   });
 });
 

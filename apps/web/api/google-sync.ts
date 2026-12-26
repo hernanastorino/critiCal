@@ -53,7 +53,9 @@ async function syncBoth(session: GoogleSession, env: Env) {
   const { imported, calendarIds, planCalendar } = await importGoogle(session, now);
   if (env.appUrl) {
     // Lets the database's cron reach this deployment.
-    await session.caller.admin.rpc("register_app_url", { p_url: env.appUrl });
+    const { error } = await session.caller.admin.rpc("register_app_url", { p_url: env.appUrl });
+    // It keeps the address it had, so this sync goes on.
+    if (error) await report(env, error, "google-sync");
     await watchCalendars(session, calendarIds, env.appUrl, now);
   }
   return { imported, ...(await mirrorPlan(session, now, planCalendar)) };

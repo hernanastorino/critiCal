@@ -156,7 +156,9 @@ export async function readBody(req: Request): Promise<Record<string, unknown>> {
 }
 
 export async function timeZoneOf(user: SupabaseClient): Promise<string> {
-  const { data } = await user.from("settings").select("data").maybeSingle();
+  const { data, error } = await user.from("settings").select("data").maybeSingle();
+  // Unreadable is not «no zone set»: assuming one would write all-day events at the wrong time.
+  if (error) throw error;
   return (data?.data as { timezone?: string } | null)?.timezone ?? "America/Montevideo";
 }
 

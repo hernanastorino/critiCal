@@ -217,6 +217,21 @@ async function saveCalendars(user: Caller["user"], { calendars, complete }: Acco
   if (saved.error) throw saved.error;
 }
 
+type Stored = { external_id: string; calendar_id: string };
+
+/** Drops the stored events of the span that `gone` says iCloud no longer has. */
+async function pruneStale(user: Caller["user"], span: Span, gone: (r: Stored) => boolean) {
+  const { data, error } = await user
+    .from("calendar_events")
+    .select("external_id, calendar_id")
+    .eq("source", "icloud")
+    .gte("start_at", new Date(span.from).toISOString())
+    .lte("start_at", new Date(span.to).toISOString());
+  if (error) throw error;
+  const stale = ((data ?? []) as Stored[]).filter(gone).map((r) => r.external_id);
+  await deleteByExternalId(user, "icloud", stale);
+}
+
 async function importAll({ user }: Caller, { auth, listing }: Account): Promise<Response> {
   const timeZone = await timeZoneOf(user);
   const now = Date.now();
@@ -240,16 +255,7 @@ async function importAll({ user }: Caller, { auth, listing }: Account): Promise<
     if (error) throw error;
   }
   const keep = new Set(rows.map((r) => r.external_id));
-  const { data: stored } = await user
-    .from("calendar_events")
-    .select("external_id, calendar_id")
-    .eq("source", "icloud")
-    .gte("start_at", new Date(span.from).toISOString())
-    .lte("start_at", new Date(span.to).toISOString());
-  const stale = ((stored ?? []) as { external_id: string; calendar_id: string }[])
-    .filter((r) => fetched.has(r.calendar_id) && !keep.has(r.external_id))
-    .map((r) => r.external_id);
-  await deleteByExternalId(user, "icloud", stale);
+  await pruneStale(user, span, (r) => fetched.has(r.calendar_id) && !keep.has(r.external_id));
 
   return json({
     connected: true,
