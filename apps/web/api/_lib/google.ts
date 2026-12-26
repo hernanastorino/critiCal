@@ -111,7 +111,7 @@ export interface CalendarListItem {
  */
 export function choosePlanCalendar(items: readonly CalendarListItem[], storedId?: string | null) {
   const plans = items.filter((c) => c.summary === PLAN_CALENDAR);
-  const keep = plans.find((c) => c.id === storedId) ?? plans[0];
+  const keep = plans.find((c) => c.id === storedId) ?? plans.at(0);
   return { keep, remove: plans.filter((c) => c !== keep).map((c) => c.id) };
 }
 
