@@ -41,6 +41,9 @@ export function withNewIds(d: AppData, fresh: () => string = newId): AppData {
     });
   }
   const taskIds = new Set(d.tasks.map((t) => t.id));
+  const placeIds = new Set((d.places ?? []).map((p) => p.id));
+  // A past meal may still name a place deleted since: the database would refuse that row.
+  const at = (place?: string) => (place && placeIds.has(place) ? id(place) : undefined);
   /** Block ids are `taskId@start`: they follow their task. Any other id stays. */
   const block = (old: string): string => {
     const at = old.indexOf("@");
@@ -92,6 +95,9 @@ export function withNewIds(d: AppData, fresh: () => string = newId): AppData {
     proposals: d.proposals.map(proposal),
     ...(d.pins && { pins: d.pins.map(placed) }),
     ...(d.places && { places: d.places.map((p) => ({ ...p, id: id(p.id) })) }),
+    ...(d.mealRuns && {
+      mealRuns: d.mealRuns.map((r) => ({ ...r, placeId: at(r.placeId) })),
+    }),
     ...(d.travelTimes && {
       travelTimes: d.travelTimes.map((t) => ({ ...t, from: id(t.from), to: id(t.to) })),
     }),

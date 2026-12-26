@@ -105,12 +105,6 @@ function renamed(a: AppData, b: AppData): (value: unknown) => unknown {
 
 const slot = (r: Row) => `${String(r.from_place)}>${String(r.to_place)}@${String(r.weekday)}`;
 
-// Known gap: `withNewIds` does not rewrite `mealRuns[].placeId`, so those are left without a place.
-const noRunPlaces = (d: AppData): AppData => ({
-  ...d,
-  mealRuns: d.mealRuns?.map(({ placeId: _p, ...r }) => r),
-});
-
 /** Account A in its database, its backup file, and account B (with things of its own) loading it. */
 async function transfer(a: AppData, own: AppData) {
   const dbA = strictDb(ACCOUNT_A);
@@ -137,7 +131,7 @@ describe("cargar un respaldo en otra cuenta", () => {
   it("deja lo mismo, con ids nuevos y referencias consistentes, en el mismo orden", async () => {
     await fc.assert(
       fc.asyncProperty(account, account, async (spec, own) => {
-        const { atA, atB, dbB, routes } = await transfer(noRunPlaces(spec), noRunPlaces(own));
+        const { atA, atB, dbB, routes } = await transfer(spec, own);
         const map = renamed(atA, atB);
         expect(atB.owner).toBe(ACCOUNT_B);
         const same = (d: AppData) => plain({ ...d, owner: undefined });
@@ -234,7 +228,7 @@ describe("lo que un formulario acepta", () => {
         const { data } = read(exported(d));
         expectUsable(data);
         refresh(data, NOW);
-        await save(strictDb(ACCOUNT_A), emptyData(), { ...data, mealRuns: [] });
+        await save(strictDb(ACCOUNT_A), emptyData(), data);
       }),
       { numRuns: 60 },
     );
@@ -403,7 +397,7 @@ describe("un respaldo con cualquier cosa rota", () => {
         account,
         fc.array(junkAt, { minLength: 1, maxLength: 2 }),
         async (d, edits) => {
-          const got = parseBackup(corrupted(exported(noRunPlaces(d)), edits), {
+          const got = parseBackup(corrupted(exported(d), edits), {
             account: ACCOUNT_A,
           });
           if ("error" in got) {
