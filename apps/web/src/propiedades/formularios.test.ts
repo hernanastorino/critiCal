@@ -165,19 +165,6 @@ function dayIsValid(form: WeekFormValues): boolean {
   return mealsFit(form, from, awake);
 }
 
-/**
- * Known gap: with a bedtime after midnight, a meal placed after midnight followed in the list by
- * one in the morning is out of order and the form says nothing.
- */
-function crossesMidnight(form: WeekFormValues): boolean {
-  const wake = clockOf(form.wake);
-  const values = new Map(Object.entries(form));
-  const starts = MEALS.filter((m) => Number(values.get(m.minutes)) > 0).map((m) =>
-    clockOf(values.get(m.at) ?? ""),
-  );
-  return starts.some((t, i) => i > 0 && (starts.at(i - 1) ?? 0) < wake && t >= wake);
-}
-
 const withWeek = (form: WeekFormValues): AppData => {
   const data = emptyData();
   const day = dayOf(form);
@@ -204,7 +191,6 @@ describe("Mi semana", () => {
       let refused = 0;
       fc.assert(
         fc.property(anyWeekArb, (form) => {
-          if (crossesMidnight(form)) return;
           const problems = weekProblems(form);
           expect(problems.length === 0, JSON.stringify(problems)).toBe(dayIsValid(form));
           for (const p of problems) {
@@ -264,10 +250,9 @@ describe("Mi semana", () => {
       fc.property(goodWeekArb, fc.constantFrom(...MEALS), fc.nat(10_000), (base, meal, n) => {
         const wake = clockOf(base.wake);
         const awake = (clockOf(base.bed) - wake + 1440) % 1440;
-        // Known gap: kept to days that end before midnight (see above, a late meal blames the next).
-        if (wake + awake >= 1440) return;
-        // Before waking up, on the same calendar day.
-        const room = wake;
+        // Asleep before waking up, on the same calendar day (after going to bed, when that is
+        // past midnight).
+        const room = wake - Math.max(0, wake + awake - 1440);
         if (room < 1) return;
         cases += 1;
         const form = {
