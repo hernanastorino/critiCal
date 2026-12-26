@@ -790,8 +790,7 @@ describe("los textos de un respaldo", () => {
             ? smear(v)
             : v,
         );
-        // Known gap: the aliases of materias are not cleaned, so they are not smeared here.
-        for (const p of file.data.places) p.aliases = [smear("x")];
+        for (const x of [...file.data.places, ...file.data.activities]) x.aliases = [smear("x")];
         const got = read(JSON.stringify(file));
         expect(texts(got.data).filter((t) => !isInvisibleFree(t))).toEqual([]);
       }),
