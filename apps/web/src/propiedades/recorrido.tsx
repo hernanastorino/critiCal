@@ -93,11 +93,10 @@ export function shoot(): Shot {
 }
 
 /** Leaves the page (another tab, a file, the entry screen): out of the walk. */
-// Known gap: «Editar rutina» opens Ajustes and the routine at once, and the one below stays on top.
 // Known gap: «Puedo empezar» with a materia still to pick brings the whole app down (TaskEditor).
 const leaves = (el: HTMLElement) =>
   el.matches("a:not(.skip-link), input[type=file]") ||
-  /^(Salir|Descargar|Cargar|Editar rutina|Puedo empezar)/.test(nameOf(el));
+  /^(Salir|Descargar|Cargar|Puedo empezar)/.test(nameOf(el));
 
 /** «Hecho: Parcial, lun 9:00» and «Hecho: Gym, mar 8:00» are the same kind of control. */
 const kindOf = (el: HTMLElement) =>

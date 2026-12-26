@@ -53,9 +53,12 @@ const named: Rule = () => {
 const covered: Rule = (_before, _done, after) => {
   if (after.dialogs.length === 0) return null;
   const top = [...document.querySelectorAll('[role="dialog"], [role="alertdialog"]')].at(-1);
-  // Known gap: the backdrop of a block's bubble is still a second «Cerrar» for the keyboard.
+  // The backdrop is for taps: the keyboard never stops on it.
   const loose = controls().find(
-    (el) => !top?.contains(el) && !el.closest(".snacks, .notice") && el.className !== "scrim",
+    (el) =>
+      !top?.contains(el) &&
+      !el.closest(".snacks, .notice") &&
+      !(el.matches(".scrim") && el.tabIndex < 0),
   );
   if (loose)
     return `${loose.outerHTML.slice(0, 150)} queda al alcance detrás de «${after.dialogs.at(-1)}»`;
@@ -72,24 +75,10 @@ const onePage: Rule = () =>
     ? "dos pantallas de Ajustes a la vez"
     : null;
 
-// Known gap: after these the focus does fall to the page today (each one seen; see docs/PROPIEDADES.md).
-const LOSES =
-  /^(Fijar acá|Soltar$|(Hoy|El \S+) no |\S+ durante «|Corregir$|Parcial$|Volver$|Conectar Google|Saltar por ahora|Descartar$|Cancelar$|Crear rutina nueva|Volver a (ómnibus|auto)$|Ver mi semana|Ya no la curso|Quitar |Eliminar |Guardar .|Deshacer$)/;
-
 const focused: Rule = (before, done) => {
   if (document.activeElement !== document.body) return null;
-  if (done.how === "escape") {
-    // Known gap: Escape loses it in a form of Ajustes and where what opened the sheet is gone.
-    const held = before.dialogs.length > 0 && before.focused;
-    return held && !/^Ajustes|^Lugares/.test(before.dialogs[0] ?? "")
-      ? "Escape perdió el foco"
-      : null;
-  }
-  // Known gap: closing the week's standing summary too (no sheet is open then).
-  if (done.name === "Cerrar" && before.dialogs.length === 0) return null;
-  // Known gap: and saving or archiving what «Ajustar» opened from the Bandeja (its card goes).
-  if (before.heading === "Bandeja" && before.dialogs[0] === "Editar") return null;
-  return LOSES.test(done.name) ? null : "el foco cayó en la página";
+  if (done.how !== "escape") return "el foco cayó en la página";
+  return before.dialogs.length > 0 && before.focused ? "Escape perdió el foco" : null;
 };
 
 /** Escape undoes one layer: the sheet on top, its subpage, the text of a search, the editing. */
