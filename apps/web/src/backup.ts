@@ -13,11 +13,14 @@ import {
   deadlineMaxYear,
   eventLengthOk,
   eventTimeInRange,
+  SYNC_COLOR_MAX,
+  SYNC_LINK_MAX,
+  SYNC_LOCATION_MAX,
   stripInvisible,
   UNIT_MINUTES_MAX,
   UNIT_MINUTES_MIN,
 } from "./limits.js";
-import { type AppData, PALETTE } from "./model.js";
+import { type AppCalendar, type AppData, type AppEvent, PALETTE } from "./model.js";
 import { withHandMarks } from "./planning.js";
 import { markLegacyStudy } from "./subjects.js";
 
@@ -331,6 +334,18 @@ function dataProblem(raw: Task, now: number): string | null {
  */
 export const BEFORE_CREATION_DATES = Date.UTC(2000, 0, 1);
 
+/** A long title, place or link is cut, as the calendar sync cuts them: the rest is kept. */
+const cutEvent = (e: AppEvent): AppEvent => ({
+  ...e,
+  title: e.title.slice(0, BACKUP_TEXT_MAX),
+  ...(e.location && { location: e.location.slice(0, SYNC_LOCATION_MAX) }),
+  ...(e.link && { link: e.link.slice(0, SYNC_LINK_MAX) }),
+});
+
+/** A «colour» longer than the database holds is no colour: the calendar stays without one. */
+const withShortColor = (c: AppCalendar): AppCalendar =>
+  (c.color?.length ?? 0) > SYNC_COLOR_MAX ? { ...c, color: undefined } : c;
+
 /**
  * A past meal at a place that is not in the file (deleted since, or typed by hand) is left
  * without one: the database would refuse the row.
@@ -374,10 +389,7 @@ export function parseBackup(
   const d = clean as unknown as AppData;
   const error = problem ?? linksProblem(d);
   if (error) return { error };
-  // A long event title is cut on import: the calendar sends them, and the rest is kept.
-  const events = d.events.map((e) =>
-    e.title.length > BACKUP_TEXT_MAX ? { ...e, title: e.title.slice(0, BACKUP_TEXT_MAX) } : e,
-  );
+  const events = d.events.map(cutEvent);
   // A file from before `doneByHand` is read with the migration's rule, against its own records.
   // Parts that say «declared by a record» when no record of the file declares them are read as
   // by hand later, in `importCandidate`, once the records made after the backup are counted.
@@ -386,6 +398,7 @@ export function parseBackup(
     ...(d.busRoutes && { busRoutes: withoutRepeatedRoutes(d.busRoutes) }),
     tasks: withEmptyDeliveriesDone(d.tasks),
     events,
+    ...(d.calendars && { calendars: d.calendars.map(withShortColor) }),
   });
   const placed = withKnownPlaces(whole);
   const marked = read.version < 2 ? markLegacyStudy(placed) : placed;

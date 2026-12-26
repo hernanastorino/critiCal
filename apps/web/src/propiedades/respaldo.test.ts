@@ -358,16 +358,6 @@ const JUNK: unknown[] = [
   [null],
   undefined,
 ];
-// Known gaps: the importer takes these although the database does not (see docs/PROPIEDADES.md):
-// places[].address over 200, events[].location over 500, checkIns[].minutesDone over 100 000,
-// long aliases / block ids / source event ids.
-const GAPS = new Map<string, (v: unknown) => boolean>([
-  ["address", (v) => typeof v === "string" && v.length > 200 && v.length <= 300],
-  ["minutesDone", (v) => typeof v === "number" && v > 100_000],
-  ["blockId", (v) => typeof v === "string" && v.length > 200],
-  ["id", (v) => typeof v === "string" && v.length > 200],
-]);
-
 const junkAt = fc.record({ path: fc.nat(), junk: fc.nat({ max: JUNK.length - 1 }) });
 
 function corrupted(text: string, edits: { path: number; junk: number }[]): string {
@@ -375,9 +365,7 @@ function corrupted(text: string, edits: { path: number; junk: number }[]): strin
     const file = JSON.parse(acc) as { data: unknown };
     const all = paths(file.data);
     const at = all.at(e.path % Math.max(all.length, 1)) ?? [];
-    const junk = JUNK.at(e.junk);
-    const known = GAPS.get(String(at.at(-1)))?.(junk) === true;
-    return known ? acc : JSON.stringify({ ...file, data: replaced(file.data, at, junk) });
+    return JSON.stringify({ ...file, data: replaced(file.data, at, JUNK.at(e.junk)) });
   }, text);
 }
 
@@ -416,6 +404,108 @@ describe("un respaldo con cualquier cosa rota", () => {
     );
     expect(Math.min(accepted, refused)).toBeGreaterThan(20);
   }, 180_000);
+});
+
+/** A small account with one row of each table that has a limit on its texts. */
+function oneOfEach(): AppData {
+  const [activityId, taskId, placeId] = [uuid(1, 0), uuid(2, 0), uuid(4, 0)];
+  const block = { id: `${taskId}@${NOW}`, taskId, activityId, start: NOW, end: NOW + 3_600_000 };
+  return {
+    ...emptyData(),
+    owner: ACCOUNT_A,
+    activities: [
+      {
+        id: activityId,
+        name: "Materia",
+        color: "#0A72FF",
+        academic: true,
+        maxSessionMinutes: 120,
+        minBlockMinutes: 30,
+        aliases: ["mat"],
+      },
+    ],
+    tasks: [
+      {
+        id: taskId,
+        activityId,
+        title: "Entrega",
+        sourceEventId: "google:c|1",
+        kind: "deliverable",
+        estimateMinutes: 600,
+        minMinutes: 0,
+        priority: 2,
+        status: "active",
+        units: [],
+      },
+    ],
+    checkIns: [
+      {
+        id: uuid(5, 0),
+        taskId,
+        blockId: block.id,
+        status: "done",
+        minutesDone: 60,
+        unitIds: [],
+        createdAt: NOW,
+      },
+    ],
+    plan: [block],
+    places: [{ id: placeId, name: "Lugar", address: "Calle 1", aliases: [] }],
+    calendars: [{ ...calendar, color: "#fff" }],
+    events: [
+      {
+        id: "google:c|1",
+        title: "Clase",
+        start: NOW,
+        end: NOW + 3_600_000,
+        busy: true,
+        source: "google",
+        calendarId: "google:c",
+        location: "Aula 1",
+        link: "https://x.uy/1",
+      },
+    ],
+  };
+}
+
+type Edit = [at: (string | number)[], value: unknown, said?: RegExp];
+const many = (n: number, length: number) =>
+  Array.from({ length: n }, (_, i) => `${i}`.padEnd(length, "a"));
+/** One value of a file over what the database holds, and what is said when it is refused. */
+const OVER: Edit[] = [
+  [["places", 0, "address"], "c".repeat(201), /dirección que no es texto de hasta 200/],
+  [["places", 0, "aliases"], many(51, 1), /más de 50 alias/],
+  [["places", 0, "aliases"], many(3, 200), /alias que suman más de 500/],
+  [["activities", 0, "aliases"], many(51, 1), /más de 50 alias/],
+  [["activities", 0, "aliases"], many(3, 200), /alias que suman más de 500/],
+  [["checkIns", 0, "minutesDone"], 100_001, /de 0 a 100000/],
+  [["checkIns", 0, "blockId"], "b".repeat(201), /identificador de bloque de más de 200/],
+  [["checkIns", 0, "unitIds"], many(1001, 5), /más de 1000 partes/],
+  [["plan", 0, "id"], "b".repeat(201), /identificador de más de 200/],
+  [
+    ["tasks", 0, "sourceEventId"],
+    "e".repeat(1001),
+    /evento de origen que no es texto de hasta 1000/,
+  ],
+  // Cut, as the calendar sync cuts them: the file loads.
+  [["events", 0, "location"], "l".repeat(501)],
+  [["events", 0, "link"], `https://x.uy/${"l".repeat(2000)}`],
+  [["calendars", 0, "color"], "#".repeat(51)],
+];
+
+describe("un respaldo con algo más largo de lo que la base guarda", () => {
+  it.each(OVER)("%j se dice, o entra recortado y la base lo toma", async (path, value, said) => {
+    const file = JSON.parse(exported(oneOfEach()));
+    const got = parseBackup(JSON.stringify({ ...file, data: replaced(file.data, path, value) }), {
+      account: ACCOUNT_A,
+    });
+    if (said) {
+      expect("error" in got ? got.error : "entró").toMatch(said);
+      return;
+    }
+    if ("error" in got) throw new Error(got.error);
+    await save(strictDb(ACCOUNT_A), emptyData(), got.data);
+  });
 });
 
 /** A file with at least one of everything, on top of a generated account. */
