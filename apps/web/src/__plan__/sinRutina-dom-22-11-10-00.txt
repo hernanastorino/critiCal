@@ -6,8 +6,8 @@
   "options": [
     "drop:gym:db929abe0e31",
     "use-free-time:d6e785c2d313",
-    "lower-minimum:parcial-calc:3525757e8d54",
-    "proportional:59e1505c98be",
+    "lower-minimum:parcial-calc:92e4dbc71577",
+    "proportional:634dc17d3678",
     "drop:parcial-calc:981aad9fcb16"
   ],
   "hasOptions": true,

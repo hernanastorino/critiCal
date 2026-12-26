@@ -315,9 +315,13 @@ const lackOf = ({ result, excused }: Planned): number =>
  */
 export function schedule(input: ScheduleInput): ScheduleResult {
   const plan = planOnce(input);
-  const lack = plan.impossible.size > 0 ? lackOf(plan) : 0;
+  // A routine keeps its turn: the sessions that do fit are worth having.
+  const last = new Set(
+    input.tasks.filter((t) => plan.impossible.has(t.id) && !t.fixedTarget).map((t) => t.id),
+  );
+  const lack = last.size > 0 ? lackOf(plan) : 0;
   if (lack === 0) return plan.result;
-  const yielding = planOnce(input, false, plan.impossible);
+  const yielding = planOnce(input, false, last);
   return lackOf(yielding) < lack ? yielding.result : plan.result;
 }
 
