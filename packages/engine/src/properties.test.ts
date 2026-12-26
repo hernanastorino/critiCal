@@ -446,22 +446,20 @@ const dayEvents = fc
     list.map((e, i) => located(`e${i}`, now + e.start * HALF, e.slots, e.place as string)),
   );
 
-/** Two events where the second starts during the first and ends after it. */
+/** Two events where the second starts during the first, and ends inside it or after it. */
 const clash = fc
   .record({
     slots: fc.integer({ min: 2, max: 8 }),
     into: fc.integer({ min: 0, max: 7 }),
-    after: fc.integer({ min: 0, max: 4 }),
+    after: fc.integer({ min: -6, max: 4 }),
     from: fc.constantFrom(...PLACES),
     to: fc.constantFrom(...PLACES),
   })
   .map((c) => {
     const into = c.into % c.slots;
-    // Known gap: a second event that ends inside the first one gets a way back home
-    // reserved inside it (see docs/PROPIEDADES.md), so it always ends at or after the first.
     return [
       located("first", now + 4 * HOUR, c.slots, c.from),
-      located("second", now + 4 * HOUR + into * HALF, c.slots - into + c.after, c.to),
+      located("second", now + 4 * HOUR + into * HALF, Math.max(1, c.slots - into + c.after), c.to),
     ];
   });
 

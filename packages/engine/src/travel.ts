@@ -38,17 +38,21 @@ export function travelBuffers(events: readonly CalendarEvent[], opts: TravelOpti
   const gapLimit = opts.returnHomeAfterMinutes * MINUTE;
   const margin = opts.marginMinutes * MINUTE;
 
-  const places = located.map((e) => {
-    const place = opts.resolvePlace(e.location as string);
-    if (!place) unresolved.push(e.id);
-    return place;
-  });
+  // An event that ends inside an earlier one changes no trip: you leave when the longest ends.
+  const stops: { event: CalendarEvent; place: string | undefined }[] = [];
+  let outUntil = Number.NEGATIVE_INFINITY;
+  for (const event of located) {
+    const place = opts.resolvePlace(event.location as string);
+    if (!place) unresolved.push(event.id);
+    else if (event.end < outUntil) continue;
+    else outUntil = event.end;
+    stops.push({ event, place });
+  }
 
-  located.forEach((event, i) => {
-    const place = places[i];
+  stops.forEach(({ event, place }, i) => {
     if (!place) return;
-    const prev = located[i - 1];
-    const prevPlace = places[i - 1];
+    const prev = stops[i - 1]?.event;
+    const prevPlace = stops[i - 1]?.place;
     const fromPrev = prev && prevPlace && event.start - prev.end <= gapLimit;
     const origin = fromPrev ? prevPlace : opts.home;
     // An event that starts before the previous one ends leaves no time to go from one to
@@ -64,8 +68,8 @@ export function travelBuffers(events: readonly CalendarEvent[], opts: TravelOpti
         busy.push({ start: event.start - there * MINUTE - margin, end: event.start });
     }
 
-    const next = located[i + 1];
-    const staysOut = next && places[i + 1] && next.start - event.end <= gapLimit;
+    const next = stops[i + 1]?.event;
+    const staysOut = next && stops[i + 1]?.place && next.start - event.end <= gapLimit;
     if (!staysOut && place !== opts.home) {
       // Without a figure of its own the way back is as long as the way there.
       const back =
