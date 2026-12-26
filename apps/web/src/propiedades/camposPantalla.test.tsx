@@ -57,10 +57,6 @@ const dirtyArb = (base: fc.Arbitrary<string>) =>
 
 const newName = dirtyArb(fc.constantFrom("Química", "Cálculo II", "Gym", "química  ii"));
 
-// Known gap: «Materia» compares the typed text and saves the stripped one, so a name with an
-// invisible character can duplicate another. Its cases drop those characters.
-const visible = (s: string) => [...s].filter((c) => !INVISIBLES.includes(c)).join("");
-
 const NAME_DOORS = new Map<string, (name: string) => void>([
   [
     "Inicio de cuatrimestre",
@@ -88,7 +84,7 @@ const NAME_DOORS = new Map<string, (name: string) => void>([
     (name) => {
       open(<ActivitySettings />);
       openRow();
-      type("Nombre de la materia", visible(name));
+      type("Nombre de la materia", name);
       press(/^Guardar/);
     },
   ],
