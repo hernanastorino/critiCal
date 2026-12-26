@@ -767,7 +767,7 @@ function PlaceForm({
         maxLength={ALIASES_FIELD_MAX}
         onChange={(e) => setAliases(e.target.value)}
         placeholder="FING, Facultad"
-        invalid={!!(aliasDup || said.aliases)}
+        invalid={!!(aliasDup ?? said.aliases)}
         errorId={`alias-taken-${place.id}`}
         describedBy={said.aliases ? `long-alias-${place.id}` : undefined}
       />

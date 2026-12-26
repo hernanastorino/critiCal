@@ -10,8 +10,8 @@ import {
   useRef,
   useState,
 } from "react";
-import { answersByBlock, sameAnswer } from "./answerLog.js";
 import { DEFAULTS, detectedRole, normalize, visibleEvents } from "./calendars.js";
+import { answersByBlock, sameAnswer } from "./checkInLog.js";
 import { type Chunk, mergeChunk } from "./data.js";
 import { demoData } from "./demo.js";
 import { isTestDemo, pruebasData } from "./demoPruebas.js";
@@ -470,10 +470,13 @@ function leftIn(was: unknown, mid: unknown, cur: unknown): string[] {
 export function leftAfterUndo(data: AppData, snap: Snapshot): string[] {
   const { after, keys = {}, tasks = [] } = snap;
   if (!after) return [];
-  const left = (["activities", "tasks"] as const).flatMap((k) =>
-    leftIn(keys[k], after.keys[k], data[k]),
-  );
-  return [...new Set([...left, ...leftIn(tasks, after.tasks, data.tasks)])];
+  return [
+    ...new Set([
+      ...leftIn(keys.activities, after.keys.activities, data.activities),
+      ...leftIn(keys.tasks, after.keys.tasks, data.tasks),
+      ...leftIn(tasks, after.tasks, data.tasks),
+    ]),
+  ];
 }
 
 /** What stands for entry `k` once the answer is taken back (`DROP`: none). */

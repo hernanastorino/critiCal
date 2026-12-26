@@ -34,7 +34,8 @@ afterEach(() => {
 // Wednesday 2026-11-04, 12:00: something is over and something is still ahead.
 const NOON = zonedInstant(TIMEZONE, "2026-11-04", 12 * 60);
 
-const focusName = () => nameOf(document.activeElement as HTMLElement);
+const nameOn = (el: Element | null | undefined) => (el instanceof HTMLElement ? nameOf(el) : "");
+const focusName = () => nameOn(document.activeElement);
 /** What has the focus, never the page, a field to type in or something behind a sheet. */
 function expectFocus(after: string): void {
   const at = document.activeElement;
@@ -73,7 +74,7 @@ describe("el foco no cae en la página", () => {
   ];
   it.each(cases)("%s, %j: «%s»", async (demo, path, last, where) => {
     await openApp({ demo, at: NOON });
-    expect(await go(path), document.body.textContent ?? "").toBe(true);
+    expect(await go(path), document.body.textContent).toBe(true);
     expect(await go([last]), controls().map(nameOf).join(" | ")).toBe(true);
     expectFocus(last);
     expect(focusName()).toMatch(where);
@@ -111,12 +112,12 @@ describe("«Editar rutina» desde la Bandeja", () => {
     await openApp({ demo: "pruebas", at: NOON });
     expect(await go(["Bandeja", "Editar rutina"])).toBe(true);
     expect(topDialog()?.closest("[inert]")).toBeNull();
-    expect(nameOf(topDialog() as HTMLElement)).toBe("Gym");
+    expect(nameOn(topDialog())).toBe("Gym");
     expectFocus("Editar rutina");
     key("Escape");
     await wait(500);
     await settleHistory();
-    expect(nameOf(topDialog() as HTMLElement)).toBe("Rutinas");
+    expect(nameOn(topDialog())).toBe("Rutinas");
     expectFocus("Escape");
     expect(controls(topDialog()).map(nameOf)).toContain("Crear rutina nueva");
   });

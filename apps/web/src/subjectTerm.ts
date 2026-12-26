@@ -3,8 +3,9 @@
 // class calendars, no entrega or parcial from this week on) moves to «Anteriores» by itself:
 // it leaves the lists and its weekly study stops being planned. Nothing is deleted, and a new
 // class or evaluation of it (a recursada, a February exam) brings it back on its own.
-import { standingAnswers } from "./answerLog.js";
+
 import { eventRole, normalize } from "./calendars.js";
+import { standingAnswers } from "./checkInLog.js";
 import type { Activity } from "./engine.js";
 import { addDays, localParts, zonedInstant } from "./engine.js";
 import type { AppData, AppTask, SubjectChoice } from "./model.js";

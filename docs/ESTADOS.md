@@ -101,7 +101,7 @@ El estado de un bloque es su **último** registro. Corregir o deshacer agrega ot
 | `slept`                 | Decir que te despertaste antes   | `retired`                            |
 | `slept`                 | Responder                        | Sin cambio: no se corrige            |
 
-Una copia vale por la respuesta que repite (`answerLog.ts`): deshacer otra vez deshace esa, y las fechas (cuándo se hizo una parte, cuándo se usó una materia) son las de la respuesta, no las de la copia.
+Una copia vale por la respuesta que repite (`checkInLog.ts`): deshacer otra vez deshace esa, y las fechas (cuándo se hizo una parte, cuándo se usó una materia) son las de la respuesta, no las de la copia.
 
 - **R1**: todo registro es de una tarea que existe (deshacer la creación de una tarea se lleva los suyos).
 - **R2**: repetir un guardado no duplica un registro: el id lo pone la app y la base ignora los que ya están.

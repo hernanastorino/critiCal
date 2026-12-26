@@ -41,7 +41,7 @@ export async function serverSync(env: Env, uid: string, now = Date.now()): Promi
   const caller = await actAs(env, uid);
   let opened = false;
   try {
-    const google = await openGoogle(caller, env).catch(async (e) => {
+    const google = await openGoogle(caller, env).catch(async (e: unknown) => {
       console.warn("google token", e);
       // A refused access is expected; a database that cannot be read is not.
       if (!(e instanceof SyncError)) await report(env, e, "google-sync");

@@ -84,8 +84,8 @@ describe("server re-plan", () => {
 
   it("reports a database failure around Google, not an access that was revoked", async () => {
     stored.current = { ...demoData(now), plan: [] };
-    vi.spyOn(console, "warn").mockImplementation(() => {});
-    icloud.mockImplementation(async () => Response.json({ connected: false }));
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    icloud.mockImplementation(() => Promise.resolve(Response.json({ connected: false })));
     reported.mockClear();
     steps.openGoogle.mockRejectedValueOnce(new SyncError("token_refresh_failed", 400));
     await serverSync(env, "u1", now);

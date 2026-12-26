@@ -179,7 +179,7 @@ describe("deshacer desde el aviso", () => {
       status: "done" as const,
       units: [],
     };
-    const [first] = base.activities;
+    const first = base.activities.at(0);
     if (!first) throw new Error("no activity in the demo");
     const vieja = { ...first, id: "vieja", name: "Vieja", kind: "materia" as const, aliases: [] };
     const d = act(

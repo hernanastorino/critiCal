@@ -72,19 +72,6 @@ async function storedPlanCalendar(user: SupabaseClient) {
   return data?.google_plan_calendar as string | null | undefined;
 }
 
-/** The names and colours of the calendars, for the app's list. */
-async function saveCalendars(user: SupabaseClient, calendars: CalendarListItem[]) {
-  const { error } = await user.from("calendars").upsert(
-    calendars.map((c) => ({
-      source: "google",
-      external_id: c.id,
-      name: c.summary.slice(0, SYNC_TITLE_MAX),
-      color: clip(c.backgroundColor, SYNC_COLOR_MAX),
-    })),
-  );
-  if (error) throw error;
-}
-
 /** Drops the stored events between `from` and `to` that Google no longer has. */
 async function pruneStale(user: SupabaseClient, from: Date, to: Date, keep: Set<string>) {
   const { data, error } = await user
@@ -119,10 +106,17 @@ export async function importGoogle(s: GoogleSession, now: number): Promise<Impor
     await google(token, `/calendars/${encodeURIComponent(id)}`, { method: "DELETE" });
   }
   const isPlan = (c: CalendarListItem) => c.summary === PLAN_CALENDAR;
-  await saveCalendars(
-    user,
-    calendars.filter((c) => !isPlan(c)),
+  const saved = await user.from("calendars").upsert(
+    calendars
+      .filter((c) => !isPlan(c))
+      .map((c) => ({
+        source: "google",
+        external_id: c.id,
+        name: c.summary.slice(0, SYNC_TITLE_MAX),
+        color: clip(c.backgroundColor, SYNC_COLOR_MAX),
+      })),
   );
+  if (saved.error) throw saved.error;
   // Plan calendars (and anything no longer listed) must never count as busy time.
   const imported = calendars.filter((c) => !isPlan(c) && !c.hidden && c.selected !== false);
   await pruneCalendars(
@@ -149,6 +143,12 @@ export async function importGoogle(s: GoogleSession, now: number): Promise<Impor
   };
 }
 
+const createPlan = (token: string, timeZone: string) =>
+  google<CalendarListItem>(token, "/calendars", {
+    method: "POST",
+    body: JSON.stringify({ summary: PLAN_CALENDAR, timeZone }),
+  });
+
 /** The one Plan calendar (created if there is none), its id stored for the next run. */
 async function planCalendarOf(
   s: GoogleSession,
@@ -158,12 +158,7 @@ async function planCalendarOf(
   const { uid, user } = s.caller;
   const stored = await storedPlanCalendar(user);
   const found = known ?? choosePlanCalendar(await listCalendars(token), stored).keep;
-  const plan =
-    found ??
-    (await google<CalendarListItem>(token, "/calendars", {
-      method: "POST",
-      body: JSON.stringify({ summary: PLAN_CALENDAR, timeZone }),
-    }));
+  const plan = found ?? (await createPlan(token, timeZone));
   if (stored !== plan.id) {
     const { error } = await user
       .from("settings")
@@ -323,7 +318,5 @@ export async function watchCalendars(
   }
   const after = await channelsOf(s.caller);
   const keepIds = keptChannels(after, wanted);
-  for (const r of after) {
-    if (!keepIds.has(r.id)) await closeChannel(s, r);
-  }
+  await Promise.all(after.filter((r) => !keepIds.has(r.id)).map((r) => closeChannel(s, r)));
 }

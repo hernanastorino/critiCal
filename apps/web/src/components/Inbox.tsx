@@ -599,14 +599,14 @@ export function Inbox({
                 <button
                   type="button"
                   className="btn small primary"
-                  onClick={() =>
+                  onClick={() => {
                     answers.moveEvent(
                       event,
                       moveTo,
                       dayAndTime(tz, moveTo.start),
                       `clash:${pin.id}`,
-                    )
-                  }
+                    );
+                  }}
                 >
                   Mover {event.title}
                 </button>
