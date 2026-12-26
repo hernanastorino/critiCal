@@ -134,6 +134,8 @@ export const optionsTitle = (minimumsMet: boolean) =>
 export const FREE_TODAY = "Hoy no queda nada por hacer: día libre.";
 
 /** After a replan that fits skipped or moved blocks again (Roy celebrates). */
+/** A pinned block given back to the plan. */
+export const RELEASED_TOAST = "Soltado · el plan lo reacomodó";
 export const REPLANNED_TOAST = "Listo, reacomodé el plan. Bien ahí.";
 
 /** Sign-in came back with an expired link (or any one-time code that no longer works). */

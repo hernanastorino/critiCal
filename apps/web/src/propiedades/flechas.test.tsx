@@ -41,9 +41,7 @@ async function arrow(name: string, said: { moved: number; refused: number }): Pr
   const why = document.querySelector(".snack.alert .snack-text")?.textContent ?? "";
   if (decided() === before) {
     said.refused += 1;
-    // Known gap: a meal at the end of where it can go stays there without a word (Week.tsx).
-    const mute = document.activeElement?.matches(".meal") && !late;
-    if (!mute) expect(why, `${name} en «${label}»`).toMatch(late ? /^Eso ya pasó/ : /\S/);
+    expect(why, `${name} en «${label}»`).toMatch(late ? /^Eso ya pasó/ : /\S/);
   } else {
     said.moved += 1;
     expect(late, `${name} movió «${label}», que ya empezó`).toBe(false);
