@@ -1,5 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
-import { reportError } from "../monitoring.js";
+import { asError, reportError } from "../monitoring.js";
 import { clearLocal } from "../offline.js";
 import { resetDemo } from "../store.js";
 import { RoyLine } from "./Roy.js";
@@ -18,8 +18,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { failed: 
 
   // Anything can be thrown (even null): it is reported as an Error, with where it broke.
   override componentDidCatch(error: unknown, info: ErrorInfo) {
-    const err = error instanceof Error ? error : new Error(String(error));
-    reportError(err, { componentStack: (info.componentStack ?? "").slice(0, 2000) });
+    reportError(asError(error), { componentStack: (info.componentStack ?? "").slice(0, 2000) });
   }
 
   override render() {

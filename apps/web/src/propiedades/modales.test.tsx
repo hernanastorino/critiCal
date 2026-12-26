@@ -205,9 +205,6 @@ async function closedOne(seen: Seen) {
   const opener = openerEl(lower?.id ?? 0);
   if (gone && !gone.openerGoes) expect(document.activeElement).toBe(opener);
   else if (lower) {
-    // Known gap: a sheet that started on a field of its own has no `tabindex`, so it cannot take
-    // the focus back when what opened the one above is gone (modal.ts, `below`).
-    if (lower.autofocus) sheetEl(lower.id)?.querySelector("input")?.focus();
     expect(sheetEl(lower.id)?.contains(document.activeElement)).toBe(true);
   } else expect(document.activeElement).toBe(document.querySelector("h1"));
 }

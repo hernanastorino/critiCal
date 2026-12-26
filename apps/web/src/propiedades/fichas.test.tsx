@@ -108,9 +108,6 @@ describe("«Guardar avance»", () => {
             const saved = await logOnce(log);
             seen[saved ? "saved" : "refused"] += 1;
             if (!saved) continue;
-            // Known gap: the notice of a delivery just closed takes the place of the one with
-            // «Deshacer» (Celebrations.tsx).
-            if (log.total.text !== "" && log.done.n === log.total.n) return;
             press(document.querySelector<HTMLElement>(".snack .snack-btn") ?? document.body);
             await wait(400);
             expect(decided()).toBe(before);

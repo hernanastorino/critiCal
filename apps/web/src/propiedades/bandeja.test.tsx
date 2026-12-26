@@ -38,12 +38,9 @@ async function openInbox(start: Start): Promise<void> {
   await wait(700);
 }
 
-// Answers that open something else, or that have no «Deshacer» on their notice (the ones the
-// header takes back).
-// Known gap: «Volver a su horario», «Soltar», «Mover <evento>», «Dejarla ahí», picking a materia
-// and «Nueva materia» do not say what they did (SPEC §14 asks for a notice).
+// Answers that open something else, and a decision's own «Deshacer».
 const OTHER =
-  /^(Ajustar|Editar rutina|Ver el día|Hice una parte|Volver|Soltar|Mover |Dejarla ahí|Nueva materia|Guardar hora|Saltar|Conectar|Deshacer: )|›$/;
+  /^(Ajustar|Editar rutina|Ver el día|Hice una parte|Volver$|Guardar hora|Saltar|Conectar|Deshacer: )|›$/;
 
 interface Answer {
   card: HTMLElement;
@@ -68,8 +65,6 @@ function pick(kind: number, one: number) {
 
 /** The second tap lands on what is now in that place: a part to tick, or the next card's button. */
 function tapAgain(place: number, kind: string): void {
-  // Known gap: twice on «Elegir» chooses the option that took its place too (no guard there).
-  if (kind === "Elegir") return;
   const card = cards().at(place);
   if (!card) return;
   const under = controls(card).find((el) => el.matches(".part-chip") || kindOf(el) === kind);
@@ -153,12 +148,10 @@ describe("responder en la Bandeja", () => {
         await wait(450);
         expect(saved(kindOf(el)), `deshacer «${name}»`).toEqual(before.data);
         expect(cards().map(titleOf)).toEqual(before.titles);
-        // Known gap: the cards with no id to go back to (options, meals, places) leave it on the page.
-        if (!card.dataset.blockId) return;
         expect(document.activeElement).not.toBe(document.body);
-        // Known gap: from the keyboard the focus goes back to where it was before the notice (the
-        // card that took the place), over the card that came back (Toast.tsx, `undo`).
-        if (finger) expect(titleOf(document.activeElement?.closest(".card"))).toBe(title);
+        // The cards with no id to go back to (options, meals, places) leave it nearby.
+        if (card.dataset.blockId)
+          expect(titleOf(document.activeElement?.closest(".card"))).toBe(title);
       }),
       { numRuns: 30, endOnFailure: true },
     );

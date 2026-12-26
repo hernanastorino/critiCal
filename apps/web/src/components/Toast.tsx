@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { nearTo, usable } from "./focusKeeper.js";
 import { Roy, type RoyAnim } from "./Roy.js";
 
 /** One notice for the whole app: the same look, tone and time everywhere (SPEC §14). */
@@ -24,6 +25,8 @@ export interface Toast {
   full?: string;
   /** A notice that goes in place of the older one with the same key (a delete in a row). */
   replaces?: unknown;
+  /** The one notice this goes in place of, if it is still there: it says the same, and more. */
+  over?: Toast | null;
 }
 
 interface ToastApi {
@@ -36,6 +39,7 @@ interface ToastApi {
       tone?: "alert";
       full?: string;
       replaces?: unknown;
+      over?: Toast | null;
     },
   ) => void;
   /** Takes the notice away, only if it is still the one tagged `tag` when given. */
@@ -175,7 +179,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     count.current += 1;
     const t: Shown = { message, ...opts, id: count.current };
     // A plain notice replaces what was there; one with «Deshacer» only piles on the others'.
-    const kept = (x: Shown) => x.undo && (t.replaces === undefined || x.replaces !== t.replaces);
+    const kept = (x: Shown) =>
+      x.undo && x !== t.over && (t.replaces === undefined || x.replaces !== t.replaces);
     setList((l) => (t.undo ? [...l.filter(kept), t].slice(-MAX_UNDOABLE) : [t]));
   }, []);
   const clear = useCallback<ToastApi["clear"]>((tag) => {
@@ -189,7 +194,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       was.undo?.();
       // The notice goes away with the focus on it: back to where it was.
       setTimeout(() => {
-        if (back?.isConnected && !back.closest("[inert]")) back.focus();
+        const at = document.activeElement;
+        // Unless the undo already put it somewhere: on the card that came back.
+        if (at && at !== document.body && !at.closest(".snacks")) return;
+        (usable(back) ? back : nearTo(back))?.focus();
       }, 0);
       // The undo may show a notice of its own: only this one goes.
       done(was.id);

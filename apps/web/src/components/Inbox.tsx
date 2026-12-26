@@ -84,7 +84,7 @@ const SPLITS: ReadonlySet<OptionKind> = new Set([
   "prioritize",
 ]);
 
-/** Taps on «Hecho» / «No hecho» this soon after an answer are ignored (the list moved). */
+/** Taps on «Hecho», «No hecho» or «Elegir» this soon after an answer are ignored (the list moved). */
 export const ANSWER_GUARD_MS = 600;
 
 /** What a plan B leaves for today: Roy rests when there is nothing left (SPEC §18.1). */
@@ -250,7 +250,9 @@ export function Inbox({
   useEffect(() => {
     if (restored === null) return;
     setRestored(null);
-    const card = listRef.current?.querySelector<HTMLElement>(`[data-block-id="${restored}"]`);
+    const card = listRef.current?.querySelector<HTMLElement>(
+      `[data-block-id="${CSS.escape(restored)}"]`,
+    );
     (card?.querySelector<HTMLElement>("button") ?? titleRef.current)?.focus();
   }, [restored]);
 
@@ -318,7 +320,7 @@ export function Inbox({
 
         {moves.length > 0 && <div className="section-title">Para mover en tu calendario</div>}
         {moves.map((m) => (
-          <div key={m.eventId} className="card">
+          <div key={m.eventId} className="card" data-block-id={`moved:${m.eventId}`}>
             <div className="title">{m.event.title}</div>
             <p className="meta">
               Planifico con este evento el {dayAndTime(tz, m.start)}: movelo en tu calendario (de
@@ -327,7 +329,9 @@ export function Inbox({
             <button
               type="button"
               className="btn small"
-              onClick={() => dispatch({ type: "unmoveEvent", eventId: m.eventId })}
+              onClick={() => {
+                answers.unmoveEvent(m.event);
+              }}
             >
               Volver a su horario
             </button>
@@ -386,14 +390,16 @@ export function Inbox({
             </div>
             <SubjectSearch
               label={`Otra clase de una materia: ${c.title}`}
-              onPick={(a) => dispatch({ type: "classOf", title: c.title, activityId: a.id })}
+              onPick={(a) => {
+                answers.classOf(c, a);
+              }}
             />
           </div>
         ))}
 
         {unassigned.length > 0 && <div className="section-title">¿De qué materia es?</div>}
         {unassigned.map((t) => (
-          <div key={t.id} className="card">
+          <div key={t.id} className="card" data-block-id={`subject:${t.id}`}>
             <div className="title">{t.title}</div>
             <p className="meta">
               {t.deadline ? `${dayAndTime(tz, t.deadline)} · ` : ""}se planifica igual mientras
@@ -401,14 +407,16 @@ export function Inbox({
             </p>
             <SubjectSearch
               label={`Materia de ${t.title}`}
-              onPick={(a) => dispatch({ type: "assignSubject", taskId: t.id, activityId: a.id })}
+              onPick={(a) => {
+                answers.assign(t, a);
+              }}
             />
             <button
               type="button"
               className="btn small"
-              onClick={() =>
-                dispatch({ type: "newSubject", name: subjectName(t.title), taskId: t.id })
-              }
+              onClick={() => {
+                answers.newSubject(t, subjectName(t.title));
+              }}
             >
               Nueva materia: {subjectName(t.title)}
             </button>
@@ -563,7 +571,12 @@ export function Inbox({
 
         {clashes.length > 0 && <div className="section-title">Fijados que chocan</div>}
         {clashes.map(({ pin, event, moveTo }) => (
-          <div key={pin.id} className="card" style={{ ["--c" as string]: "var(--warn)" }}>
+          <div
+            key={pin.id}
+            className="card"
+            data-block-id={`clash:${pin.id}`}
+            style={{ ["--c" as string]: "var(--warn)" }}
+          >
             <div className="title">
               <Marks.pinned /> {titleOf(pin)} · {dayAndTime(tz, pin.start)}
             </div>
@@ -576,7 +589,9 @@ export function Inbox({
               <button
                 type="button"
                 className="btn small"
-                onClick={() => dispatch({ type: "unpin", blockId: pin.id })}
+                onClick={() => {
+                  answers.release(pin.id, `clash:${pin.id}`);
+                }}
               >
                 Soltar (que el plan decida)
               </button>
@@ -584,7 +599,14 @@ export function Inbox({
                 <button
                   type="button"
                   className="btn small primary"
-                  onClick={() => dispatch({ type: "moveEvent", eventId: event.id, ...moveTo })}
+                  onClick={() =>
+                    answers.moveEvent(
+                      event,
+                      moveTo,
+                      dayAndTime(tz, moveTo.start),
+                      `clash:${pin.id}`,
+                    )
+                  }
                 >
                   Mover {event.title}
                 </button>
@@ -596,7 +618,11 @@ export function Inbox({
         {pinShort.short.length > 0 && (
           <>
             <div className="section-title">Lo que fijaste no te deja llegar</div>
-            <div className="card" style={{ ["--c" as string]: "var(--critical)" }}>
+            <div
+              className="card"
+              data-block-id="pins"
+              style={{ ["--c" as string]: "var(--critical)" }}
+            >
               <p className="meta">
                 Con los bloques fijados faltan{" "}
                 {pinShort.short
@@ -615,7 +641,9 @@ export function Inbox({
                   <button
                     type="button"
                     className="btn small"
-                    onClick={() => dispatch({ type: "unpin", blockId: pin.id })}
+                    onClick={() => {
+                      answers.release(pin.id, "pins");
+                    }}
                   >
                     Soltar
                   </button>
@@ -681,14 +709,18 @@ export function Inbox({
                   type="button"
                   className="btn small"
                   onClick={() =>
-                    dispatch({
-                      type: "mealChoice",
-                      date: o.date,
-                      kind: o.kind,
-                      start: here,
-                      asked: true,
-                      label: `dejar ${name} ahí`,
-                    })
+                    mealAnswer(
+                      `${name} queda a las ${time(tz, o.at.start)}, solo ese día`,
+                      {
+                        type: "mealChoice",
+                        date: o.date,
+                        kind: o.kind,
+                        start: here,
+                        asked: true,
+                        label: `dejar ${name} ahí`,
+                      },
+                      mealKeys,
+                    )
                   }
                 >
                   Dejarla ahí
@@ -741,6 +773,9 @@ export function Inbox({
                   className="btn small"
                   aria-label={`Elegir: ${optionTitle(o)}`}
                   onClick={() => {
+                    // The options that are left move up: a double tap must not choose two.
+                    if (justAnswered()) return;
+                    lastAnswer.current = Date.now();
                     if (SPLITS.has(o.kind) && split(o)) return;
                     chose.current = true;
                     // The decision is recorded as it is made: «Deshacer» takes that one back.
@@ -970,7 +1005,7 @@ function WhereCard({
   /** Not timed yet only for lack of connection: it will be, unless answered here. */
   later?: boolean;
 }) {
-  const { data, dispatch } = useStore();
+  const { data } = useStore();
   const undoable = useUndoable();
   const tz = data.settings.timezone;
   const spot = spotFor(data, item.event.location);
@@ -1052,7 +1087,13 @@ function WhereCard({
       </p>
       <PlaceSearch
         label={`Lugar de ${item.event.title}`}
-        onPick={(place) => dispatch({ type: "locate", text: item.text, placeId: place.id })}
+        onPick={(place) => {
+          undoable(
+            `«${clipName(item.event.title)}» es en ${place.name}`,
+            { type: "locate", text: item.text, placeId: place.id },
+            [...PLAN_KEYS, "spots", "places"],
+          );
+        }}
       />
       <FieldRow>
         <TextField

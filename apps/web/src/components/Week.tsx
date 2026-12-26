@@ -21,7 +21,7 @@ import {
   time,
   weekdayShort,
 } from "../format.js";
-import { routineWeekText } from "../friendly.js";
+import { RELEASED_TOAST, routineWeekText } from "../friendly.js";
 import { importToUndo, takeBackImport, undoImportExtras } from "../importUndo.js";
 import { lanes } from "../lanes.js";
 import { deadlineMaxYear } from "../limits.js";
@@ -136,6 +136,10 @@ const DAY_MS = 86_400_000;
 const PAST_SAID = "Eso ya pasó.";
 const UNDERWAY_SAID = "Ahí está lo que estás haciendo ahora.";
 export const MEAL_ORDER_SAID = "Va antes o después de otra comida: la comida vuelve a su lugar";
+
+/** A meal of `length` minutes goes whole between waking up and bedtime. */
+const awakeSaid = ({ wake, bed }: { wake: number; bed: number }, length: number) =>
+  `Elegí una hora entre las ${minutesToHhmm(wake)} y las ${minutesToHhmm(bed - length)}, cuando estás despierto.`;
 
 /** Hold this long on a block to start dragging it outside edit mode. */
 const LONG_PRESS_MS = 400;
@@ -281,7 +285,16 @@ export function Week({
   const [replanned, setReplanned] = useState(false);
   const [editing, setEditing] = useState(false);
   useEditEscape(editing, () => setEditing(false));
+  /** The block just moved or pinned, which has a new id: it takes the focus once it is drawn. */
   const [focusId, setFocusId] = useState<string | null>(null);
+  const toFocus = useRef<HTMLButtonElement>(null);
+  // In an effect and not as it is drawn: until then the bubble that pinned it still covers it.
+  // Once: kept, it would pull the focus back on every render (the clock ticks each minute).
+  useEffect(() => {
+    if (!toFocus.current) return;
+    toFocus.current.focus();
+    setFocusId(null);
+  });
   const [drag, setDrag] = useState<Drag | null>(null);
   const dragRef = useRef<Drag | null>(null);
   useLayoutEffect(() => {
@@ -1453,7 +1466,8 @@ export function Week({
                                   (m.at.start - zonedInstant(tz, m.date, 0)) / MINUTE + step * slot;
                                 if (m.date === today && minute < passedUntil(today))
                                   return refuse(PAST_SAID);
-                                if (minute < earliest || minute > latest) return;
+                                if (minute < earliest || minute > latest)
+                                  return refuse(awakeSaid(wakingDay(data, now, m.date), length));
                                 if (mealOutOfOrder(data, now, m.date, m.kind, minute, length))
                                   return refuse(MEAL_ORDER_SAID);
                                 dispatch({
@@ -1550,17 +1564,7 @@ export function Week({
                             : undefined
                       }
                       onPointerLeave={editing && !future ? endPastPress : undefined}
-                      // Once, right after a keyboard move: kept, it would pull focus back on
-                      // every render (the clock ticks each minute).
-                      ref={
-                        b.id === focusId
-                          ? (el) => {
-                              if (!el) return;
-                              el.focus();
-                              setFocusId(null);
-                            }
-                          : undefined
-                      }
+                      ref={b.id === focusId ? toFocus : undefined}
                       onKeyDown={
                         editing && !future
                           ? (e) => {
@@ -1707,10 +1711,12 @@ export function Week({
 
       {bubble && (
         <>
+          {/* For taps and VoiceOver, which has no other way out; the keyboard has Escape. */}
           <button
             type="button"
             className="scrim"
             aria-label="Cerrar"
+            tabIndex={-1}
             onClick={() => setBubble(null)}
           />
           <BubbleCard
@@ -1723,7 +1729,7 @@ export function Week({
             onRelease={(blockId) => {
               dispatch({ type: "unpin", blockId });
               setBubble(null);
-              flash("Soltado · el plan lo reacomodó");
+              flash(RELEASED_TOAST);
             }}
             onPin={(block) => {
               setBubble(null);
@@ -1749,6 +1755,7 @@ export function Week({
             type="button"
             className="scrim"
             aria-label="Cerrar"
+            tabIndex={-1}
             onClick={() => setMealBubble(null)}
           />
           <MealCard
@@ -2250,9 +2257,7 @@ function MealCard({
                 // The same time is no move.
                 if (zonedInstant(tz, meal.date, start) === meal.at.start) return onClose();
                 if (start < wake || start + length > bed) {
-                  setMoveError(
-                    `Elegí una hora entre las ${minutesToHhmm(wake)} y las ${minutesToHhmm(bed - length)}, cuando estás despierto.`,
-                  );
+                  setMoveError(awakeSaid({ wake, bed }, length));
                   return;
                 }
                 if (mealOutOfOrder(data, now, meal.date, kind, start, length)) {
