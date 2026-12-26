@@ -36,7 +36,7 @@ import { EAT, inboxCards } from "../inbox.js";
 import { lateNight } from "../lateNight.js";
 import { isBlank } from "../limits.js";
 import { type AppTask, undoable } from "../model.js";
-import { newSpots, spotFor, spotKey } from "../places.js";
+import { newSpots, placeNamed, spotFor, spotKey } from "../places.js";
 import {
   applyOption,
   DECISIONS_SHOWN_MS,
@@ -993,9 +993,7 @@ function WhereCard({
   const valid = /^\s*\d+(?:[.,]\d+)?\s*$/.test(minutes) && typed <= 1440;
   const takenId = `${helpId}-taken`;
   // «Abuela» is already a place: likely this same one, written another way.
-  const takenBy = save
-    ? (data.places ?? []).find((p) => Boolean(spotKey(name)) && spotKey(p.name) === spotKey(name))
-    : undefined;
+  const takenBy = save ? placeNamed(data.places ?? [], name) : undefined;
   const taken = takenBy !== undefined;
   const blank = save && isBlank(name);
   const canUse = valid && !(blank || taken);

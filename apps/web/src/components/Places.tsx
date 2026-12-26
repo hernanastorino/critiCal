@@ -22,8 +22,8 @@ import {
   minutesBetween,
   nameTaken,
   type PlacePair,
+  placeNamed,
   sameName,
-  spotKey,
   tripPairs,
 } from "../places.js";
 import { computeTravel } from "../remote.js";
@@ -978,9 +978,7 @@ function SpotNaming({
   const [name, setName] = useState("");
   const taken = nameTaken(data.places ?? [], name);
   // «Abuela» is already a place: likely this very one, written another way.
-  const takenBy = taken
-    ? (data.places ?? []).find((p) => spotKey(p.name) === spotKey(name))
-    : undefined;
+  const takenBy = placeNamed(data.places ?? [], name);
   // Spaces or invisible characters only: «Guardar» stays off and says why.
   const blank = name !== "" && isBlank(name);
   const takenId = useId();
