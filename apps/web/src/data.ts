@@ -628,10 +628,9 @@ export const isPermanent = (e: unknown) =>
   !!e &&
   /^(2[23][0-9A-Z]{3}|42501)$/.test(String((e as { code?: unknown }).code));
 
-/** What the `settings` row keeps of the app's data. */
-const settingsOf = (d: AppData): Row => ({
-  data: d.settings,
-  state: {
+/** What the database keeps of the app's data in the one `state` cell of the account. */
+export const stateOf = (d: AppData) =>
+  ({
     proposals: d.proposals,
     freeTimeUntil: d.freeTimeUntil,
     relaxContextUntil: d.relaxContextUntil,
@@ -653,8 +652,10 @@ const settingsOf = (d: AppData): Row => ({
     tentativeSeen: d.tentativeSeen,
     tentativeHoldUntil: d.tentativeHoldUntil,
     planHistory: d.planHistory,
-  } satisfies State,
-});
+  }) satisfies State;
+
+/** What the `settings` row keeps of the app's data. */
+const settingsOf = (d: AppData): Row => ({ data: d.settings, state: stateOf(d) });
 
 export function diffData(prev: AppData, next: AppData): Writes {
   const upserts: Writes["upserts"] = [];

@@ -12,6 +12,7 @@ import {
   RECORD_UNITS_MAX,
   SESSIONS_PER_WEEK_MAX,
   SOURCE_EVENT_ID_MAX,
+  SYNC_KEY_MAX,
   stripInvisible,
   UNITS_PER_TASK_MAX,
 } from "./limits.js";
@@ -406,6 +407,7 @@ const calendarTests: Test[] = [
   ["id", str],
   ["source", oneOf("google", "icloud")],
   ["externalId", str],
+  ["externalId", upTo(SYNC_KEY_MAX)],
   ["id", (v, x) => v === `${String(x?.source)}:${String(x?.externalId)}`],
   ["name", name],
   ["color", opt(text)],
@@ -569,7 +571,14 @@ export function dropBadExtras(d: Rec): { data: Rec; dropped: string[] } {
 const pinOk: Ok = (v) =>
   isRec(v) && num(v.lat) && num(v.lon) && Math.abs(v.lat) <= 90 && Math.abs(v.lon) <= 180;
 
+/** `source:id`, with an id the database holds. */
+const syncKeyOk: Ok = (v, x) =>
+  typeof v === "string" && v.length <= `${String(x?.source ?? "")}:`.length + SYNC_KEY_MAX;
+const LONG_KEY = `de más de ${SYNC_KEY_MAX} caracteres`;
+
 const eventRules: Rule[] = [
+  ["id", syncKeyOk, `tiene un identificador ${LONG_KEY}`],
+  ["calendarId", opt(syncKeyOk), `tiene un calendario con un identificador ${LONG_KEY}`],
   ["location", opt(text), "tiene una ubicación que no es texto"],
   ["pin", opt(pinOk), "tiene un pin de mapa que no es válido"],
   ["link", opt(text), "tiene un enlace que no es texto"],

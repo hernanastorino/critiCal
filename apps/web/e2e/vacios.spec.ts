@@ -1,5 +1,12 @@
 import { expect, test } from "@playwright/test";
-import { IPHONE_375, openDemo, openSettings, openSettingsPage, sheet } from "./helpers";
+import {
+  IPHONE_375,
+  openDemo,
+  openSettings,
+  openSettingsPage,
+  pasaElDobleToque,
+  sheet,
+} from "./helpers";
 
 test.use(IPHONE_375);
 
@@ -58,6 +65,7 @@ test.describe("estados vacíos con su acción", () => {
       const next = page.getByRole("button", { name: /^(No hecho|Elegir): / }).first();
       if (!(await next.count())) break;
       await next.click();
+      await pasaElDobleToque(page);
     }
     await expect(page.getByText("Acá aparece lo que necesita una decisión tuya")).toBeVisible();
     await ver.click();

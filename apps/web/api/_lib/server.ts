@@ -162,6 +162,40 @@ export async function timeZoneOf(user: SupabaseClient): Promise<string> {
   return (data?.data as { timezone?: string } | null)?.timezone ?? "America/Montevideo";
 }
 
+/** The most rows the database answers with at a time. */
+const PAGE = 1000;
+
+export interface StoredEvent {
+  external_id: string;
+  calendar_id: string | null;
+}
+
+/** Every stored event of `source` that starts from `from` to `to`, a page at a time. */
+export async function storedEvents(
+  user: SupabaseClient,
+  source: string,
+  from: Date,
+  to: Date,
+): Promise<StoredEvent[]> {
+  const rows: StoredEvent[] = [];
+  let full = true;
+  while (full) {
+    const { data, error } = await user
+      .from("calendar_events")
+      .select("external_id, calendar_id")
+      .eq("source", source)
+      .gte("start_at", from.toISOString())
+      .lte("start_at", to.toISOString())
+      .order("external_id")
+      .range(rows.length, rows.length + PAGE - 1);
+    if (error) throw error;
+    const page = data as StoredEvent[];
+    rows.push(...page);
+    full = page.length === PAGE;
+  }
+  return rows;
+}
+
 /** Deletes rows by external id in batches (one huge `in (...)` overflows the URL and fails). */
 export async function deleteByExternalId(
   user: SupabaseClient,

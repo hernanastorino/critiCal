@@ -35,8 +35,8 @@ import {
 import { EAT, inboxCards } from "../inbox.js";
 import { lateNight } from "../lateNight.js";
 import { isBlank } from "../limits.js";
-import { type AppTask, undoable } from "../model.js";
-import { newSpots, placeNamed, spotFor, spotKey } from "../places.js";
+import { type AppTask, type Place, undoable } from "../model.js";
+import { aliasRoom, newSpots, noAliasRoom, placeNamed, spotFor, spotKey } from "../places.js";
 import {
   applyOption,
   DECISIONS_SHOWN_MS,
@@ -65,6 +65,7 @@ import { HeaderSettings } from "./HeaderSettings.js";
 import { Marks } from "./icons.js";
 import { useKeepFocus } from "./inboxFocus.js";
 import { Loading } from "./Loading.js";
+import { noteClosed } from "./modal.js";
 import { PlaceSearch } from "./PlaceSearch.js";
 import { RepartirTask } from "./Repartir.js";
 import { type RoyAnim, RoyLine } from "./Roy.js";
@@ -297,7 +298,12 @@ export function Inbox({
       <div
         className="scroll"
         ref={listRef}
-        onClickCapture={keepFocus}
+        onClickCapture={(e) => {
+          keepFocus(e);
+          // An answer makes the list move up: the second tap of a double tap would land on
+          // the button that comes under the finger, so it is not taken.
+          if (e.target instanceof Element && e.target.closest("button")) noteClosed();
+        }}
         onKeyDownCapture={(e) => {
           if (e.key === "Enter" && e.target instanceof HTMLInputElement) keepFocus(e);
         }}
@@ -1007,6 +1013,19 @@ function WhereCard({
 }) {
   const { data } = useStore();
   const undoable = useUndoable();
+  const toast = useToast();
+  /** What the event says becomes an alias of `place`, if it has room for one more. */
+  const locate = (place: Place, message: string) => {
+    if (!aliasRoom(place, item.text)) {
+      toast.show(noAliasRoom(place));
+      return;
+    }
+    undoable(message, { type: "locate", text: item.text, placeId: place.id }, [
+      ...PLAN_KEYS,
+      "spots",
+      "places",
+    ]);
+  };
   const tz = data.settings.timezone;
   const spot = spotFor(data, item.event.location);
   const failed = spot?.failed;
@@ -1088,11 +1107,7 @@ function WhereCard({
       <PlaceSearch
         label={`Lugar de ${item.event.title}`}
         onPick={(place) => {
-          undoable(
-            `«${clipName(item.event.title)}» es en ${place.name}`,
-            { type: "locate", text: item.text, placeId: place.id },
-            [...PLAN_KEYS, "spots", "places"],
-          );
+          locate(place, `«${clipName(item.event.title)}» es en ${place.name}`);
         }}
       />
       <FieldRow>
@@ -1155,11 +1170,7 @@ function WhereCard({
           type="button"
           className="btn small"
           onClick={() => {
-            undoable(
-              `Dirección sumada a «${takenBy.name}»`,
-              { type: "locate", text: item.text, placeId: takenBy.id },
-              [...PLAN_KEYS, "spots", "places"],
-            );
+            locate(takenBy, `Dirección sumada a «${takenBy.name}»`);
           }}
         >
           Es «{clipName(takenBy.name, 24)}»
@@ -1184,7 +1195,8 @@ function WhereCard({
 
 /** After a late night: when did you get up? Until answered the plan assumes your usual sleep. */
 function LateNightCard({ late }: { late: NonNullable<ReturnType<typeof lateNight>> }) {
-  const { data, now, dispatch } = useStore();
+  const { data, now } = useStore();
+  const undoable = useUndoable();
   const tz = data.settings.timezone;
   const [wake, setWake] = useState(minutesToHhmm(late.assumedWake));
   const [problem, setProblem] = useState<string | null>(null);
@@ -1221,11 +1233,16 @@ function LateNightCard({ late }: { late: NonNullable<ReturnType<typeof lateNight
               return;
             }
             const own = data.overrides.find((o) => o.date === late.date);
-            dispatch({
-              type: "override",
-              override: { ...own, date: late.date, wake: hhmmToMinutes(wake) },
-              label: `Me levanté a las ${minutesToHhmm(hhmmToMinutes(wake))}`,
-            });
+            const at = minutesToHhmm(hhmmToMinutes(wake));
+            undoable(
+              `Anotado: te levantaste a las ${at}`,
+              {
+                type: "override",
+                override: { ...own, date: late.date, wake: hhmmToMinutes(wake) },
+                label: `Me levanté a las ${at}`,
+              },
+              [...PLAN_KEYS, "overrides"],
+            );
           }}
         >
           Guardar hora

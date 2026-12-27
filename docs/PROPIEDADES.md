@@ -32,13 +32,13 @@ Al escribirlas aparecieron 44 fallas que estaban en la app. 43 se arreglaron, y 
 
 ### Lo que apareció al arreglarlas
 
-Sin arreglar. Salvo la primera, vistas leyendo el código y no reproducidas en la app.
+Ocho más, también arregladas. Las cuidan `chicas.test.tsx` y `apps/web/api/propiedades-chicas.test.ts`.
 
-- En la Demo de pruebas, «Conectar Google» de Primeros pasos abre una hoja de Ajustes vacía: sin cuenta no hay «Calendarios».
-- «Guardar hora» («¿A qué hora te levantaste?») contesta sin avisar.
-- El freno al doble toque de la Bandeja cubre Hecho, No hecho y «Elegir», no los demás botones.
-- La lista de eventos guardados se lee sin páginas al sincronizar: con más de 1000, algunos borrados tardarían en irse.
-- No se miran los errores de la base al anotar un aviso push, al borrar una suscripción vencida ni al cerrar una sincronización (`finish_sync`, que igual vence a los 5 minutos).
-- El respaldo no revisa el largo de los ids de eventos y calendarios externos, ni el tamaño de las propuestas y del estado.
-- El formulario de Lugares y los nombres que aprende una materia no tienen el tope de la base (50 por lugar, 500 caracteres por materia).
-- Borrar un lugar deja su id en las comidas pasadas guardadas en el dispositivo.
+- En la Demo de pruebas, «Conectar Google» de Primeros pasos abría una hoja de Ajustes vacía. Sin cuenta, el paso queda hecho y no se abre nada.
+- «Guardar hora» («¿A qué hora te levantaste?») contestaba sin avisar. Ahora avisa, con «Deshacer».
+- El freno al doble toque de la Bandeja no cubría todos los botones.
+- La lista de eventos guardados se leía sin páginas al sincronizar: con más de 1000, algunos borrados tardaban en irse.
+- No se miraban los errores de la base al anotar un aviso push, al borrar una suscripción vencida ni al cerrar una sincronización.
+- El respaldo no revisaba el largo de los ids de eventos y calendarios externos, ni el tamaño de las propuestas y del estado. Si lo que pesa es el historial del plan, se importa sin él y se dice.
+- Lugares y los nombres que aprende una materia no tenían el tope de la base (50 por lugar, 500 caracteres en total). Un lugar lleno lo avisa; una materia olvida el nombre más viejo.
+- Borrar un lugar dejaba su id en las comidas pasadas guardadas en el dispositivo.

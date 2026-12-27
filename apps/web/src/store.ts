@@ -33,7 +33,7 @@ import { asking, type InboxInputs, inboxCards } from "./inbox.js";
 import {
   ADDRESS_MAX,
   ALIASES_FIELD_MAX,
-  BACKUP_TEXT_MAX,
+  ALIASES_MAX,
   isBlank,
   NAME_MAX,
   SESSIONS_PER_WEEK_MAX,
@@ -67,7 +67,9 @@ import {
 } from "./model.js";
 import { keepPast } from "./pastGuard.js";
 import {
+  aliasRoom,
   aliasTaken,
+  asAlias,
   eventSpotKey,
   eventText,
   failedSpot,
@@ -379,10 +381,13 @@ export function settleSnapshot(snap: Snapshot, next: AppData): void {
 }
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
-const keyOf = (e: unknown) =>
-  e && typeof e === "object" && typeof (e as { id?: unknown }).id === "string"
-    ? (e as { id: string }).id
-    : JSON.stringify(e);
+const keyOf = (e: unknown) => {
+  if (!e || typeof e !== "object") return JSON.stringify(e);
+  if ("id" in e && typeof e.id === "string") return e.id;
+  // An adjustment of a day: one per date (a meal moved that day has its `kind` too).
+  if ("date" in e && typeof e.date === "string" && !("kind" in e)) return e.date;
+  return JSON.stringify(e);
+};
 
 const DROP = Symbol("drop");
 
@@ -1341,7 +1346,11 @@ function apply(data: AppData, action: Action): AppData {
       // Without that home, minutes computed from it mean nothing; typed ones stay.
       const spots =
         home(data)?.id === action.placeId ? (data.spots ?? []).filter((s) => s.manual) : data.spots;
-      return refresh({ ...data, places, travelTimes, spots }, now);
+      // A past meal there stays, without the place (the database does the same with its row).
+      const mealRuns = data.mealRuns?.map((r) =>
+        r.placeId === action.placeId ? { ...r, placeId: undefined } : r,
+      );
+      return refresh({ ...data, places, travelTimes, spots, ...(mealRuns && { mealRuns }) }, now);
     }
     case "restorePlace": {
       const back = undoPlan(data, action.only, action.now);
@@ -1579,7 +1588,7 @@ function apply(data: AppData, action: Action): AppData {
       const place: Place = {
         id: newId(),
         name,
-        aliases: [spot.text.slice(0, BACKUP_TEXT_MAX)],
+        aliases: [asAlias(spot.text)],
         address: spot.text.slice(0, ADDRESS_MAX),
       };
       const travelTimes = [...(data.travelTimes ?? [])];
@@ -1797,9 +1806,10 @@ function apply(data: AppData, action: Action): AppData {
         const noTravel = [...new Set([...(data.noTravel ?? []), normalize(action.text)])];
         return refresh({ ...data, noTravel }, now);
       }
+      const alias = asAlias(action.text);
       const places = (data.places ?? []).map((p) =>
-        p.id === action.placeId && !p.aliases.includes(action.text)
-          ? { ...p, aliases: [...p.aliases, action.text] }
+        p.id === action.placeId && !p.aliases.includes(alias) && aliasRoom(p, alias)
+          ? { ...p, aliases: [...p.aliases, alias] }
           : p,
       );
       return refresh({ ...data, places }, now);
@@ -2121,8 +2131,7 @@ function keepOldName(places: readonly Place[], old: Place, next: Place): Place {
   const taken =
     next.aliases.some((a) => samePlaceName(a, name)) || !!aliasTaken(places, name, next.id);
   const aliases = [...next.aliases, name];
-  if (samePlaceName(old.name, next.name) || taken || aliases.join(", ").length > ALIASES_FIELD_MAX)
-    return next;
+  if (samePlaceName(old.name, next.name) || taken || !aliasRoom(next, name)) return next;
   return { ...next, aliases };
 }
 
@@ -2133,9 +2142,21 @@ function withAlias(data: AppData, activityId: string, alias: string): AppData {
     activities: data.activities.map((a) =>
       a.id !== activityId || !key || normalize(a.name) === key || (a.aliases ?? []).includes(key)
         ? a
-        : { ...a, aliases: [...(a.aliases ?? []), key] },
+        : { ...a, aliases: withinLimits([...(a.aliases ?? []), key]) },
     ),
   };
+}
+
+/**
+ * The names a materia learned, as many and as long as the database holds: past that the oldest
+ * ones go (no screen lists them, so the person could not make room).
+ */
+function withinLimits(aliases: string[]): string[] {
+  const from = aliases.findIndex((_, i) => {
+    const kept = aliases.slice(i);
+    return kept.length <= ALIASES_MAX && kept.join(",").length <= ALIASES_FIELD_MAX;
+  });
+  return from < 0 ? [] : aliases.slice(from);
 }
 
 /** Moves a task, and the blocks planned or pinned for it, to another activity. */

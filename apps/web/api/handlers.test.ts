@@ -17,6 +17,8 @@ function query(table: string) {
   const chain = Promise.resolve(result) as unknown as Promise<typeof result> &
     Record<string, unknown>;
   for (const m of ["select", "eq", "gte", "lte", "in", "not"]) chain[m] = () => chain;
+  chain.order = () => chain;
+  chain.range = () => chain;
   chain.maybeSingle = () => Promise.resolve(result);
   chain.upsert = (payload: unknown) => {
     writes.push({ table, op: "upsert", payload });

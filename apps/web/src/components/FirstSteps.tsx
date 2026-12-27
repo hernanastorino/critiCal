@@ -96,6 +96,7 @@ export function FirstStepsCard({
   onSettings: Dispatch<PageId>;
 }) {
   const { data } = useStore();
+  const sync = useSync();
   const owner = data.owner;
   const state = useSyncExternalStore(
     subscribe,
@@ -164,7 +165,13 @@ export function FirstStepsCard({
       text: STEP_TEXTS[0],
       action: "Conectar Google",
       go: () => {
-        if (!google && isTestDemo()) writeKey(DEMO_GOOGLE_KEY, "1");
+        if (!sync && isTestDemo()) {
+          // No account, so no «Calendarios» to open: the step is done here. The next step's
+          // button takes this one's place, so the second tap of a double tap is not for it.
+          noteClosed();
+          writeKey(DEMO_GOOGLE_KEY, "1");
+          return;
+        }
         onSettings("calendars");
       },
     },

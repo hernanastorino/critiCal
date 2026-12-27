@@ -224,6 +224,7 @@ describe("google-webhook", () => {
     rpc.mockResolvedValueOnce({ data: false, error: null });
     expect(await (await webhook(change(), env)).json()).toEqual({ ok: true, deferred: true });
     rpc.mockResolvedValueOnce({ data: true, error: null });
+    rpc.mockResolvedValueOnce({ data: null, error: null });
     serverSync.mockRejectedValueOnce(new Error("boom"));
     vi.spyOn(console, "error").mockImplementationOnce(() => {});
     const res = await webhook(change(), env);

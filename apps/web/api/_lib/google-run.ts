@@ -21,7 +21,14 @@ import {
   stopChannel,
   watchEvents,
 } from "./google-api.js";
-import { type Caller, deleteByExternalId, type Env, pruneCalendars, timeZoneOf } from "./server.js";
+import {
+  type Caller,
+  deleteByExternalId,
+  type Env,
+  pruneCalendars,
+  storedEvents,
+  timeZoneOf,
+} from "./server.js";
 
 const DAY = 86_400_000;
 /** Renew a channel once it has less than this left (Google caps them at a week). */
@@ -74,14 +81,8 @@ async function storedPlanCalendar(user: SupabaseClient) {
 
 /** Drops the stored events between `from` and `to` that Google no longer has. */
 async function pruneStale(user: SupabaseClient, from: Date, to: Date, keep: Set<string>) {
-  const { data, error } = await user
-    .from("calendar_events")
-    .select("external_id")
-    .eq("source", "google")
-    .gte("start_at", from.toISOString())
-    .lte("start_at", to.toISOString());
-  if (error) throw error;
-  const stale = (data ?? []).map((r) => r.external_id as string).filter((id) => !keep.has(id));
+  const stored = await storedEvents(user, "google", from, to);
+  const stale = stored.map((r) => r.external_id).filter((id) => !keep.has(id));
   await deleteByExternalId(user, "google", stale);
 }
 

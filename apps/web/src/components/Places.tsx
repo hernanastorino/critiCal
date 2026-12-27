@@ -7,6 +7,7 @@ import { useFreshSave } from "../freshSave.js";
 import {
   ADDRESS_MAX,
   ALIASES_FIELD_MAX,
+  ALIASES_MAX,
   BACKUP_TEXT_MAX,
   isBlank,
   NAME_MAX,
@@ -14,6 +15,7 @@ import {
 } from "../limits.js";
 import { newId, type Place, type PlanVersion, type Spot, type TravelMode } from "../model.js";
 import {
+  aliasRoom,
   aliasTaken,
   drivingMinutes,
   eventText,
@@ -21,6 +23,7 @@ import {
   keptTravel,
   minutesBetween,
   nameTaken,
+  noAliasRoom,
   type PlacePair,
   placeNamed,
   sameName,
@@ -606,6 +609,18 @@ function FieldProblem({ id, text }: { id: string; text?: string }) {
   ) : null;
 }
 
+/** What is wrong with the aliases as typed, or "": the database's limits for a place. */
+function aliasesProblem(typed: string): string {
+  const list = typed.split(",").map((a) => a.trim());
+  if (list.some((a) => a.length > BACKUP_TEXT_MAX))
+    return `Cada alias tiene como máximo ${BACKUP_TEXT_MAX} caracteres.`;
+  if (list.filter((a) => a !== "").length > ALIASES_MAX)
+    return `Un lugar tiene como máximo ${ALIASES_MAX} alias.`;
+  return typed.length > ALIASES_FIELD_MAX
+    ? `Los alias suman como máximo ${ALIASES_FIELD_MAX} caracteres.`
+    : "";
+}
+
 /** What is wrong with the place form, if anything: one message, said under its field, and whether it blocks saving. */
 function placeProblem(x: {
   form: { name: string; address: string; aliases: string };
@@ -615,18 +630,18 @@ function placeProblem(x: {
   tried: boolean;
 }): { said: Partial<Record<PlaceField, string>>; blocked: boolean; field: PlaceField } {
   const { form, taken, aliasDup, empty, tried } = x;
-  const longAlias = form.aliases.split(",").some((a) => a.trim().length > BACKUP_TEXT_MAX);
+  const aliasIssue = aliasesProblem(form.aliases);
   // The fields stop at their limits as you type; a pasted or restored draft is checked here.
   const longName = form.name.trim().length > NAME_MAX;
   const longAddress = form.address.trim().length > ADDRESS_MAX;
-  const blocked = !!(empty || taken || aliasDup || longAlias || longName || longAddress);
+  const blocked = [empty, taken, aliasDup, aliasIssue, longName, longAddress].some(Boolean);
   // Top to bottom, as the fields are.
   const messages: [boolean, PlaceField, string][] = [
     [taken, "name", "Ya tenés un lugar con ese nombre: elegí otro o editá ese."],
     [longName, "name", `El nombre tiene como máximo ${NAME_MAX} caracteres.`],
     [empty && (tried || form.name !== ""), "name", "Poné un nombre para el lugar."],
     [longAddress, "address", `La dirección tiene como máximo ${ADDRESS_MAX} caracteres.`],
-    [longAlias, "aliases", `Cada alias tiene como máximo ${BACKUP_TEXT_MAX} caracteres.`],
+    [aliasIssue !== "", "aliases", aliasIssue],
   ];
   // The first field, top to bottom, that stops the save: where the keyboard goes on «Guardar».
   const field = empty || taken || longName ? "name" : longAddress ? "address" : "aliases";
@@ -874,6 +889,10 @@ function SpotRow({ spot }: { spot: Spot }) {
     setMode(null);
   };
   const assign = (place: Place) => {
+    if (!aliasRoom(place, spot.text)) {
+      toast.show(noAliasRoom(place));
+      return;
+    }
     const before = Object.fromEntries(
       Object.entries(data.eventTravel ?? {}).filter(([, t]) => t.key === spot.key),
     );
