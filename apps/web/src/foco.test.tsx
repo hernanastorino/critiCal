@@ -49,6 +49,17 @@ function expectFocus(after: string): void {
 const undoOf = () => document.querySelector<HTMLElement>(".snack .snack-btn");
 
 describe("el foco no cae en la página", () => {
+  it("al entrar a la demo va al título de la pantalla, no a «Saltar a las pestañas»", async () => {
+    freshPage(NOON);
+    localStorage.clear();
+    await show(<App />);
+    const enter = controls().find((el) => nameOf(el) === "Probar con datos de ejemplo");
+    if (!enter) throw new Error("no demo button on the sign-in screen");
+    tap(enter);
+    await wait(50);
+    expect(document.activeElement?.tagName).toBe("H1");
+  });
+
   const cases: [DemoKind, string[], string, RegExp][] = [
     ["ejemplo", ["Parcial Cálculo II, jue 17:00"], "Fijar acá", /^Parcial Cálculo II.*fijado/],
     ["ejemplo", ["Almuerzo, mié"], "Hoy no almuerzo", /./],

@@ -17,8 +17,11 @@ const places = new WeakMap<Node, Place>();
 /** What a screen or a sheet is made of: a search for a neighbour never leaves it. */
 const REGION =
   '[role="dialog"], [role="alertdialog"], .settings-page, .screen, main, .snacks, .app, body';
-/** Never a field (a phone would open its keyboard) nor what deletes (Enter may still be down). */
-const NEAR = "button:not(.danger, .scrim), a[href], summary";
+/**
+ * Never a field (a phone would open its keyboard), what deletes (Enter may still be down) nor
+ * the skip link (it shows while it has the focus, and covers what is under it).
+ */
+const NEAR = "button:not(.danger, .scrim), a[href]:not(.skip-link), summary";
 
 /** Whether `el` can hold the focus now: on the page, shown, enabled and not behind a sheet. */
 export function usable(el: HTMLElement | null | undefined): el is HTMLElement {
@@ -82,7 +85,8 @@ export function nearTo(el: Node | null): HTMLElement | null {
   const place = el ? placeOf(el) : undefined;
   let at = place?.parent instanceof Element ? place.parent : null;
   let prev = place?.prev ?? null;
-  while (at && !at.matches(REGION)) {
+  // Above a whole screen (the sign-in one gave way to the app) there are no neighbours.
+  while (at && !at.matches(REGION) && !at.querySelector("main")) {
     const near = neighbour(at, prev);
     if (near) return near;
     prev = at;
