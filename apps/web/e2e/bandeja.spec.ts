@@ -3,7 +3,7 @@ import { anotarHecho, goTab, IPHONE_375, openDemo, sheet, toast, undo } from "./
 
 test.use(IPHONE_375);
 
-// Domingo 12:00: la Bandeja tiene dos bloques pasados sin responder y una opción para elegir.
+// Domingo 12:00: la Bandeja tiene dos bloques pasados sin responder y tres opciones para elegir.
 const hechos = (page: Page) => page.getByRole("button", { name: /^Hecho: / });
 const partes = (page: Page) => page.getByRole("button", { name: /^Hice una parte: / });
 const noHechos = (page: Page) => page.getByRole("button", { name: /^No hecho: / });
@@ -15,7 +15,7 @@ test.describe("Bandeja: cada acción tiene su «Deshacer»", () => {
     await openDemo(page);
     await goTab(page, "Bandeja");
     await expect(hechos(page)).toHaveCount(2);
-    await expect(elegir(page)).toHaveCount(2);
+    await expect(elegir(page)).toHaveCount(3);
   });
 
   test("Hecho", async ({ page }) => {
@@ -57,7 +57,7 @@ test.describe("Bandeja: cada acción tiene su «Deshacer»", () => {
 
     await page.getByRole("button", { name: /^Deshacer: / }).click();
     await expect(toast(page)).toContainText("Deshecho:");
-    await expect(elegir(page)).toHaveCount(2);
+    await expect(elegir(page)).toHaveCount(3);
     await expect(page.getByText("Decisiones que tomaste")).toHaveCount(0);
   });
 });

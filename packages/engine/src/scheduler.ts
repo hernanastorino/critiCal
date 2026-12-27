@@ -195,11 +195,20 @@ function sameButTasks(a: ScheduleInput, b: ScheduleInput): boolean {
   return true;
 }
 
+const NOTHING_FROZEN: readonly PlanBlock[] = [];
+
+/** The frozen blocks of one task (the same list for every task with none: it is a cache key). */
+export function ownFrozen(input: ScheduleInput, taskId: string): readonly PlanBlock[] {
+  const own = (input.frozen ?? []).filter((b) => b.taskId === taskId);
+  return own.length > 0 ? own : NOTHING_FROZEN;
+}
+
 /** What was found for a task, with the rest of the input it was found with. */
 const aloneCache = new WeakMap<Task, { input: ScheduleInput; short: boolean }[]>();
 
 /**
- * Whether the task's minimum does not fit even with all the time to itself. The options
+ * Whether the task's minimum does not fit even with all the time to itself, what
+ * the others hold fixed included (as `scheduleAlone` counts it). The options
  * run `schedule` many times over inputs that differ in other tasks, not in this one, so
  * the answer is kept while the task and the rest of the input are the same objects.
  */
@@ -207,8 +216,8 @@ function fitsNowhere(input: ScheduleInput, task: Task): boolean {
   const kept = aloneCache.get(task) ?? [];
   const hit = kept.find((k) => sameButTasks(k.input, input));
   if (hit) return hit.short;
-  const only = schedule({ ...input, tasks: [task] }, true);
-  const short = only.status.some((s) => s.minDeficit > 0);
+  const only = planOnce({ ...input, tasks: [task], frozen: ownFrozen(input, task.id) }, true);
+  const short = only.result.status.some((s) => s.minDeficit > 0);
   kept.push({ input, short });
   // A few inputs per task are enough: the options reuse the plan's own.
   if (kept.length > 8) kept.shift();
@@ -287,25 +296,46 @@ function surroundingsOf(input: ScheduleInput): Surroundings {
   return made;
 }
 
-/**
- * `alone` is internal: the check of a task that fits nowhere runs the plan with that
- * task by itself, and must not look for more of them.
- */
-export function schedule(input: ScheduleInput, alone = false): ScheduleResult {
-  const { settings, now } = input;
-  const slotMinutes = settings.slotMinutes;
-  const frozen = input.frozen ?? [];
-  const activityById = new Map(input.activities.map((a) => [a.id, a]));
-  const maxActivities = input.maxActivitiesPerDay ?? settings.maxActivitiesPerDay;
+interface Planned {
+  result: ScheduleResult;
+  /** The tasks whose minimum does not fit even with all the time to themselves. */
+  impossible: ReadonlySet<string>;
+  /** Those, and the routines that may fall behind: what they lack counts against nobody. */
+  excused: ReadonlySet<string>;
+}
 
-  const around = surroundingsOf(input);
-  const { busy } = around;
-  const travel = { unresolved: around.unresolved };
-  const board = new Board(around.slots, slotMinutes);
-  // Frozen work still counts towards each day's subject cap and per-task cap.
-  // Counted slot by slot so a block that crosses wake-up time is split between days.
-  const overrideByDate = new Map((input.overrides ?? []).map((o) => [o.date, o]));
-  for (const b of frozen) {
+/** What is missing of the minimums that count. */
+const lackOf = ({ result, excused }: Planned): number =>
+  result.status.reduce((sum, s) => sum + (excused.has(s.taskId) ? 0 : s.minDeficit), 0);
+
+/**
+ * The plan of an input. A task that fits nowhere stays short whatever it gets, but it can
+ * take the room of a minimum that does fit: when one is short, the plan is made again with
+ * those tasks after the minimums of the others, and kept if that leaves less missing.
+ */
+export function schedule(input: ScheduleInput): ScheduleResult {
+  const plan = planOnce(input);
+  // A routine keeps its turn: the sessions that do fit are worth having.
+  const last = new Set(
+    input.tasks.filter((t) => plan.impossible.has(t.id) && !t.fixedTarget).map((t) => t.id),
+  );
+  const lack = last.size > 0 ? lackOf(plan) : 0;
+  if (lack === 0) return plan.result;
+  const yielding = planOnce(input, false, last);
+  return lackOf(yielding) < lack ? yielding.result : plan.result;
+}
+
+const NONE: ReadonlySet<string> = new Set();
+
+/** Work already placed or done, on each day's subject cap and per-task cap. */
+function countWork(
+  board: Board,
+  input: ScheduleInput,
+  overrideByDate: Map<string, DayOverride>,
+): void {
+  const { settings } = input;
+  const { slotMinutes } = settings;
+  for (const b of input.frozen ?? []) {
     for (let t = b.start; t < b.end; t += slotMinutes * MINUTE) {
       const piece = Math.min(slotMinutes, (b.end - t) / MINUTE);
       board.count(logicalDate(settings, overrideByDate, t), b.taskId, b.activityId, piece);
@@ -319,47 +349,128 @@ export function schedule(input: ScheduleInput, alone = false): ScheduleResult {
       board.countTask(logicalDate(settings, overrideByDate, t), b.taskId, piece);
     }
   }
+}
 
-  const prepared: Prepared[] = [];
-  const counters = new Map<string, { minutes: number }>();
-  for (const task of input.tasks) {
+/** What a task asks of the plan, in whole slots, without what it already holds frozen. */
+function prepareTask(
+  input: ScheduleInput,
+  task: Task,
+  activity: Activity,
+  done: Prepared["done"],
+): Prepared {
+  const { slotMinutes } = input.settings;
+  const frozenMinutes = ownFrozen(input, task.id).reduce(
+    (sum, b) => sum + (b.end - b.start) / MINUTE,
+    0,
+  );
+  const chunkMinutes = task.sessionMinutes ?? activity.minBlockMinutes;
+  // Sessions land on whole slots (45 min on 30-min slots take 60): what a task asks is
+  // counted in those, or its last session would be left out for 15 minutes.
+  const chunkSlots = Math.max(
+    1,
+    (task.sessionMinutes ? Math.ceil : Math.round)(chunkMinutes / slotMinutes),
+  );
+  const whole = task.sessionMinutes ? chunkSlots * slotMinutes : 0;
+  const inSlots = (m: number) => {
+    if (task.exactMinutes) return Math.ceil(m / slotMinutes) * slotMinutes;
+    return whole > 0 && whole !== chunkMinutes ? Math.ceil(m / chunkMinutes) * whole : m;
+  };
+  const min = Math.max(0, inSlots(task.minRemainingMinutes) - frozenMinutes);
+  const target = Math.max(min, inSlots(task.remainingMinutes) - frozenMinutes);
+  return {
+    index: 0,
+    task,
+    activity,
+    min,
+    target,
+    frozenMinutes,
+    chunkSlots,
+    done,
+  };
+}
+
+/** The tasks in the order they are placed. Those with the same id share what is placed. */
+function prepare(input: ScheduleInput, activityById: ReadonlyMap<string, Activity>): Prepared[] {
+  const counters = new Map<string, Prepared["done"]>();
+  const prepared = input.tasks.map((task) => {
     const done = counters.get(task.id) ?? { minutes: 0 };
     counters.set(task.id, done);
     const activity = activityById.get(task.activityId);
     if (!activity)
       throw new Error(`Task ${task.id} references unknown activity ${task.activityId}`);
-    const frozenMinutes = frozen
-      .filter((b) => b.taskId === task.id)
-      .reduce((sum, b) => sum + (b.end - b.start) / MINUTE, 0);
-    const chunkMinutes = task.sessionMinutes ?? activity.minBlockMinutes;
-    // Sessions land on whole slots (45 min on 30-min slots take 60): what a task asks is
-    // counted in those, or its last session would be left out for 15 minutes.
-    const chunkSlots = Math.max(
-      1,
-      (task.sessionMinutes ? Math.ceil : Math.round)(chunkMinutes / slotMinutes),
-    );
-    const whole = task.sessionMinutes ? chunkSlots * slotMinutes : 0;
-    const inSlots = (m: number) => {
-      if (task.exactMinutes) return Math.ceil(m / slotMinutes) * slotMinutes;
-      return whole > 0 && whole !== chunkMinutes ? Math.ceil(m / chunkMinutes) * whole : m;
-    };
-    const min = Math.max(0, inSlots(task.minRemainingMinutes) - frozenMinutes);
-    const target = Math.max(min, inSlots(task.remainingMinutes) - frozenMinutes);
-    prepared.push({
-      index: 0,
-      task,
-      activity,
-      min,
-      target,
-      frozenMinutes,
-      chunkSlots,
-      done,
-    });
-  }
+    return prepareTask(input, task, activity, done);
+  });
   prepared.sort((a, b) => a.task.deadline - b.task.deadline || b.task.priority - a.task.priority);
   prepared.forEach((p, i) => {
     p.index = i;
   });
+  return prepared;
+}
+
+/**
+ * The tasks whose minimum does not fit even with all the time to themselves. They are
+ * reported on their own: they must not make the others' time critical (they could use it,
+ * but no cut would make them fit).
+ */
+function impossibleOf(input: ScheduleInput, prepared: readonly Prepared[]): Set<string> {
+  const short = prepared.filter((p) => p.min > p.done.minutes && fitsNowhere(input, p.task));
+  return new Set(short.map((p) => p.task.id));
+}
+
+/**
+ * Time a forgiven routine holds frozen is still free for the minimums of the others, as
+ * when it is placed: the studies go first and the routine takes what is left.
+ * Only for the tasks that could use those slots (hours, dates and days they allow).
+ */
+function heldSlots(
+  input: ScheduleInput,
+  busy: readonly Interval[],
+  excused: ReadonlySet<string>,
+): Slot[] {
+  const held = (input.frozen ?? []).filter((b) => excused.has(b.taskId));
+  if (held.length === 0) return [];
+  return buildSlots(
+    input.settings,
+    input.overrides ?? [],
+    input.now,
+    input.horizonEnd,
+    busy.filter((b) => !held.some((h) => h === b)),
+    input.events,
+  ).filter((s) => held.some((b) => s.start >= b.start && s.end <= b.end));
+}
+
+/** Its level, and whether it is a review day before an exam. */
+function markBlock(
+  b: PlanBlock,
+  level: PlanBlock["level"],
+  prepared: Prepared[],
+  timezone: string,
+): void {
+  b.level = level;
+  if (isReviewBlock(prepared, b, timezone)) b.review = true;
+}
+
+/**
+ * One pass of the plan. `alone`: the check of a task that fits nowhere, which runs the plan
+ * with that task by itself and must not look for more of them. `last`: the tasks whose
+ * minimums are placed after all the others, and until then do not count as pending.
+ */
+function planOnce(input: ScheduleInput, alone = false, last = NONE): Planned {
+  const { settings, now, frozen = [], overrides = [] } = input;
+  const slotMinutes = settings.slotMinutes;
+  const activityById = new Map(input.activities.map((a) => [a.id, a]));
+  const maxActivities = input.maxActivitiesPerDay ?? settings.maxActivitiesPerDay;
+
+  const around = surroundingsOf(input);
+  const { busy } = around;
+  const travel = { unresolved: around.unresolved };
+  const board = new Board(around.slots, slotMinutes);
+  // Frozen work still counts towards each day's subject cap and per-task cap.
+  // Counted slot by slot so a block that crosses wake-up time is split between days.
+  const overrideByDate = new Map(overrides.map((o) => [o.date, o]));
+  countWork(board, input, overrideByDate);
+
+  const prepared = prepare(input, activityById);
 
   const eligibleSlot = (p: Prepared, slot: Slot, strict: boolean): boolean =>
     slot.start >= Math.max(now, p.task.earliestStart ?? now) &&
@@ -449,10 +560,10 @@ export function schedule(input: ScheduleInput, alone = false): ScheduleResult {
     groupKeys = { signature, keys, lists };
     return groupKeys;
   };
-  const needOf = (p: Prepared) => Math.max(0, p.min - p.done.minutes);
+  const needOf = (p: Prepared) => (last.has(p.task.id) ? 0 : Math.max(0, p.min - p.done.minutes));
   const isComplex = (p: Prepared) => !!(p.task.avoid?.length || p.task.validHours);
   // Tasks with the same id share what is placed: the tallies below need one owner each.
-  const shared = counters.size !== prepared.length;
+  const shared = new Set(prepared.map((p) => p.task.id)).size !== prepared.length;
   const needs = new Fenwick(prepared.map(needOf));
   let complexPending = prepared.filter((p) => needOf(p) > 0 && isComplex(p)).length;
   /** Adds placed minutes (or takes them back), keeping the tallies of what is pending. */
@@ -496,7 +607,7 @@ export function schedule(input: ScheduleInput, alone = false): ScheduleResult {
     const pending: { p: Prepared; need: number }[] = [];
     let complex = false;
     for (const p of prepared) {
-      const need = Math.max(0, p.min - p.done.minutes);
+      const need = needOf(p);
       if (need <= 0) continue;
       pending.push({ p, need });
       if (p.task.avoid?.length || p.task.validHours) complex = true;
@@ -666,7 +777,9 @@ export function schedule(input: ScheduleInput, alone = false): ScheduleResult {
     }
   };
 
-  for (const p of prepared) place(p, p.min, true);
+  const yields = (p: Prepared) => last.has(p.task.id);
+  const order = [...prepared.filter((p) => !yields(p)), ...prepared.filter(yields)];
+  for (const p of order) place(p, p.min, true);
   for (const p of prepared) place(p, p.target, false);
 
   // The check of a task by itself only asks whether its minimum was reached.
@@ -679,41 +792,19 @@ export function schedule(input: ScheduleInput, alone = false): ScheduleResult {
       slack: 0,
       level: "ok" as const,
     }));
-    return { blocks: [], status, feasible: false, unresolvedLocations: [], meals: [] };
+    const result = { blocks: [], status, feasible: false, unresolvedLocations: [], meals: [] };
+    return { result, impossible: NONE, excused: NONE };
   }
 
   const blocks = collectBlocks(board);
-  // A task whose minimum does not fit even with all the time to itself is reported on
-  // its own: it must not make the others' time critical (it could use it, but no cut
-  // would make it fit).
-  const impossible = new Set<string>();
-  if (!alone) {
-    for (const p of prepared) {
-      if (p.min - p.done.minutes <= 0) continue;
-      if (fitsNowhere(input, p.task)) impossible.add(p.task.id);
-    }
-  }
+  const impossible = impossibleOf(input, prepared);
   // What does not count against the others: a task that fits nowhere, and a routine that
   // may fall behind.
   const excused = new Set([
     ...impossible,
     ...prepared.filter((p) => p.task.forgiving).map((p) => p.task.id),
   ]);
-  // Time a forgiven routine holds frozen is still free for the minimums of the others, as
-  // when it is placed: the studies go first and the routine takes what is left.
-  // Only for the tasks that could use those slots (hours, dates and days they allow).
-  const heldBlocks = frozen.filter((b) => excused.has(b.taskId));
-  const held =
-    heldBlocks.length === 0
-      ? []
-      : buildSlots(
-          settings,
-          input.overrides ?? [],
-          now,
-          input.horizonEnd,
-          busy.filter((b) => !heldBlocks.some((h) => h === b)),
-          input.events,
-        ).filter((s) => heldBlocks.some((b) => s.start >= b.start && s.end <= b.end));
+  const held = heldSlots(input, busy, excused);
   const status = statuses(
     prepared,
     board,
@@ -736,28 +827,23 @@ export function schedule(input: ScheduleInput, alone = false): ScheduleResult {
     }
     return false;
   };
-  for (const b of blocks) {
-    b.level = blockLevel(b, prepared, statusById, settings, couldUse, excused);
-    if (isReviewBlock(prepared, b, settings.timezone)) b.review = true;
-  }
+  const levelOf = (b: PlanBlock) =>
+    blockLevel(b, prepared, statusById, settings, couldUse, excused);
+  for (const b of blocks) markBlock(b, levelOf(b), prepared, settings.timezone);
   // Frozen blocks keep their time, not the level they had when planned: a decision
   // since (a lower minimum) may have taken them out of danger.
-  for (const b of frozen) {
-    const level = statusById.has(b.taskId)
-      ? blockLevel({ ...b }, prepared, statusById, settings, couldUse, excused)
-      : b.level;
-    blocks.push({ ...b, frozen: true, level });
-  }
+  const nowLevel = (b: PlanBlock) => (statusById.has(b.taskId) ? levelOf({ ...b }) : b.level);
+  blocks.push(...frozen.map((b) => ({ ...b, frozen: true, level: nowLevel(b) })));
   blocks.sort((a, b) => a.start - b.start);
 
-  return {
+  const result = {
     blocks,
     status,
     feasible: status.every((s) => s.minDeficit === 0),
     unresolvedLocations: travel.unresolved,
-    // The check of a task by itself only looks at its status.
-    meals: alone ? [] : mealsOf(around, input),
+    meals: mealsOf(around, input),
   };
+  return { result, impossible, excused };
 }
 
 /**

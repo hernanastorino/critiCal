@@ -78,8 +78,24 @@ const tooLong = fc
 /** A task that fits in no way, or none. */
 const hopeless = fc.option(fc.oneof(tooOften, tooLong), { nil: undefined });
 
-// Known gap: a handful of tasks only. With many short ones «Un poco de todo» rounds every
-// minimum down to 0 (see docs/PROPIEDADES.md).
+/** Many tasks of a few minutes for one morning: the share of each is less than a minute. */
+const swarm = fc
+  .record({
+    count: fc.integer({ min: 20, max: 60 }),
+    minutes: fc.integer({ min: 1, max: 12 }),
+    due: fc.integer({ min: 1, max: 4 }),
+  })
+  .map(({ count, minutes, due }) =>
+    base({
+      tasks: Array.from({ length: count }, (_, i) =>
+        task(`s${i}`, "mate", now + due * HOUR, {
+          minRemainingMinutes: minutes,
+          remainingMinutes: minutes,
+        }),
+      ),
+    }),
+  );
+
 const crowded = fc
   .record({
     tasks: fc.tuple(fitting("a"), fitting("b"), fitting("c"), fitting("d")),
@@ -159,6 +175,20 @@ describe("engine properties: options", () => {
       { numRuns: 120 },
     );
     expect(reached).toBeGreaterThan(0);
+  }, 180_000);
+
+  it("«Un poco de todo» leaves no minimum at zero, however many short tasks there are", () => {
+    let shared = 0;
+    fc.assert(
+      fc.property(swarm, (input) => {
+        for (const o of optionsOf(input)) {
+          if (o.kind === "proportional") shared += 1;
+          checkFigures(input, o);
+        }
+      }),
+      { numRuns: 25 },
+    );
+    expect(shared).toBeGreaterThan(0);
   }, 180_000);
 
   // PRs: #119, #120

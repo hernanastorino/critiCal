@@ -165,19 +165,6 @@ function dayIsValid(form: WeekFormValues): boolean {
   return mealsFit(form, from, awake);
 }
 
-/**
- * Known gap: with a bedtime after midnight, a meal placed after midnight followed in the list by
- * one in the morning is out of order and the form says nothing.
- */
-function crossesMidnight(form: WeekFormValues): boolean {
-  const wake = clockOf(form.wake);
-  const values = new Map(Object.entries(form));
-  const starts = MEALS.filter((m) => Number(values.get(m.minutes)) > 0).map((m) =>
-    clockOf(values.get(m.at) ?? ""),
-  );
-  return starts.some((t, i) => i > 0 && (starts.at(i - 1) ?? 0) < wake && t >= wake);
-}
-
 const withWeek = (form: WeekFormValues): AppData => {
   const data = emptyData();
   const day = dayOf(form);
@@ -204,7 +191,6 @@ describe("Mi semana", () => {
       let refused = 0;
       fc.assert(
         fc.property(anyWeekArb, (form) => {
-          if (crossesMidnight(form)) return;
           const problems = weekProblems(form);
           expect(problems.length === 0, JSON.stringify(problems)).toBe(dayIsValid(form));
           for (const p of problems) {
@@ -264,10 +250,9 @@ describe("Mi semana", () => {
       fc.property(goodWeekArb, fc.constantFrom(...MEALS), fc.nat(10_000), (base, meal, n) => {
         const wake = clockOf(base.wake);
         const awake = (clockOf(base.bed) - wake + 1440) % 1440;
-        // Known gap: kept to days that end before midnight (see above, a late meal blames the next).
-        if (wake + awake >= 1440) return;
-        // Before waking up, on the same calendar day.
-        const room = wake;
+        // Asleep before waking up, on the same calendar day (after going to bed, when that is
+        // past midnight).
+        const room = wake - Math.max(0, wake + awake - 1440);
         if (room < 1) return;
         cases += 1;
         const form = {
@@ -579,15 +564,17 @@ describe("partes", () => {
   it(
     "toda parte que el campo acepta tiene nombre visible y el respaldo la toma",
     () => {
-      // Known gap: a name of only zero-width characters is taken (`parseUnit` uses `trim`).
-      const nameArb = fc.constantFrom("Práctico 5", "B", "x".repeat(80), "x".repeat(81), "", "  ");
+      const nameArb = fc.constantFrom(
+        ...["Práctico 5", "B", "x".repeat(80), "x".repeat(81), "", "  "],
+        ...["\u200b", " \u2066\u202e ", "Prá\u200bctico"],
+      );
       let accepted = 0;
       fc.assert(
         fc.property(nameArb, fc.integer({ min: -10, max: 200_000 }), (name, n) => {
           const part = parseUnit(`${name} (${n})`);
           if (!part || "error" in part) return;
           accepted += 1;
-          expect(part.title.trim()).not.toBe("");
+          expect(looksBlank(part.title)).toBe(false);
           expect(part.title.length).toBeLessThanOrEqual(TITLE_MAX);
           const task: AppTask = {
             ...habitTask(1, 60),
@@ -688,6 +675,7 @@ describe("Repartir tiempo", () => {
   it("un reparto aceptado no deja temas nuevos sin nombre, repetidos ni larguísimos", () => {
     const name = fc.constantFrom(
       ...["Límites", "limites", " LÍMITES ", "Series", "", "   ", "a".repeat(80), "a".repeat(81)],
+      ...["\u200b", "\u2060 \u202e", "Ser\u200bies"],
     );
     const fold = (t: string) =>
       t.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, " ").trim();
@@ -707,7 +695,7 @@ describe("Repartir tiempo", () => {
         if (!canAccept(given)) return;
         accepted += 1;
         const titles = applySheet(delivery(), given).units.map((u) => u.title);
-        expect(titles.filter((t) => !t.trim() || t.length > TITLE_MAX)).toEqual([]);
+        expect(titles.filter((t) => looksBlank(t) || t.length > TITLE_MAX)).toEqual([]);
         expect(new Set(titles.map(fold)).size).toBe(titles.length);
       }),
       { numRuns: 500 },

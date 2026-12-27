@@ -7,7 +7,6 @@ import { type Activity, addDays, localParts, type PlanBlock, zonedInstant } from
 import { type AppData, type AppEvent, type AppTask, PALETTE } from "../model.js";
 import { endOfDay, pendingConfirmations, standingCheckIns } from "../planning.js";
 import { type Action, type DistributiveOmit, reducer, seedHistory } from "../store.js";
-import { pastSubjectIds } from "../subjectTerm.js";
 
 export const TZ = TIMEZONE;
 export const MIN = 60_000;
@@ -737,40 +736,3 @@ export function differences(a: AppData, b: AppData): string[] {
   const keys = [...new Set([...x.keys(), ...y.keys()])];
   return keys.filter((k) => JSON.stringify(x.get(k)) !== JSON.stringify(y.get(k)));
 }
-
-const behind = (d: AppData, now: number) =>
-  d.plan
-    .filter((b) => b.start <= now)
-    .map(blockKey)
-    .sort()
-    .join();
-
-/**
- * Known gap: taking back with the ↶ an action that removed or rewrote blocks that had already
- * begun does not bring those blocks back (a deleted silo loses its past in the Semana, an archived
- * one its block in progress, a merged materia leaves its past blocks with the other's colour).
- * See docs/PROPIEDADES.md.
- */
-export const touchesPast = (before: AppData, after: AppData, now: number) =>
-  behind(before, now) !== behind(after, now);
-
-/**
- * Known gap: a deleted materia comes back with its tasks at the end of the list, and the plan
- * depends on that order when two tasks tie. See docs/PROPIEDADES.md.
- */
-export function comesBackLast(d: AppData, step: Step): boolean {
-  if (step.type !== "deleteActivity") return false;
-  const mine = d.tasks.map((t) => t.activityId === step.activityId);
-  return mine.slice(mine.indexOf(true)).includes(false) && mine.includes(true);
-}
-
-/**
- * Known gap: a record taken back still counts as «used» for a materia of a past term, so its
- * weekly study returns to the plan after the undo (subjectTerm.ts, `frameOf`). See docs/PROPIEDADES.md.
- */
-export const onPastSubject = (d: AppData, now: number, step: Step) => {
-  const taskId =
-    step.type === "logProgress" ? step.taskId : step.type === "checkIn" ? step.checkIn.taskId : "";
-  const past = pastSubjectIds(d, now);
-  return d.tasks.some((t) => t.id === taskId && past.has(t.activityId));
-};

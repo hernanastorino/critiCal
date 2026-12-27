@@ -75,9 +75,9 @@ async function manageKey(caller: Caller, env: Env, body: Record<string, unknown>
       p_user: caller.uid,
       p_provider: "gemini",
     });
-    return error
-      ? json({ ok: false, error: "key_failed" }, 500)
-      : json({ ok: true, own: false, fallback: !!env.geminiKey });
+    // Thrown so the handler reports it, as for a key that cannot be read.
+    if (error) throw error;
+    return json({ ok: true, own: false, fallback: !!env.geminiKey });
   }
   const key = typeof body.key === "string" ? body.key.trim() : "";
   // Key formats change (AIza…, AQ.…): only junk is turned away here; Gemini decides.
@@ -90,9 +90,8 @@ async function manageKey(caller: Caller, env: Env, body: Record<string, unknown>
     p_provider: "gemini",
     p_token: key,
   });
-  return error
-    ? json({ ok: false, error: "key_failed" }, 500)
-    : json({ ok: true, own: true, fallback: !!env.geminiKey });
+  if (error) throw error;
+  return json({ ok: true, own: true, fallback: !!env.geminiKey });
 }
 
 const tooMany = () => {

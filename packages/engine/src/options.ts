@@ -1,7 +1,7 @@
 import { buildSlots } from "./availability.js";
 import { overlaps } from "./intervals.js";
 import { joinList } from "./list.js";
-import { type ScheduleInput, type ScheduleResult, schedule } from "./scheduler.js";
+import { ownFrozen, type ScheduleInput, type ScheduleResult, schedule } from "./scheduler.js";
 import { addDays, localParts, zonedInstant } from "./time.js";
 import { travelBuffers } from "./travel.js";
 import { type CalendarEvent, type Interval, MINUTE, type Task } from "./types.js";
@@ -49,7 +49,7 @@ export function scheduleAlone(input: ScheduleInput, id: string): ScheduleResult 
   return schedule({
     ...input,
     tasks: input.tasks.filter((t) => t.id === id),
-    frozen: input.frozen?.filter((b) => b.taskId === id),
+    frozen: ownFrozen(input, id),
   });
 }
 
@@ -363,21 +363,23 @@ function minimumViableOption(input: ScheduleInput, t: Task): PlanOption[] {
 function proportionalOption(input: ScheduleInput, involved: Task[], deficit: number) {
   const demand = involved.reduce((sum, t) => sum + t.minRemainingMinutes, 0);
   const factor = demand > 0 ? (demand - deficit) / demand : 0;
-  if (factor <= 0) return [];
+  const percent = Math.round(factor * 100);
+  if (percent <= 0) return [];
   const ids = new Set(involved.map((t) => t.id));
   return [
     option(
       "proportional",
       "proportional",
-      `Un poco de todo (${Math.round(factor * 100)} % de cada mínimo)`,
+      `Un poco de todo (${percent} % de cada mínimo)`,
       withTasks(
         input,
         input.tasks.map((t) =>
           ids.has(t.id)
             ? cut(
                 t,
+                // Never 0 (that is «No hacer»), however little a short task's share is.
                 floorStep(t.minRemainingMinutes * factor) ||
-                  Math.floor(t.minRemainingMinutes * factor),
+                  Math.max(1, Math.floor(t.minRemainingMinutes * factor)),
                 Math.min(t.remainingMinutes, ceilStep(t.remainingMinutes * factor)),
               )
             : t,

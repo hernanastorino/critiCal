@@ -71,8 +71,8 @@ async function savePlace(typed: Record<string, Entry>): Promise<boolean> {
   expect(decided() === before).toBe(first !== undefined);
   if (!first) return true;
   expect(document.activeElement).toBe(find(first[0]));
-  // Known gap: with no name, what is said is only that another field is too long (Places.tsx).
-  expect(all.some(([, { wrong: why }]) => why?.test(alertText()))).toBe(true);
+  expect(alertText()).toMatch(first[1].wrong ?? /^$/);
+  expect(find(first[0])?.getAttribute("aria-invalid")).toBe("true");
   return false;
 }
 

@@ -17,7 +17,7 @@ import {
 import { type AppTask, newId, nextColor, PALETTE, type Unit } from "../model.js";
 import { editedMinimum, shortfall } from "../need.js";
 import { awakeUntil, earliestStartOf, refreshPlan, siloCrowdedBy } from "../planning.js";
-import { openSheet } from "../repartir.js";
+import { openSheet, withTrial } from "../repartir.js";
 import { formOfHours, type HoursForm, readHours } from "../routineHours.js";
 import { reducer, useStore } from "../store.js";
 import { sameName } from "../subjects.js";
@@ -397,8 +397,7 @@ export function TaskEditor({
     const from = earliestStartOf(data, trial);
     if (from === undefined) return null;
     if (from !== undefined && from >= due) return AFTER_DUE;
-    const next = { ...data, tasks: [...data.tasks.filter((t) => t.id !== trial.id), trial] };
-    const lacking = shortfall(refreshPlan(next, now).result).get(trial.id);
+    const lacking = shortfall(refreshPlan(withTrial(data, trial), now).result).get(trial.id);
     return lacking
       ? `Empezando ${from !== undefined ? `el ${dayDate(tz, from)}` : "así"} no llegás al mínimo: faltarían ${hours(lacking)}. Se guarda igual y la Bandeja te da opciones.`
       : null;

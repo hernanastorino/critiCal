@@ -1,7 +1,13 @@
 // What the silo form checks before saving: each problem is said beside its field.
 import { DEFAULTS, detectedRole } from "./calendars.js";
 import { hours, parseHoursText } from "./format.js";
-import { MAX_HOURS, TITLE_MAX, UNIT_MINUTES_MAX, UNIT_MINUTES_MIN } from "./limits.js";
+import {
+  MAX_HOURS,
+  stripInvisible,
+  TITLE_MAX,
+  UNIT_MINUTES_MAX,
+  UNIT_MINUTES_MIN,
+} from "./limits.js";
 import type { AppData } from "./model.js";
 import { validRoutine } from "./subjects.js";
 
@@ -145,12 +151,14 @@ function typedMinutes(inner: string): number {
 export function parseUnit(
   text: string,
 ): { title: string; minutes: number } | { error: string } | null {
-  if (!text.trim()) return null;
-  const m = text.match(/^(.*?)\s*\(\s*([^()]*?)\s*\)\s*$/);
+  // Read as it will be kept: characters that draw nothing never name a part.
+  const typed = stripInvisible(text);
+  if (!typed) return null;
+  const [, name = "", time = ""] = /^(.*?)\s*\(\s*([^()]*?)\s*\)\s*$/.exec(typed) ?? [];
   // Full-width digits («２h») are read as the ordinary ones.
-  const inner = (m?.[2] ?? "").normalize("NFKC");
-  const timed = !!m && TIME_LIKE.test(inner);
-  const title = (timed ? (m?.[1] ?? "") : text).trim();
+  const inner = time.normalize("NFKC");
+  const timed = TIME_LIKE.test(inner);
+  const title = (timed ? name : typed).trim();
   if (title.length > TITLE_MAX) {
     return { error: `El nombre de la parte tiene como máximo ${TITLE_MAX} caracteres.` };
   }

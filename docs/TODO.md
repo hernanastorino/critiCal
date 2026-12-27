@@ -73,7 +73,7 @@ Nada abierto. El usuario decidió el 2026-12-15 lo del rediseño Liquid Glass: b
 
 - **Rediseño Liquid Glass** (SPEC §19): hecho detrás del interruptor de Ajustes › Apariencia. Lo que se vea raro con el vidrio se pule en PRs chicos sobre `apps/web/src/glass.css`; la apariencia clásica no se toca.
 
-0. **Visto en producción después de #396 (2026-12-09 18:25, Demo de pruebas)**: archivar Gym mientras «Gym, mié 17:00 a 18:30» está en curso y después recuperarlo deja todo el plan igual menos ese bloque, que no vuelve. Lo pasado no vuelve por `keepPast`, pero el archivado se lo llevó entero, incluida la parte ya pasada. Además, el botón de deshacer del encabezado dice «Deshacer: guardar Gym» para un archivado. Ver en la próxima vuelta.
+0. **Visto en producción después de #396 (2026-12-09)**: el botón de deshacer del encabezado dice «Deshacer: guardar Gym» para un archivado. (El bloque en curso que se perdía al archivar ya no se pierde.)
 1. **Baja 5 de la 53.ª (solo anotada)**: deshacer un «Reacomodar» aceptado horas después deja el bloque en curso con otro nivel («justo de tiempo» → «crítico»); no cambia horas y probablemente sea el nivel correcto con el evento puesto.
 
 No probado en la 52.ª (para la próxima vuelta): un «reacomodo» real (no apareció en la demo; lo cubre `nadaAntesDeAhora.test.ts`), un cambio de un evento externo en el pasado, `keepPast` en el servidor, toque real con el dedo, cruce de medianoche con la app abierta.

@@ -1,4 +1,5 @@
 import { type RefObject, useEffect, useRef } from "react";
+import { nearTo, usable } from "./focusKeeper.js";
 import { useToast } from "./Toast.js";
 
 /** Taps on the backdrop this soon after opening are the rest of a double tap, not a close. */
@@ -7,6 +8,22 @@ export const OPEN_GRACE_MS = 400;
 interface Open {
   sheet: HTMLElement;
   escape: () => void;
+  /** What opened it: with it gone, the focus goes to what is there now. */
+  opener: HTMLElement | null;
+  /** Where the focus goes on closing, best first. */
+  returns: (() => HTMLElement | null)[];
+}
+
+/** What takes the focus as a sheet closes, inside the one under it when there is one. */
+function focusAfter({ opener, returns }: Open): HTMLElement | null {
+  const lower = stack.at(-1)?.sheet;
+  const fits = (n: HTMLElement | null) => usable(n) && (!lower || lower.contains(n));
+  for (const next of returns) {
+    const to = next();
+    if (fits(to)) return to;
+  }
+  const near = opener && nearTo(opener);
+  return fits(near) ? near : (lower ?? null);
 }
 
 /** Open sheets, the top one last. Only it can be reached; Escape is its alone. */
@@ -273,9 +290,20 @@ export function useModal(
   useEffect(() => {
     const el = sheet.current;
     if (!el) return;
-    const me: Open = { sheet: el, escape: () => onEsc.current() };
+    const me: Open = {
+      sheet: el,
+      escape: () => {
+        onEsc.current();
+      },
+      opener: null,
+      returns: [],
+    };
     if (stack.length === 0) document.addEventListener("keydown", onKey);
-    stack.push(me);
+    // A sheet that opens with another already inside it (Ajustes, straight on a routine) goes
+    // under that one: React runs the effects of what is inside first.
+    const inside = stack.findIndex((o) => el.contains(o.sheet));
+    if (inside < 0) stack.push(me);
+    else stack.splice(inside, 0, me);
     clearToast.current();
     cover();
     // Whatever mounts later around it (a tab a notification switches to) is covered too.
@@ -284,6 +312,10 @@ export function useModal(
     const focused = document.activeElement as HTMLElement | null;
     const tapped = lastTapped && Date.now() - lastTapped.at < TAP_OPENS_MS ? lastTapped.el : null;
     const opener = focused && focused !== document.body ? focused : tapped;
+    const fallTo = () => back.current?.() ?? null;
+    // The one inside already took the focus from what opened both.
+    me.opener = inside < 0 ? opener : (stack.at(inside + 1)?.opener ?? null);
+    me.returns = preferFallback ? [fallTo, () => me.opener] : [() => me.opener, fallTo];
     // A sheet without a name of its own is named by its heading for VoiceOver, before
     // focus moves in, so it is announced with it.
     const heading = el.querySelector<HTMLElement>("h2");
@@ -291,7 +323,8 @@ export function useModal(
       heading.id ||= `sheet-title-${Math.random().toString(36).slice(2)}`;
       el.setAttribute("aria-labelledby", heading.id);
     }
-    if (focusFirst) {
+    if (!el.hasAttribute("tabindex")) el.tabIndex = -1;
+    if (focusFirst && inside < 0) {
       // Where it asks to start ([data-autofocus]); else the sheet itself, which the reader
       // announces by its name (the title) as a dialog; a sheet with no name starts at its
       // first control (SPEC §18 punto 26).
@@ -299,32 +332,26 @@ export function useModal(
       const first =
         el.querySelector<HTMLElement>("[data-autofocus]") ??
         (named ? el : el.querySelector<HTMLElement>("button"));
-      if (first === el && !el.hasAttribute("tabindex")) el.tabIndex = -1;
       first?.focus({ preventScroll: true });
     }
     const release = el.classList.contains("sheet") ? pullToClose(el, () => onEsc.current()) : null;
     return () => {
       release?.();
       observer.disconnect();
-      const wasTop = stack[stack.length - 1] === me;
-      stack.splice(stack.indexOf(me), 1);
+      const at = stack.indexOf(me);
+      const above = stack.at(at + 1);
+      stack.splice(at, 1);
       noteClosed();
       cover();
       if (stack.length === 0) document.removeEventListener("keydown", onKey);
-      // A sheet closing under another one leaves the focus where it is.
-      if (!wasTop) return;
-      const usable = (n: HTMLElement | null | undefined) =>
-        !!n && n.isConnected && n !== document.body && !n.closest("[inert]");
-      // With another sheet still open, focus goes back into it.
-      const lower = stack[stack.length - 1]?.sheet;
-      const below = lower?.tabIndex === -1 ? lower : lower?.querySelector<HTMLElement>("button");
-      const preferred = preferFallback ? back.current?.() : null;
-      const to = usable(preferred)
-        ? preferred
-        : usable(opener)
-          ? opener
-          : (below ?? back.current?.());
-      to?.focus({ preventScroll: true });
+      // A sheet closing under another one leaves the focus where it is, and what opened it to
+      // the one above: they may be closing together («Descartar»).
+      if (above) {
+        above.returns.push(...me.returns);
+        above.opener = me.opener ?? above.opener;
+        return;
+      }
+      focusAfter(me)?.focus({ preventScroll: true });
     };
   }, [sheet, focusFirst, preferFallback]);
 

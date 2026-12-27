@@ -1,7 +1,7 @@
 // Materias, rutinas and the class schedule. Pure; shared by the app and the server.
 import { eventRole, normalize, roleOf, subjectOf } from "./calendars.js";
 import type { Activity } from "./engine.js";
-import { NAME_MAX } from "./limits.js";
+import { NAME_MAX, stripInvisible } from "./limits.js";
 import type { AppData, AppEvent, AppTask, RoutineSplit } from "./model.js";
 import { nextColor, stableId } from "./model.js";
 
@@ -10,9 +10,13 @@ export const NO_SUBJECT = "Sin materia";
 /** Seed of its id, so the app and the server create the same one. */
 export const NO_SUBJECT_SEED = "activity:sin-materia";
 
-/** Two names are the same ignoring case and any run of spaces: «Cálculo   II» is «cálculo ii». */
-export const sameName = (a: string, b: string) =>
-  a.trim().replace(/\s+/g, " ").toLowerCase() === b.trim().replace(/\s+/g, " ").toLowerCase();
+const nameKey = (name: string) => stripInvisible(name).replace(/\s+/g, " ").toLowerCase();
+
+/**
+ * Two names are the same ignoring case, any run of spaces and the characters that are saved
+ * as one (`stripInvisible`): «Cálculo   II» is «cálculo ii».
+ */
+export const sameName = (a: string, b: string) => nameKey(a) === nameKey(b);
 
 export const isMateria = (a: Activity) => a.kind === "materia";
 export const isNoSubject = (a: Activity) => !a.kind && a.name === NO_SUBJECT;

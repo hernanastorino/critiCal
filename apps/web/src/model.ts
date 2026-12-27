@@ -567,6 +567,8 @@ export interface PlanVersion {
   decision?: string;
   /** An answer or edit: undoing it puts back only the entries it changed (`Snapshot`). */
   edit?: { snap: Snapshot };
+  /** The materia each block had, by block id, when the change gave them another («Juntar»). */
+  owners?: Record<string, string>;
   /**
    * The plan's inputs right after the change: an input is put back only while it still
    * stands as the change left it, so what was decided elsewhere since is never undone.
@@ -594,10 +596,14 @@ export interface RemovedActivity {
   /** Where it was in the list, to go back to the same place. */
   index: number;
   tasks: AppTask[];
+  /** Where each of `tasks` was in the list; versions from before this was kept do not have it. */
+  taskIndexes?: number[];
   checkIns: AppData["checkIns"];
   pins: NonNullable<AppData["pins"]>;
   /** Its blocks in the plan; versions from before this was kept do not have them. */
   blocks?: PlanBlock[];
+  /** What the Bandeja still asked about it as the materia of a rutina that came out of it. */
+  splits?: RoutineSplit[];
 }
 
 /**

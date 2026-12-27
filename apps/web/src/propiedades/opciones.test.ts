@@ -1,6 +1,6 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { overlaps, type PlanBlock, type PlanOption, schedule } from "../engine.js";
+import { type Activity, overlaps, type PlanBlock, type PlanOption, schedule } from "../engine.js";
 import { hours } from "../format.js";
 import { inboxRows } from "../inbox.js";
 import { type AppData, type AppEvent, type AppTask, taskTotal } from "../model.js";
@@ -9,6 +9,7 @@ import {
   decisions,
   endOfDay,
   endOfWeek,
+  inboxResult,
   progress,
   type Refresh,
   refreshPlan,
@@ -33,7 +34,6 @@ import {
   stepOf,
   TZ,
   tight,
-  touchesPast,
   withClash,
 } from "./kitB.js";
 
@@ -72,6 +72,34 @@ const situation = fc.record({
   log: chosen(["avance", "contestar", "avance"]),
   logged: fc.boolean(),
 });
+/** A routine of the mornings that fits, and a delivery that needs every hour there is without it. */
+const crowdedOut = fc
+  .record({ s: tight, times: fc.integer({ min: 1, max: 2 }), log: chosen(["avance"]) })
+  .map(({ s, times, log }) => {
+    const gym: Activity = {
+      ...{ id: "r9", name: "Gym", color: "#000000", academic: false, kind: "rutina" },
+      ...{ maxSessionMinutes: 90, minBlockMinutes: 60 },
+      validHours: { all: { start: 9 * 60, end: 13 * 60 } },
+    };
+    const same = { status: "active" as const, priority: 2, units: [] };
+    const routine: AppTask = {
+      ...{ ...same, id: "h9", activityId: "r9", title: "Gym", kind: "habit", estimateMinutes: 0 },
+      ...{ minMinutes: times * 90, sessionsPerWeek: times, sessionMinutes: 90 },
+    };
+    const needing = (minutes: number): AppTask => ({
+      ...{ ...same, id: "t9", activityId: "mat", title: "Trabajo", kind: "deliverable" },
+      ...{ estimateMinutes: minutes, minMinutes: minutes },
+      deadline: endOfWeek(TZ, s.now) + 10 * HOUR,
+    });
+    const account = (tasks: AppTask[]): AppData => {
+      const activities = [...s.data.activities.filter((a) => a.kind === "materia"), gym];
+      return { ...s.data, activities, tasks, plan: [], checkIns: [] };
+    };
+    const most = refreshPlan(account([needing(9000)]), s.now).result.status.at(0);
+    const tasks = [needing(Math.max(60, most?.scheduledMinutes ?? 0)), routine];
+    const start = { ...s, data: refreshed(account(tasks), s.now) };
+    return { s: start, log, logged: false };
+  });
 const seen = new Map<string, Offer>();
 /** The same situation is worked out once for all the properties (each option costs a plan). */
 function worked({ s, log, logged }: { s: Start; log: Chosen; logged: boolean }): Offer {
@@ -90,13 +118,8 @@ const RUNS = { numRuns: 33 };
 const lackOf = (r: Refresh["result"]) =>
   new Map(r.status.map((s) => [s.taskId, Math.round(s.minDeficit)]));
 const lacking = (r: Refresh["result"]) => [...lackOf(r)].filter(([, n]) => n > 0).map(([id]) => id);
-/**
- * Known gap: a routine with no room next week lacks its minimum there and the plan still says
- * that everything fits. See docs/PROPIEDADES.md.
- */
-const lackingNow = (d: AppData, r: Refresh["result"]) =>
-  lacking(r).filter((id) => !r.feasible || taskIn(d, id)?.kind !== "habit");
-const resultOf = (d: AppData, now: number) => settledPlan(d, now).result;
+/** What the Bandeja asks about: what next week's routines lack waits for that week (SPEC §5). */
+const resultOf = (d: AppData, now: number) => inboxResult(settledPlan(d, now).result);
 const minutesOf = (blocks: readonly PlanBlock[]) =>
   Math.round(blocks.reduce((n, b) => n + (b.end - b.start) / MIN, 0));
 const taskIn = (d: AppData, id?: string) => d.tasks.find((t) => t.id === id);
@@ -128,18 +151,16 @@ describe("lo que ofrece la Bandeja cuando no se llega a todo", () => {
   it("toda opción sirve: algo queda con menos faltante, nada con más, y sin una rutina se llega a todo", () => {
     let drops = 0;
     fc.assert(
-      fc.property(situation, (x) => {
-        const { now, data, plan, taken } = worked(x);
+      fc.property(fc.oneof(situation, crowdedOut), (x) => {
+        const { now, data, plan: full, taken } = worked(x);
+        const plan = { ...full, result: inboxResult(full.result) };
         const was = lackOf(plan.result);
         const targets = (r: Refresh["result"]) =>
           Math.round(r.status.reduce((n, s) => n + s.targetDeficit, 0));
         for (const { option, after } of taken) {
           const real = resultOf(after, now);
           if (plan.result.feasible) {
-            // Known gap: «Usar tiempo libre» is offered with every minimum met also when there is
-            // no free time that helps, and changes nothing. See docs/PROPIEDADES.md.
-            const idle = option.kind === "use-free-time" ? 1 : 0;
-            const gained = targets(plan.result) - targets(real) + idle;
+            const gained = targets(plan.result) - targets(real);
             expect([option.id, gained > 0]).toEqual([option.id, true]);
             if (option.kind === "minimum-only") expect(stillShort(plan, real)).toEqual([]);
             continue;
@@ -156,10 +177,10 @@ describe("lo que ofrece la Bandeja cuando no se llega a todo", () => {
           if (!routine || taskIn(data, option.taskId)?.study) continue;
           drops += 1;
           expect(real.feasible).toBe(true);
-          expect(lackingNow(data, real)).toEqual([]);
+          expect(lacking(real)).toEqual([]);
         }
       }),
-      RUNS,
+      { numRuns: 60 },
     );
     expect(drops).toBeGreaterThan(0);
   }, 180_000);
@@ -190,7 +211,7 @@ describe("lo que ofrece la Bandeja cuando no se llega a todo", () => {
     const ways = ["use-free-time", "minimum-only"];
     fc.assert(
       fc.property(situation, fc.nat(20), (x, n) => {
-        const { now, data, taken, asked } = worked(x);
+        const { now, taken, asked } = worked(x);
         const share = n % 2 ? taken.find((t) => t.option.kind === "proportional") : undefined;
         const one = share ?? at(taken, n);
         if (!one) return;
@@ -215,8 +236,6 @@ describe("lo que ofrece la Bandeja cuando no se llega a todo", () => {
         const out = [...same, ...mine, ...against];
         expect([option.id, next.filter((id) => out.includes(id))]).toEqual([option.id, []]);
         again += 1;
-        // Known gap: a silo taken out with its block in progress does not get that block back.
-        if (touchesPast(data, after, now)) return;
         const back = act(after, { type: "undoPlan" }, now);
         expect(offers(back).sort()).toEqual(asked.options.map((o) => o.id).sort());
       }),
@@ -290,9 +309,6 @@ describe("lo que ofrece la Bandeja cuando no se llega a todo", () => {
           const total = taskTotal(task);
           const kept = total > 0 ? Math.min(total, task.minMinutes) : task.minMinutes;
           expect(option.label).toMatch(new RegExp(`[ (]${hours(kept)}\\)?$`));
-          // Known gap: with parts, minutes logged on their own count twice in the new minimum
-          // (planning.ts, `minimumAfter`). See docs/PROPIEDADES.md.
-          if (task.units.length > 0) continue;
           const cut = option.input.tasks.find((t) => t.id === task.id)?.minRemainingMinutes ?? 0;
           const asks = toEngineTasks(after, now).find((t) => t.id === task.id);
           expect(asks?.minRemainingMinutes ?? 0).toBeLessThanOrEqual(Math.max(1, Math.round(cut)));
@@ -321,20 +337,23 @@ describe("lo que ofrece la Bandeja cuando no se llega a todo", () => {
           }
         }
       }),
-      RUNS,
+      { numRuns: 60 },
     );
     expect(none).toBeGreaterThan(1);
   }, 180_000);
 
   // PRs: #276
-  it("el plan no llega solo cuando a algo le falta para su mínimo", () => {
+  it("el plan no llega solo cuando a algo le falta para su mínimo, también de la semana próxima", () => {
+    let next = 0;
     fc.assert(
-      fc.property(situation, (x) => {
-        const { data, plan } = worked(x);
-        expect(plan.result.feasible).toBe(lackingNow(data, plan.result).length === 0);
+      fc.property(fc.oneof(tight, accounts), ({ now, data }) => {
+        const { result } = settledPlan(data, now);
+        expect(result.feasible).toBe(lacking(result).length === 0);
+        if (result.feasible !== inboxResult(result).feasible) next += 1;
       }),
-      RUNS,
+      { numRuns: 200 },
     );
+    expect(next).toBeGreaterThan(0);
   }, 180_000);
 
   // PRs: #111

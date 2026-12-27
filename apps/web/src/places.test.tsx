@@ -497,6 +497,7 @@ describe("places", () => {
       from: () => ({
         select: () => ({ maybeSingle: () => Promise.resolve({ data: null, error: null }) }),
         upsert: async () => ({ error: null }),
+        insert: () => Promise.resolve({ error: null }),
         delete: () => {
           const filters: unknown[] = [];
           const query = Object.assign(Promise.resolve({ error: null }), {

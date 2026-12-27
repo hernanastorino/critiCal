@@ -110,6 +110,19 @@ export function errorMessage(e: unknown): string {
       : String(e);
 }
 
+/**
+ * What was thrown, as an Error. Some objects cannot be turned into text: asking would throw
+ * again, over the error screen itself.
+ */
+export function asError(e: unknown): Error {
+  if (e instanceof Error) return e;
+  try {
+    return new Error(String(e));
+  } catch {
+    return new Error("Error sin texto");
+  }
+}
+
 /** A dropped connection (the app retries and works offline), not a bug to report. */
 export function isNetworkFailure(e: unknown): boolean {
   return NETWORK.test(errorMessage(e));

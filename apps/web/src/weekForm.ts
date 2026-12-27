@@ -137,14 +137,19 @@ function freeProblems(form: WeekFormValues): WeekProblem[] {
 }
 
 /** Breakfast, lunch, snack and dinner in that order (the later one never before). */
-function orderProblems(meals: PlacedMeal[], form: WeekFormValues): WeekProblem[] {
+function orderProblems(
+  meals: PlacedMeal[],
+  form: WeekFormValues,
+  asleep: ReadonlySet<string>,
+): WeekProblem[] {
   const wake = hhmmToMinutes(form.wake);
   const at = (m: PlacedMeal) => (m.start < wake ? m.start + 1440 : m.start);
   return meals.flatMap((m, i) => {
     const before = meals[i - 1];
     if (!before || at(m) >= at(before)) return [];
-    // The earlier meal is the one wrong (before waking up: «cae cuando estás dormido»).
-    if (before.start < wake && m.start >= wake) return [];
+    // The earlier meal is the one wrong (before waking up: «cae cuando estás dormido»). One
+    // after midnight and before going to bed is not: the later one is out of order.
+    if (before.start < wake && asleep.has(before.field)) return [];
     return [
       {
         message: `${m.field} (${minutesToHhmm(m.start)}) no puede ir antes que ${before.field.toLowerCase()} (${minutesToHhmm(before.start)}): las comidas van en orden, de desayuno a cena.`,
@@ -167,12 +172,13 @@ function clockProblems(form: WeekFormValues): WeekProblem[] {
       },
     ];
   const meals = placedMeals(form);
-  const asleep = [...asleepProblems(meals, form), ...freeProblems(form)];
+  const inSleep = asleepProblems(meals, form);
+  const asleep = [...inSleep, ...freeProblems(form)];
   // Said after what is about the meals and the free time, which fall asleep first in a day that is not one.
   const tooLong = asleep.length === 0 ? awakeProblem(form.wake, form.bed) : null;
   return [
     ...asleep,
-    ...orderProblems(meals, form),
+    ...orderProblems(meals, form, new Set(inSleep.flatMap((p) => p.fields))),
     ...(tooLong ? [{ message: tooLong, fields: ["Me levanto", "Me acuesto"] }] : []),
   ];
 }

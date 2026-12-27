@@ -95,13 +95,15 @@ El estado de un bloque es su **último** registro. Corregir o deshacer agrega ot
 | ----------------------- | -------------------------------- | ------------------------------------ |
 | Sin registro            | Responder ✓ / ✗ / parcial        | `done` / `missed` / `partial`        |
 | Con registro            | Responder de nuevo               | El nuevo                             |
-| Con un solo registro    | Deshacer                         | `retired` (cuenta como sin registro) |
-| Con más de uno          | Deshacer                         | Copia del anterior, `origin: undo`   |
+| Con una sola respuesta  | Deshacer                         | `retired` (cuenta como sin registro) |
+| Con más de una          | Deshacer                         | Copia de la anterior, `origin: undo` |
 | Sin registro, terminado | Decir que te despertaste después | `missed`, `origin: slept`            |
 | `slept`                 | Decir que te despertaste antes   | `retired`                            |
 | `slept`                 | Responder                        | Sin cambio: no se corrige            |
 
-- **R1**: todo registro es de una tarea que existe.
+Una copia vale por la respuesta que repite (`checkInLog.ts`): deshacer otra vez deshace esa, y las fechas (cuándo se hizo una parte, cuándo se usó una materia) son las de la respuesta, no las de la copia.
+
+- **R1**: todo registro es de una tarea que existe (deshacer la creación de una tarea se lleva los suyos).
 - **R2**: repetir un guardado no duplica un registro: el id lo pone la app y la base ignora los que ya están.
 
 ### 2.4 Día (`DayOverride`)
@@ -135,12 +137,14 @@ Sale del reloj, del prefijo del id (`pin:`) y de los registros.
 | Planificado de mañana en adelante | Cualquier cambio                                    | Se planifica de nuevo, sin preguntar |
 | Planificado, Fijado               | Llega su hora                                       | En curso                             |
 | En curso                          | Termina                                             | Por confirmar                        |
+| En curso                          | Su tarea deja de estar en marcha                    | Sigue hasta terminar                 |
+| En curso                          | Un fijado le cae encima                             | Sigue: se ven los dos                |
 | Planificado, Fijado               | Su tarea deja de estar en marcha                    | Sale del plan                        |
 
 - **P1**: dos bloques que faltan no ocupan la misma hora. Si la base trae los de dos planes, queda el que ya empezó, después el que empieza antes, después el de menor id: todos los dispositivos eligen el mismo.
 - **P2**: ningún bloque futuro es de una tarea archivada, hecha o pausada. Un `pin` de una tarea archivada queda dormido en `pins`, por si se recupera, y no se ve.
-- **P5**: nada anterior a ahora se crea, se mueve ni se borra (`keepPast`), salvo que se borre su tarea.
-- **P6**: replanificar con los mismos datos y la misma hora da lo mismo.
+- **P5**: nada anterior a ahora se crea, se mueve ni se borra (`keepPast`), salvo que se borre su tarea. Deshacer ese borrado devuelve los que ya habían empezado al borrarla (si nada ocupó esa hora); deshacer la creación de una tarea se lleva los suyos.
+- **P6**: replanificar con los mismos datos y la misma hora da lo mismo. Vale después de cualquier acción: lo que deja ya está replanificado (también aceptar o rechazar una propuesta, recuperar y cambiar Mi semana).
 
 ### 3.2 Propuesta — implícita, por el prefijo del id
 
@@ -166,14 +170,16 @@ Sale del reloj, del prefijo del id (`pin:`) y de los registros.
 
 ### 3.3 Decisiones y «Deshacer»
 
-| Máquina                   | Desde         | Evento                                   | Hacia                                         |
-| ------------------------- | ------------- | ---------------------------------------- | --------------------------------------------- |
-| Decisión (`applied`)      | —             | `applyOption`                            | Aplicada, con lo de antes                     |
-| Decisión                  | Aplicada      | `undoDecision`                           | Se devuelve solo lo que ella cambió           |
-| Decisión                  | Aplicada      | La persona cambia el estado de esa tarea | Olvida esa tarea                              |
-| Historial (`planHistory`) | —             | Una acción que se puede deshacer         | Una versión más (hasta 20)                    |
-| Historial                 | Con versiones | `undoPlan`                               | Una menos; vuelve lo que no se cambió después |
-| Historial                 | Cualquiera    | Cerrar sesión (`forgetHistory`)          | Vacío                                         |
+| Máquina                   | Desde         | Evento                                   | Hacia                                                                         |
+| ------------------------- | ------------- | ---------------------------------------- | ----------------------------------------------------------------------------- |
+| Decisión (`applied`)      | —             | `applyOption`                            | Aplicada, con lo de antes                                                     |
+| Decisión                  | Aplicada      | `undoDecision`                           | Se devuelve solo lo que ella cambió; el mismo día, también los bloques de hoy |
+| Decisión                  | Aplicada      | La persona cambia el estado de esa tarea | Olvida esa tarea                                                              |
+| Historial (`planHistory`) | —             | Una acción que se puede deshacer         | Una versión más (hasta 20)                                                    |
+| Historial                 | Cualquiera    | Una acción que no cambia nada            | Igual                                                                         |
+| Historial                 | Con versiones | `undoPlan`                               | Una menos; vuelve lo que no se cambió después                                 |
+| Historial                 | Con versiones | `undoDecision`, `restoreActivity`        | Sale su versión, como con `undoPlan`                                          |
+| Historial                 | Cualquiera    | Cerrar sesión (`forgetHistory`)          | Vacío                                                                         |
 
 ### 3.4 Evento movido, comidas
 
@@ -351,4 +357,3 @@ Se vieron leyendo el código. No se reprodujeron, o son una decisión.
 - **Una notificación se manda como mucho una vez**: se marca antes de mandarla. Si el envío falla, no se reintenta.
 - **Un evento movido más allá de los 28 días** que trae Google se ve como borrado: su evaluación se archiva y vuelve cuando el evento entra en la ventana.
 - **Una semana del historial pedida antes de un borrado** y recibida después puede mostrar un bloque borrado hasta la próxima carga entera.
-- **Archivar una rutina con un bloque en curso** lo pierde aunque se recupere (`TODO.md` §5, punto 0).

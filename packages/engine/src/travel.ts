@@ -25,57 +25,92 @@ export interface TravelResult {
   unresolved: string[];
 }
 
+interface Stop {
+  event: CalendarEvent;
+  /** Its place, if it is a known one. */
+  place: string | undefined;
+}
+
+/**
+ * The located events that decide the trips, in order. One that ends inside an earlier one
+ * changes no trip: you leave when the longest ends.
+ */
+function stopsOf(events: readonly CalendarEvent[], opts: TravelOptions, unresolved: string[]) {
+  const located = events
+    .flatMap((event) =>
+      event.busy && !event.allDay && event.location ? [{ event, location: event.location }] : [],
+    )
+    .sort((a, b) => a.event.start - b.event.start);
+  const stops: Stop[] = [];
+  let outUntil = Number.NEGATIVE_INFINITY;
+  for (const { event, location } of located) {
+    const place = opts.resolvePlace(location);
+    if (!place) unresolved.push(event.id);
+    else if (event.end < outUntil) continue;
+    else outUntil = event.end;
+    stops.push({ event, place });
+  }
+  return stops;
+}
+
+/** The place of a neighbouring event close enough in time to go straight from one to the other. */
+const near = (stop: Stop | undefined, gap: number, opts: TravelOptions): string | undefined =>
+  gap <= opts.returnHomeAfterMinutes * MINUTE ? stop?.place : undefined;
+
+/** The trip to an event, if there is one. */
+function tripThere(
+  event: CalendarEvent,
+  place: string,
+  prev: Stop | undefined,
+  opts: TravelOptions,
+) {
+  const prevEnd = prev?.event.end ?? Number.NEGATIVE_INFINITY;
+  const from = near(prev, event.start - prevEnd, opts);
+  const origin = from ?? opts.home;
+  // An event that starts before the previous one ends leaves no time to go from one to
+  // the other: no trip is reserved inside the class (the event's card warns of the clash).
+  if (origin === place || (from && event.start < prevEnd)) return [];
+  // Only a trip from home has a figure of its own: from another place it is unknown.
+  const own = origin === opts.home ? opts.tripMinutes?.(event, "there") : undefined;
+  const minutes = own ?? opts.travelMinutes(origin, place);
+  // A known 0 min is no trip at all: the margin is for getting somewhere, not for staying.
+  if (minutes === 0) return [];
+  const before = (minutes ?? 0) + opts.marginMinutes;
+  return [{ start: event.start - before * MINUTE, end: event.start }];
+}
+
+/** The way back home after an event, unless it goes straight on to the next. */
+function tripBack(
+  event: CalendarEvent,
+  place: string,
+  next: Stop | undefined,
+  opts: TravelOptions,
+) {
+  const nextStart = next?.event.start ?? Number.POSITIVE_INFINITY;
+  if (place === opts.home || near(next, nextStart - event.end, opts)) return [];
+  // Without a figure of its own the way back is as long as the way there.
+  const back =
+    opts.tripMinutes?.(event, "back") ??
+    opts.tripMinutes?.(event, "there") ??
+    opts.travelMinutes(place, opts.home) ??
+    0;
+  return [{ start: event.end, end: event.end + back * MINUTE }];
+}
+
 /**
  * Time blocked by driving to and from located events. The origin of each trip is
  * the previous event's place when it ended recently, otherwise home.
  */
 export function travelBuffers(events: readonly CalendarEvent[], opts: TravelOptions): TravelResult {
-  const located = events
-    .filter((e) => e.busy && !e.allDay && e.location)
-    .sort((a, b) => a.start - b.start);
-  const busy: Interval[] = [];
   const unresolved: string[] = [];
-  const gapLimit = opts.returnHomeAfterMinutes * MINUTE;
-  const margin = opts.marginMinutes * MINUTE;
-
-  const places = located.map((e) => {
-    const place = opts.resolvePlace(e.location as string);
-    if (!place) unresolved.push(e.id);
-    return place;
-  });
-
-  located.forEach((event, i) => {
-    const place = places[i];
-    if (!place) return;
-    const prev = located[i - 1];
-    const prevPlace = places[i - 1];
-    const fromPrev = prev && prevPlace && event.start - prev.end <= gapLimit;
-    const origin = fromPrev ? prevPlace : opts.home;
-    // An event that starts before the previous one ends leaves no time to go from one to
-    // the other: no trip is reserved inside the class (the event's card warns of the clash).
-    const overlapsPrev = fromPrev && event.start < prev.end;
-    if (origin !== place && !overlapsPrev) {
-      // Only a trip from home has a figure of its own: from another place it is unknown.
-      const own = origin === opts.home ? opts.tripMinutes?.(event, "there") : undefined;
-      const known = own ?? opts.travelMinutes(origin, place);
-      const there = known ?? 0;
-      // A known 0 min is no trip at all: the margin is for getting somewhere, not for staying.
-      if (known !== 0)
-        busy.push({ start: event.start - there * MINUTE - margin, end: event.start });
-    }
-
-    const next = located[i + 1];
-    const staysOut = next && places[i + 1] && next.start - event.end <= gapLimit;
-    if (!staysOut && place !== opts.home) {
-      // Without a figure of its own the way back is as long as the way there.
-      const back =
-        opts.tripMinutes?.(event, "back") ??
-        opts.tripMinutes?.(event, "there") ??
-        opts.travelMinutes(place, opts.home) ??
-        0;
-      busy.push({ start: event.end, end: event.end + back * MINUTE });
-    }
-  });
-
+  const stops = stopsOf(events, opts, unresolved);
+  const busy: Interval[] = stops.flatMap(({ event, place }, i) =>
+    place
+      ? [
+          ...tripThere(event, place, stops[i - 1], opts),
+          ...tripBack(event, place, stops[i + 1], opts),
+        ]
+      : [],
+  );
   return { busy, unresolved };
 }

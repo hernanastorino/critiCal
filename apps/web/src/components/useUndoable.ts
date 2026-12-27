@@ -1,6 +1,7 @@
 import type { Activity } from "../engine.js";
-import { REPLANNED_TOAST } from "../friendly.js";
-import type { AppData, AppTask, PlanVersion, Proposal } from "../model.js";
+import { clipName } from "../format.js";
+import { RELEASED_TOAST, REPLANNED_TOAST } from "../friendly.js";
+import type { AppData, AppEvent, AppTask, PlanVersion, Proposal } from "../model.js";
 import { MEAL_OVER_STUDY } from "../planning.js";
 import { leftAfterUndo, settleSnapshot, snapshotOf, useStore } from "../store.js";
 import { useToast } from "./Toast.js";
@@ -15,6 +16,7 @@ export const SORT_KEYS = [
   "notSubjects",
   ...PLAN_KEYS,
 ] as const satisfies readonly (keyof AppData)[];
+const MOVE_KEYS = [...PLAN_KEYS, "movedEvents"] as const;
 export const PROPOSAL_KEYS = [
   "plan",
   "proposals",
@@ -92,6 +94,49 @@ export function useInboxAnswers(onBack: (key: string) => void) {
         { type: "sortActivity", activityId: a.id, as },
         SORT_KEYS,
         { key: a.id },
+      );
+    },
+    classOf: (c: { key: string; title: string }, a: Activity) => {
+      answer(
+        `«${c.title}» es de ${a.name}`,
+        { type: "classOf", title: c.title, activityId: a.id },
+        SORT_KEYS,
+        { key: c.key },
+      );
+    },
+    assign: (t: AppTask, a: Activity) => {
+      answer(
+        `«${t.title}» es de ${a.name}`,
+        { type: "assignSubject", taskId: t.id, activityId: a.id },
+        SORT_KEYS,
+        { key: `subject:${t.id}` },
+      );
+    },
+    newSubject: (t: AppTask, name: string) => {
+      answer(
+        `«${t.title}» es de ${name}, una materia nueva`,
+        { type: "newSubject", name, taskId: t.id },
+        SORT_KEYS,
+        { key: `subject:${t.id}` },
+      );
+    },
+    release: (blockId: string, key: string) => {
+      answer(RELEASED_TOAST, { type: "unpin", blockId }, PLAN_KEYS, { key });
+    },
+    moveEvent: (event: AppEvent, to: { start: number; end: number }, when: string, key: string) => {
+      answer(
+        `«${clipName(event.title)}» pasa al ${when}`,
+        { type: "moveEvent", eventId: event.id, ...to },
+        MOVE_KEYS,
+        { key },
+      );
+    },
+    unmoveEvent: (event: AppEvent) => {
+      answer(
+        `«${clipName(event.title)}» vuelve a su horario`,
+        { type: "unmoveEvent", eventId: event.id },
+        MOVE_KEYS,
+        { key: `moved:${event.id}` },
       );
     },
     merge: (a: Activity, into: Activity) => {

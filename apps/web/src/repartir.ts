@@ -2,7 +2,7 @@
 // split among its temas. Pure: the sheet only draws and calls these.
 import { scheduleAlone, selfShort } from "./engine.js";
 import { hours } from "./format.js";
-import { TITLE_MAX, UNIT_MINUTES_MAX, UNIT_MINUTES_MIN } from "./limits.js";
+import { stripInvisible, TITLE_MAX, UNIT_MINUTES_MAX, UNIT_MINUTES_MIN } from "./limits.js";
 import { type AppData, type AppTask, newId, type Unit } from "./model.js";
 import { shortfall } from "./need.js";
 import { refreshPlan } from "./planning.js";
@@ -140,14 +140,14 @@ export const assigned = (s: Sheet): number => s.rows.reduce((n, r) => n + r.minu
 /** What the total has that no tema holds (negative: the temas hold more). 0 without temas. */
 export const unassigned = (s: Sheet): number => (s.rows.length > 0 ? s.total - assigned(s) : 0);
 
-/** Names compared without caps, accents nor extra spaces. */
+/** Names compared as they are kept, without caps, accents nor extra spaces. */
 const fold = (t: string) =>
-  t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+  stripInvisible(t).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
 
 /** What is wrong with the name of a tema typed here (null: nothing). Temas that were already there are not judged. */
 export function nameProblem(s: Sheet, r: Row): string | null {
   if (!r.added) return null;
-  const name = r.title.trim();
+  const name = stripInvisible(r.title);
   if (!name) return "Poné un nombre para el tema";
   if (name.length > TITLE_MAX) return `Como máximo ${TITLE_MAX} caracteres`;
   const same = s.rows.some((x) => x.id !== r.id && fold(x.title) === fold(name));
@@ -314,7 +314,7 @@ export function applySheet(task: AppTask, s: Sheet): AppTask {
   const byId = new Map(task.units.map((u) => [u.id, u]));
   const units: Unit[] = s.rows.map((r) => {
     const old = byId.get(r.id);
-    const title = r.added ? r.title.trim() : r.title;
+    const title = r.added ? stripInvisible(r.title) : r.title;
     const base: Unit = old ?? { id: r.id, title, estimateMinutes: UNIT_MINUTES_MIN };
     if (r.minutes <= 0) {
       // Left out: not studied, not counted as missing; it keeps its minutes for later.
@@ -342,6 +342,30 @@ export const rowSpoken = (s: Sheet, r: Row): string =>
 /** The task as the plan would see it with the sheet's figures. */
 export const trialOf = (task: AppTask, s: Sheet): AppTask => applySheet(task, s);
 
+/**
+ * The data with a task being typed in place of its saved one. One still without its materia
+ * (none picked, or a new one not saved yet) is planned with a plain stand-in: the planner
+ * refuses a task of an unknown activity, and the figures do not depend on which one it will be.
+ */
+export function withTrial(data: AppData, trial: AppTask): AppData {
+  const known = data.activities.some((a) => a.id === trial.activityId);
+  const standIn = {
+    id: trial.activityId,
+    name: "",
+    color: "#888888",
+    academic: true,
+    maxSessionMinutes: 120,
+    minBlockMinutes: 60,
+  };
+  return {
+    ...data,
+    activities: known ? data.activities : [...data.activities, standIn],
+    tasks: data.tasks.some((t) => t.id === trial.id)
+      ? data.tasks.map((t) => (t.id === trial.id ? trial : t))
+      : [...data.tasks, trial],
+  };
+}
+
 export type Fit = "plan" | "deadline" | null;
 
 /**
@@ -351,28 +375,7 @@ export type Fit = "plan" | "deadline" | null;
  */
 export function fitOf(data: AppData, now: number, trial: AppTask): Fit {
   if (trial.kind === "habit" || trial.estimateMinutes <= 0) return null;
-  // A task still without its materia (none picked, or a new one not saved yet) is planned
-  // with a plain stand-in: the figures do not depend on which one it will be.
-  const known = data.activities.some((a) => a.id === trial.activityId);
-  const next: AppData = {
-    ...data,
-    activities: known
-      ? data.activities
-      : [
-          ...data.activities,
-          {
-            id: trial.activityId,
-            name: "",
-            color: "#888888",
-            academic: true,
-            maxSessionMinutes: 120,
-            minBlockMinutes: 60,
-          },
-        ],
-    tasks: data.tasks.some((t) => t.id === trial.id)
-      ? data.tasks.map((t) => (t.id === trial.id ? trial : t))
-      : [...data.tasks, trial],
-  };
+  const next = withTrial(data, trial);
   const { input, result } = refreshPlan(next, now);
   if (!shortfall(result).has(trial.id)) return null;
   const alone = scheduleAlone(input, trial.id).status.some(

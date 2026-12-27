@@ -2,10 +2,16 @@
 // Each check is a list of rules over one kind of record: the first rule a record breaks
 // gives the message. Nothing here changes the data; `backup.ts` runs it before its own gate.
 import {
+  ADDRESS_MAX,
+  ALIASES_FIELD_MAX,
+  ALIASES_MAX,
   BACKUP_MINUTES_MAX,
   BACKUP_TEXT_MAX,
+  BLOCK_ID_MAX,
   isRealDate,
+  RECORD_UNITS_MAX,
   SESSIONS_PER_WEEK_MAX,
+  SOURCE_EVENT_ID_MAX,
   stripInvisible,
   UNITS_PER_TASK_MAX,
 } from "./limits.js";
@@ -41,8 +47,15 @@ export const name: Ok = (v) =>
 /** An instant the database's timestamps hold (years 1900 to 9999). */
 export const instant: Ok = (v) =>
   num(v) && v >= Date.UTC(1900, 0, 1) && v <= Date.UTC(9999, 11, 31);
-/** Text that may be empty but not longer than a backup takes (an address). */
-const shortText: Ok = (v) => typeof v === "string" && v.length <= BACKUP_TEXT_MAX;
+/** Text that may be empty but not longer than `max` characters. */
+const upTo =
+  (max: number): Ok =>
+  (v) =>
+    typeof v === "string" && v.length <= max;
+/** A list of aliases the database holds: so many, and so long all together. */
+const aliasesFit: Ok = (v) =>
+  Array.isArray(v) && v.length <= ALIASES_MAX && v.join(",").length <= ALIASES_FIELD_MAX;
+const TOO_MANY_ALIASES = `tiene más de ${ALIASES_MAX} alias, o alias que suman más de ${ALIASES_FIELD_MAX} caracteres`;
 export const strings: Ok = (v) => Array.isArray(v) && v.every((s) => typeof s === "string");
 export const shortStrings: Ok = (v) =>
   Array.isArray(v) && v.every((s) => typeof s === "string" && s.length <= BACKUP_TEXT_MAX);
@@ -155,6 +168,7 @@ const activityRules = (): Rule[] => [
     opt(shortStrings),
     `tiene alias que no son texto de hasta ${BACKUP_TEXT_MAX} caracteres`,
   ],
+  ["aliases", opt(aliasesFit), TOO_MANY_ALIASES],
 ];
 
 const activitiesProblem: Check = (d) =>
@@ -213,7 +227,11 @@ const taskRules = (): Rule[] => [
     opt(oneOf("parcial", "entrega", "presentacion")),
     "tiene un origen que no es parcial, entrega ni presentación",
   ],
-  ["sourceEventId", opt(text), "tiene un evento de origen que no es texto"],
+  [
+    "sourceEventId",
+    opt(upTo(SOURCE_EVENT_ID_MAX)),
+    `tiene un evento de origen que no es texto de hasta ${SOURCE_EVENT_ID_MAX} caracteres`,
+  ],
   ["skipUntil", opt(instant), "tiene una fecha de pausa que no es válida"],
   ["endedAt", opt(instant), "tiene una fecha de fin que no es válida"],
   ["autoDroppedAt", opt(instant), "tiene una fecha de descarte que no es válida"],
@@ -239,13 +257,27 @@ const tasksProblem: Check = (d) => {
 const checkInRules = (): Rule[] => [
   ["id", str, "tiene un identificador que no es texto"],
   ["blockId", str, "no dice de qué bloque es"],
+  [
+    "blockId",
+    upTo(BLOCK_ID_MAX),
+    `tiene un identificador de bloque de más de ${BLOCK_ID_MAX} caracteres`,
+  ],
   ["taskId", str, "tiene una tarea con un identificador que no es texto"],
   ["status", oneOf(...STATUSES), "tiene un estado que no es hecho, perdido ni parcial"],
-  ["minutesDone", int(0, 100_000_000), "tiene minutos que no son un entero desde 0"],
+  [
+    "minutesDone",
+    int(0, BACKUP_MINUTES_MAX),
+    `tiene minutos que no son un entero de 0 a ${BACKUP_MINUTES_MAX}`,
+  ],
   [
     "unitIds",
     (v) => Array.isArray(v) && v.every((u) => str(u)),
     "tiene partes con identificadores que no son texto",
+  ],
+  [
+    "unitIds",
+    (v) => (v as unknown[]).length <= RECORD_UNITS_MAX,
+    `tiene más de ${RECORD_UNITS_MAX} partes`,
   ],
   ["createdAt", instant, "tiene una fecha que no es válida"],
   ["origin", opt(oneOf("undo", "slept")), "tiene un origen que no es «undo» ni «slept»"],
@@ -255,22 +287,25 @@ const checkInsProblem: Check = (d) =>
   firstBroken(list(d.checkIns), () => "Un registro de tareas", checkInRules());
 
 const blockRules = (): Rule[] => [
+  ["id", opt(upTo(BLOCK_ID_MAX)), `tiene un identificador de más de ${BLOCK_ID_MAX} caracteres`],
   ["taskId", str, "tiene una tarea con un identificador que no es texto"],
   ["level", opt(oneOf("ok", "warn", "critical")), "tiene un nivel que no es ok, warn ni critical"],
   ["soft", opt(bool), "tiene un dato de «libre» que no es sí o no"],
 ];
 
+// A pinned block is written as a block of the plan too.
 const planProblem: Check = (d) =>
-  firstBroken(list(d.plan), () => "Un bloque del plan", blockRules());
+  firstBroken([...list(d.plan), ...list(d.pins)], () => "Un bloque del plan", blockRules());
 
 const placeRules = (): Rule[] => [
   ["id", str, "tiene un identificador que no es texto"],
   ["name", name, `tiene un nombre vacío o de más de ${BACKUP_TEXT_MAX} caracteres`],
   ["aliases", shortStrings, `tiene alias que no son texto de hasta ${BACKUP_TEXT_MAX} caracteres`],
+  ["aliases", aliasesFit, TOO_MANY_ALIASES],
   [
     "address",
-    opt(shortText),
-    `tiene una dirección que no es texto de hasta ${BACKUP_TEXT_MAX} caracteres`,
+    opt(upTo(ADDRESS_MAX)),
+    `tiene una dirección que no es texto de hasta ${ADDRESS_MAX} caracteres`,
   ],
   ["isHome", opt(bool), "tiene un dato de «es mi casa» que no es sí o no"],
   ["travelMode", opt(oneOf("car", "bus")), "tiene una forma de llegar que no es auto ni ómnibus"],

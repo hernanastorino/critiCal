@@ -93,11 +93,8 @@ export function shoot(): Shot {
 }
 
 /** Leaves the page (another tab, a file, the entry screen): out of the walk. */
-// Known gap: «Editar rutina» opens Ajustes and the routine at once, and the one below stays on top.
-// Known gap: «Puedo empezar» with a materia still to pick brings the whole app down (TaskEditor).
 const leaves = (el: HTMLElement) =>
-  el.matches("a:not(.skip-link), input[type=file]") ||
-  /^(Salir|Descargar|Cargar|Editar rutina|Puedo empezar)/.test(nameOf(el));
+  el.matches("a:not(.skip-link), input[type=file]") || /^(Salir|Descargar|Cargar)/.test(nameOf(el));
 
 /** «Hecho: Parcial, lun 9:00» and «Hecho: Gym, mar 8:00» are the same kind of control. */
 const kindOf = (el: HTMLElement) =>
@@ -118,18 +115,11 @@ export function choose(step: Step): HTMLElement | undefined {
 const isField = (el: HTMLElement) =>
   el.matches("textarea, input:not([type=checkbox], [type=radio], [type=range])");
 
-// Known gap: a part of a delivery can be given a name nobody can see (only a zero-width space).
-const textFor = (el: HTMLElement, text: string) =>
-  /^Nueva parte|^Nombre de /.test(nameOf(el))
-    ? text.replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u2069]/g, "")
-    : text;
-
 function act(el: HTMLElement, step: Step): void {
   if (el instanceof HTMLSelectElement) {
-    // Known gap: a materia still to name, on a delivery with a start date, brings the app down.
-    const options = [...el.options].filter((o) => !o.disabled && o.value !== "new");
+    const options = [...el.options].filter((o) => !o.disabled);
     type(el, options.at(step.one % Math.max(1, options.length))?.value ?? "");
-  } else if (isField(el)) type(el, textFor(el, step.text));
+  } else if (isField(el)) type(el, step.text);
   else if (el.matches("[type=range]")) type(el, String(step.one % 600));
   else if (step.how === "press") press(el);
   else tap(el);
