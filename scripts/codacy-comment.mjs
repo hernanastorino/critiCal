@@ -104,6 +104,9 @@ if (sha) {
   const issues = await newIssues();
   const body = render(issues, sha);
   console.log(body);
+  // The comment stops at MAX_SHOWN; the job log has every issue, one per line.
+  for (const i of issues.slice(MAX_SHOWN))
+    console.log(`${i.filePath}:${i.lineNumber} ${i.patternInfo.id} ${i.message}`);
   if (!DRY_RUN) await publish(body, issues.length > 0);
 } else {
   // A newer push gets its own check run, and with it its own comment.
