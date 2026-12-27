@@ -72,5 +72,5 @@ export async function finishSync(
   where: string,
 ): Promise<void> {
   const { error } = await admin.rpc("finish_sync", { p_user: uid });
-  if (error) await report(env, error, where);
+  return error ? report(env, error, where) : undefined;
 }

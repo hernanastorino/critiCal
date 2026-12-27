@@ -634,7 +634,7 @@ function placeProblem(x: {
   // The fields stop at their limits as you type; a pasted or restored draft is checked here.
   const longName = form.name.trim().length > NAME_MAX;
   const longAddress = form.address.trim().length > ADDRESS_MAX;
-  const blocked = !!(empty || taken || aliasDup || aliasIssue || longName || longAddress);
+  const blocked = [empty, taken, aliasDup, aliasIssue, longName, longAddress].some(Boolean);
   // Top to bottom, as the fields are.
   const messages: [boolean, PlaceField, string][] = [
     [taken, "name", "Ya tenés un lugar con ese nombre: elegí otro o editá ese."],

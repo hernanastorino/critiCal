@@ -16,8 +16,9 @@ function query(table: string) {
   // A thenable query builder: awaiting any step yields `result`.
   const chain = Promise.resolve(result) as unknown as Promise<typeof result> &
     Record<string, unknown>;
-  for (const m of ["select", "eq", "gte", "lte", "in", "not", "order", "range"])
-    chain[m] = () => chain;
+  for (const m of ["select", "eq", "gte", "lte", "in", "not"]) chain[m] = () => chain;
+  chain.order = () => chain;
+  chain.range = () => chain;
   chain.maybeSingle = () => Promise.resolve(result);
   chain.upsert = (payload: unknown) => {
     writes.push({ table, op: "upsert", payload });

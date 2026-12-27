@@ -178,7 +178,8 @@ export async function storedEvents(
   to: Date,
 ): Promise<StoredEvent[]> {
   const rows: StoredEvent[] = [];
-  for (;;) {
+  let full = true;
+  while (full) {
     const { data, error } = await user
       .from("calendar_events")
       .select("external_id, calendar_id")
@@ -190,8 +191,9 @@ export async function storedEvents(
     if (error) throw error;
     const page = data as StoredEvent[];
     rows.push(...page);
-    if (page.length < PAGE) return rows;
+    full = page.length === PAGE;
   }
+  return rows;
 }
 
 /** Deletes rows by external id in batches (one huge `in (...)` overflows the URL and fails). */
