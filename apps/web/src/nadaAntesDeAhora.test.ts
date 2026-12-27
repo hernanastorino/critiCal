@@ -157,7 +157,8 @@ describe("«No lo hice» en una rutina de ayer a la mañana no toca ayer a la ta
       }
       expect(problems.slice(0, 10)).toEqual([]);
     },
-    120_000,
+    // Two weeks of answers: 75 to 155 s on CI, depending on the runner.
+    300_000,
   );
 });
 
