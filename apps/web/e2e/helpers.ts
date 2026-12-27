@@ -111,4 +111,6 @@ export async function anotarHecho(page: Page): Promise<void> {
     .first()
     .click();
   await anotar.click();
+  // Lo que sube a su lugar (el «Deshacer» del aviso) no toma el resto de un doble toque.
+  await pasaElDobleToque(page);
 }

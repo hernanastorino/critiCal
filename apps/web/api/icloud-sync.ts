@@ -23,6 +23,7 @@ import {
   pruneCalendars,
   readBody,
   readEnv,
+  storedEvents,
   timeZoneOf,
 } from "./_lib/server.js";
 
@@ -217,11 +218,6 @@ async function saveCalendars(user: Caller["user"], { calendars, complete }: Acco
   if (saved.error) throw saved.error;
 }
 
-interface Stored {
-  external_id: string;
-  calendar_id: string;
-}
-
 /** Drops the stored events of the span that iCloud no longer has, of the calendars `read` whole. */
 async function pruneStale(
   user: Caller["user"],
@@ -229,15 +225,9 @@ async function pruneStale(
   read: ReadonlySet<string>,
   keep: ReadonlySet<string>,
 ) {
-  const { data, error } = await user
-    .from("calendar_events")
-    .select("external_id, calendar_id")
-    .eq("source", "icloud")
-    .gte("start_at", new Date(span.from).toISOString())
-    .lte("start_at", new Date(span.to).toISOString());
-  if (error) throw error;
-  const stale = ((data ?? []) as Stored[])
-    .filter((r) => read.has(r.calendar_id) && !keep.has(r.external_id))
+  const stored = await storedEvents(user, "icloud", new Date(span.from), new Date(span.to));
+  const stale = stored
+    .filter((r) => r.calendar_id !== null && read.has(r.calendar_id) && !keep.has(r.external_id))
     .map((r) => r.external_id);
   await deleteByExternalId(user, "icloud", stale);
 }

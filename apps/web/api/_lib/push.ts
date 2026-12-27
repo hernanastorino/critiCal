@@ -65,12 +65,18 @@ export async function notifyUser(
   const notes = dueNotes({ now, timeZone, prefs, critical, proposal });
   const sent: string[] = [];
   for (const note of notes) {
-    const { data: claimed } = await admin.rpc("claim_push", { p_user: uid, p_key: note.key });
-    if (!claimed) continue;
+    if (!(await claim(env, admin, uid, note.key))) continue;
     await send(env, admin, subs as SubscriptionRow[], note);
     sent.push(note.key);
   }
   return sent;
+}
+
+/** Whether this note is ours to send. An error is not «already sent»: the next tick tries again. */
+async function claim(env: Env, admin: SupabaseClient, uid: string, key: string): Promise<boolean> {
+  const { data, error } = await admin.rpc("claim_push", { p_user: uid, p_key: key });
+  if (error) await report(env, error, "push");
+  return data === true;
 }
 
 async function send(
@@ -101,7 +107,8 @@ async function send(
       const status = (e as { statusCode?: number }).statusCode;
       // The browser unsubscribed or the app was removed: forget this device.
       if (status === 404 || status === 410) {
-        await admin.from("push_subscriptions").delete().eq("id", sub.id);
+        const { error } = await admin.from("push_subscriptions").delete().eq("id", sub.id);
+        if (error) await report(env, error, "push");
       } else {
         console.warn("push", status, e);
       }

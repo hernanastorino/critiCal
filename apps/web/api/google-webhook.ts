@@ -4,7 +4,7 @@ import { timingSafeEqual } from "node:crypto";
 import { notifyUser } from "./_lib/push.js";
 import { limiter } from "./_lib/rate.js";
 import { serverSync } from "./_lib/replan.js";
-import { report } from "./_lib/report.js";
+import { finishSync, report } from "./_lib/report.js";
 import { adminClient, type Env, json, missing, readEnv } from "./_lib/server.js";
 
 /** Bursts of notifications (one per edited event) share one sync. */
@@ -72,6 +72,6 @@ export async function handle(req: Request, env: Env): Promise<Response> {
     await report(env, e, "google-webhook");
     return json({ ok: false });
   } finally {
-    await admin.rpc("finish_sync", { p_user: channel.user_id });
+    await finishSync(env, admin, channel.user_id as string, "google-webhook");
   }
 }

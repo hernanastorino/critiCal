@@ -1,5 +1,6 @@
 // Sends server errors to Sentry through its envelope endpoint, without the SDK (which
 // would add OpenTelemetry and seconds of cold start to every function).
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { shortMessage } from "./provider.js";
 import type { Env } from "./server.js";
 
@@ -61,4 +62,15 @@ export async function report(env: Env, error: unknown, where: string): Promise<v
   } catch {
     // Reporting must never break the function.
   }
+}
+
+/** Lets go of the turn taken with `claim_sync`. One not let go of ends by itself, but it is said. */
+export async function finishSync(
+  env: Env,
+  admin: SupabaseClient,
+  uid: string,
+  where: string,
+): Promise<void> {
+  const { error } = await admin.rpc("finish_sync", { p_user: uid });
+  if (error) await report(env, error, where);
 }

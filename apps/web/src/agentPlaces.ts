@@ -2,7 +2,13 @@
 import { AgentError, type Args, given, minutes, run, type Step, shown, text } from "./agent.js";
 import { eventOf } from "./agentEdit.js";
 import { oneOf, said, when, yes } from "./agentTime.js";
-import { ADDRESS_MAX, ALIASES_FIELD_MAX, BACKUP_TEXT_MAX, NAME_MAX } from "./limits.js";
+import {
+  ADDRESS_MAX,
+  ALIASES_FIELD_MAX,
+  ALIASES_MAX,
+  BACKUP_TEXT_MAX,
+  NAME_MAX,
+} from "./limits.js";
 import { type AppData, newId, type Place, type Spot } from "./model.js";
 import { aliasTaken, eventText, nameTaken, sameName, spotKey } from "./places.js";
 
@@ -27,7 +33,8 @@ function aliasesOf(data: AppData, args: Args, own?: string): string[] {
   const aliases = (v as string[]).map((a) => a.trim()).filter(Boolean);
   if (aliases.some((a) => a.length > BACKUP_TEXT_MAX || a.includes(",")))
     throw new AgentError("Cada alias va sin comas y es más corto.");
-  if (aliases.join(", ").length > ALIASES_FIELD_MAX) throw new AgentError("Son demasiados alias.");
+  if (aliases.length > ALIASES_MAX || aliases.join(", ").length > ALIASES_FIELD_MAX)
+    throw new AgentError("Son demasiados alias.");
   const taken = aliasTaken(data.places ?? [], aliases.join(","), own);
   if (taken) throw new AgentError(`«${taken}» ya es el nombre o un alias de otro lugar.`);
   return aliases;

@@ -6,7 +6,7 @@
 import type { Proposal } from "../src/model.js";
 import { notifyUser, subscribedUsers } from "./_lib/push.js";
 import { serverSync } from "./_lib/replan.js";
-import { report } from "./_lib/report.js";
+import { finishSync, report } from "./_lib/report.js";
 import { adminClient, type Env, json, missing, readEnv } from "./_lib/server.js";
 
 /** Polling interval for calendars without push (iCloud, unwatched Google ones). */
@@ -55,7 +55,7 @@ export async function handle(req: Request, env: Env): Promise<Response> {
       console.error("cron sync", uid, e);
       await report(env, e, "cron");
     } finally {
-      await admin.rpc("finish_sync", { p_user: uid });
+      await finishSync(env, admin, uid, "cron");
     }
   }
   let notified = 0;

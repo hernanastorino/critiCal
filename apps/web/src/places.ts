@@ -1,7 +1,7 @@
 // Saved places and driving times → the engine's travel options. Pure.
 import { normalize } from "./calendars.js";
 import type { CalendarEvent, TravelOptions } from "./engine.js";
-import { stripInvisible } from "./limits.js";
+import { ALIASES_FIELD_MAX, ALIASES_MAX, BACKUP_TEXT_MAX, stripInvisible } from "./limits.js";
 import type { AppData, AppEvent, Place, Spot } from "./model.js";
 import { metres, SAME_PLACE_METRES, sameAddress } from "./sameAddress.js";
 
@@ -14,6 +14,21 @@ interface Pin {
 /** Origin is the previous event's place if it ended less than this ago, else home. */
 const STAY_OUT_MINUTES = 120;
 const DAY = 86_400_000;
+
+/** What an event says of where it is, as long as an alias may be. */
+export const asAlias = (text: string) => text.slice(0, BACKUP_TEXT_MAX);
+
+/** Whether the place can take `text` as one more alias: the database holds so many, and so long. */
+export function aliasRoom(p: Place, text: string): boolean {
+  const alias = asAlias(text);
+  if (p.aliases.includes(alias)) return true;
+  // Joined as its field shows them, so that the form can always save what was learned.
+  const all = [...p.aliases, alias];
+  return all.length <= ALIASES_MAX && all.join(", ").length <= ALIASES_FIELD_MAX;
+}
+
+export const noAliasRoom = (p: Place) =>
+  `«${p.name}» ya tiene todos los alias que entran: borrá alguno en Ajustes → Lugares y traslados`;
 
 const words = (p: Place) =>
   [p.name, ...p.aliases]
@@ -42,7 +57,8 @@ export function placeFor(
   // A place's address counts only as the whole text: «Centro» inside «Gym Centro» does not.
   const whole = places.find((p) => p.address && spotKey(p.address) === spotKey(text));
   if (whole) return whole;
-  const named = namedIn(places, normalize(text), loose);
+  // An address longer than an alias was learned cut.
+  const named = namedIn(places, normalize(loose ? text : asAlias(text)), loose);
   if (named !== undefined || loose) return named;
   // The same address written another way: «Bvar. Artigas 1234» is «Bulevar General Artigas
   // 1234, 11300 Montevideo, Uruguay». Only for a location, never inside a title.

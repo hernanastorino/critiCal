@@ -21,6 +21,7 @@ import type { PlanResponse } from "../../src/transit.js";
 import { planFor } from "../transit.js";
 import { MAX_PAIRS, travelFor } from "../travel.js";
 import { serverSync } from "./replan.js";
+import { finishSync } from "./report.js";
 import type { Caller, Env } from "./server.js";
 
 /** What the tool says, and the data it leaves when it changed something. */
@@ -46,7 +47,7 @@ async function sync(env: Env, caller: Caller, now: number): Promise<Outcome> {
     const r = await serverSync(env, caller.uid, now);
     return { said: { ok: true, google: !!r.google, icloud: !!r.icloud } };
   } finally {
-    await caller.admin.rpc("finish_sync", { p_user: caller.uid });
+    await finishSync(env, caller.admin, caller.uid, "mcp");
   }
 }
 

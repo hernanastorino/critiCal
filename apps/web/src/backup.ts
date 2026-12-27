@@ -2,6 +2,7 @@
 import { needsNewIds, withNewIds } from "./backupIds.js";
 import { backupProblem, dropBadExtras } from "./backupNamed.js";
 import { dayProblem, settingsProblem, shapeOk, weekProblem } from "./backupRules.js";
+import { stateFits } from "./backupSize.js";
 import { cleanBackupTexts } from "./backupText.js";
 import { type BusRoute, backupRoute } from "./busRoutes.js";
 import {
@@ -370,6 +371,25 @@ function ownedBy(d: AppData, account: string): AppData {
   return { ...fresh, tasks, owner: account };
 }
 
+/** The data with its texts, routes and colors as the app writes them. */
+const tidied = (d: AppData): AppData => ({
+  ...d,
+  ...(d.busRoutes && { busRoutes: withoutRepeatedRoutes(d.busRoutes) }),
+  tasks: withEmptyDeliveriesDone(d.tasks),
+  events: d.events.map(cutEvent),
+  ...(d.calendars && { calendars: d.calendars.map(withShortColor) }),
+});
+
+/** The data within what the database takes for the account's state; undefined if it can't be. */
+function lightened(d: AppData, dropped: string[]): AppData | undefined {
+  if (stateFits(d)) return d;
+  // The undo history is the first to go: without it nothing of the person's is missing.
+  const light = { ...d, planHistory: undefined };
+  if (!stateFits(light)) return undefined;
+  dropped.push("el historial del plan (ocupaba demasiado)");
+  return light;
+}
+
 /**
  * The data in a backup file, or an error message in Spanish for the user. `dropped` names the
  * optional data left out because it was malformed (the rest is imported). With `account` (the
@@ -389,18 +409,15 @@ export function parseBackup(
   const d = clean as unknown as AppData;
   const error = problem ?? linksProblem(d);
   if (error) return { error };
-  const events = d.events.map(cutEvent);
   // A file from before `doneByHand` is read with the migration's rule, against its own records.
   // Parts that say «declared by a record» when no record of the file declares them are read as
   // by hand later, in `importCandidate`, once the records made after the backup are counted.
-  const whole = withHandMarks({
-    ...d,
-    ...(d.busRoutes && { busRoutes: withoutRepeatedRoutes(d.busRoutes) }),
-    tasks: withEmptyDeliveriesDone(d.tasks),
-    events,
-    ...(d.calendars && { calendars: d.calendars.map(withShortColor) }),
-  });
-  const placed = withKnownPlaces(whole);
+  const light = lightened(withHandMarks(tidied(d)), dropped);
+  if (!light)
+    return {
+      error: "El respaldo tiene demasiadas propuestas, bloques fijados o cambios guardados.",
+    };
+  const placed = withKnownPlaces(light);
   const marked = read.version < 2 ? markLegacyStudy(placed) : placed;
   const { account } = options;
   const data = account === undefined ? marked : ownedBy(marked, account);

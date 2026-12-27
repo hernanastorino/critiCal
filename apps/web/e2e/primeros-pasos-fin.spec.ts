@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { IPHONE_375, MONDAY, sheet } from "./helpers";
+import { IPHONE_375, MONDAY, pasaElDobleToque, sheet } from "./helpers";
 
 test.use(IPHONE_375);
 
@@ -16,8 +16,10 @@ test("Primeros pasos: llega a 3 de 3, cierra con «Listo» una vez y no vuelve",
   await expect(page.getByText("Primeros pasos · 2 de 3")).toBeVisible();
 
   await page.getByRole("button", { name: "Conectar Google" }).click();
-  await sheet(page).getByRole("button", { name: "Cerrar", exact: true }).first().click();
+  // Sin cuenta no hay «Calendarios» que abrir: el paso queda hecho y no se abre una hoja vacía.
+  await expect(sheet(page)).toHaveCount(0);
   await expect(page.getByText("Primeros pasos · Listo")).toBeVisible();
+  await pasaElDobleToque(page);
   await page.getByRole("button", { name: "Cerrar", exact: true }).click();
   await expect(page.getByText(/^Primeros pasos/)).toHaveCount(0);
 
