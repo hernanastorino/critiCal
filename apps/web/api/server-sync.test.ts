@@ -327,10 +327,9 @@ describe("acting as a user", () => {
     auth.verifyOtp.mockReset();
     auth.admin.getUserById.mockResolvedValue({ data: { user: { email: "a@b.c" } }, error: null });
     let minted = 0;
-    auth.admin.generateLink.mockImplementation(async () => ({
-      data: { properties: { hashed_token: `h${++minted}` } },
-      error: null,
-    }));
+    auth.admin.generateLink.mockImplementation(() =>
+      Promise.resolve({ data: { properties: { hashed_token: `h${++minted}` } }, error: null }),
+    );
     const expired = Object.assign(new Error("Email link is invalid or has expired"), {
       name: "AuthApiError",
       status: 403,
@@ -341,8 +340,9 @@ describe("acting as a user", () => {
       .mockResolvedValueOnce({ data: { session: null }, error: expired })
       .mockResolvedValueOnce({ data: { session: { access_token: "jwt" } }, error: null });
     const waits: number[] = [];
-    const caller = await actAs(env, "u1", async (ms) => {
+    const caller = await actAs(env, "u1", (ms) => {
       waits.push(ms);
+      return Promise.resolve();
     });
     expect(caller.uid).toBe("u1");
     expect(auth.verifyOtp.mock.calls.map((c) => c[0].token_hash)).toEqual(["h1", "h2", "h3"]);
@@ -359,7 +359,7 @@ describe("acting as a user", () => {
     });
     const expired = Object.assign(new Error("expired"), { status: 403, code: "otp_expired" });
     auth.verifyOtp.mockResolvedValue({ data: { session: null }, error: expired });
-    const noWait = async () => {};
+    const noWait = () => Promise.resolve();
     await expect(actAs(env, "u1", noWait)).rejects.toThrow("expired");
     expect(auth.verifyOtp).toHaveBeenCalledTimes(SIGN_IN_ATTEMPTS);
     auth.verifyOtp.mockClear();

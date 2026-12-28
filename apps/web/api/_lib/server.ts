@@ -128,32 +128,41 @@ export async function actAs(env: Env, uid: string, wait = pause): Promise<Caller
   const email = found?.user?.email;
   if (lookup || !email) throw lookup ?? new Error("user_without_email");
   const anon = createClient(env.url as string, env.publishable as string, options);
-  for (let attempt = 1; ; attempt++) {
-    const { data: link, error: linkError } = await admin.auth.admin.generateLink({
-      type: "magiclink",
-      email,
-    });
-    if (linkError) throw linkError;
-    const { data, error } = await anon.auth.verifyOtp({
-      type: "email",
-      token_hash: link.properties.hashed_token,
-    });
-    if (error && attempt < SIGN_IN_ATTEMPTS && retryableSignIn(error)) {
-      await wait(attempt * 150 + Math.random() * 250);
-      continue;
-    }
-    if (error || !data.session) throw error ?? new Error("no_session");
-    const jwt = data.session.access_token;
-    return {
-      uid,
-      user: userClient(env, jwt),
-      admin,
-      // Revoke this one session so server syncs do not pile up refresh tokens.
-      release: async () => {
-        await admin.auth.admin.signOut(jwt, "local");
-      },
-    };
+  const jwt = await signIn(admin, anon, email, wait);
+  return {
+    uid,
+    user: userClient(env, jwt),
+    admin,
+    // Revoke this one session so server syncs do not pile up refresh tokens.
+    release: async () => {
+      await admin.auth.admin.signOut(jwt, "local");
+    },
+  };
+}
+
+/** Mints a sign-in link and redeems it; a lost race mints a new one (see `actAs`). */
+async function signIn(
+  admin: SupabaseClient,
+  anon: SupabaseClient,
+  email: string,
+  wait: (ms: number) => Promise<void>,
+  attempt = 1,
+): Promise<string> {
+  const { data: link, error: linkError } = await admin.auth.admin.generateLink({
+    type: "magiclink",
+    email,
+  });
+  if (linkError) throw linkError;
+  const { data, error } = await anon.auth.verifyOtp({
+    type: "email",
+    token_hash: link.properties.hashed_token,
+  });
+  if (error && attempt < SIGN_IN_ATTEMPTS && retryableSignIn(error)) {
+    await wait(attempt * 150 + Math.random() * 250);
+    return signIn(admin, anon, email, wait, attempt + 1);
   }
+  if (error || !data.session) throw error ?? new Error("no_session");
+  return data.session.access_token;
 }
 
 /** Tries of `actAs` before giving up: each one mints and redeems a new link. */
