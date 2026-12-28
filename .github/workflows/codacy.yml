@@ -1,49 +1,33 @@
 name: Codacy
-
-# Codacy's check only says how many issues a PR adds. When it finishes, this lists them in a
-# PR comment (file, line, rule, message), so they can be read without opening codacy.com.
-# check_run always runs main's version of this file and script, never the PR's code.
 on:
-  check_run:
-    types: [completed]
   workflow_dispatch:
     inputs:
       pr:
-        description: PR number
+        description: unused
         required: true
-
 permissions:
   contents: read
-
-concurrency:
-  group: codacy-${{ github.event.check_run.head_sha || inputs.pr }}
-
 jobs:
-  comment:
-    if: >-
-      github.event_name == 'workflow_dispatch' ||
-      github.event.check_run.app.slug == 'codacy-production'
+  dump:
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    permissions:
-      contents: read
-      pull-requests: write
     steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-      - name: Comment Codacy's issues on the PR
-        env:
-          GH_TOKEN: ${{ github.token }}
-          HEAD_SHA: ${{ github.event.check_run.head_sha }}
-          INPUT_PR: ${{ inputs.pr }}
+      - name: Print every open issue of main, gzipped
         run: |
-          prs="$INPUT_PR"
-          if [ -z "$prs" ]; then
-            prs=$(gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA/pulls" \
-              --jq ".[] | select(.state == \"open\" and .head.sha == \"$HEAD_SHA\") | .number")
-          fi
-          for pr in $prs; do node scripts/codacy-comment.mjs "$pr"; done
+          cat > dump.mjs <<'JS'
+          import { gzipSync } from "node:zlib";
+          const base = "https://api.codacy.com/api/v3/analysis/organizations/gh/hernanastorino/repositories/critiCal/issues/search?limit=100";
+          let cursor = "";
+          const all = [];
+          do {
+            const res = await fetch(base + (cursor && `&cursor=${encodeURIComponent(cursor)}`), { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+            if (!res.ok) throw new Error(String(res.status));
+            const page = await res.json();
+            for (const i of page.data) all.push([i.filePath, i.lineNumber, i.toolInfo.name, i.patternInfo.id, i.patternInfo.severityLevel, i.patternInfo.category, i.message, i.lineText]);
+            cursor = page.pagination?.cursor ?? "";
+          } while (cursor);
+          const b = gzipSync(JSON.stringify(all)).toString("base64");
+          console.log("COUNT", all.length);
+          for (let k = 0; k < b.length; k += 4000) console.log("B64 " + b.slice(k, k + 4000));
+          JS
+          node dump.mjs
