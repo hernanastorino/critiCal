@@ -13,12 +13,13 @@ import { loadDemo, reducer, StoreProvider } from "./store.js";
 
 // SPEC §18 punto 19: un silo cuya semana no aguanta lo asignado lo dice, y el título de
 // las opciones distingue «llegás a los mínimos» de «no llegás a todo».
-// The real date, moved back to Friday on a weekend: a Sunday at 22:00 has no room left
-// in its week, so «con lugar de sobra» only holds from Monday to Friday.
+// The Friday of the real week: a Sunday at 22:00 has no room left in its week, so
+// «con lugar de sobra» fails on a weekend, and a Monday at 22:00 still has the whole week,
+// so «poca semana» fails then (28/12/2026). On Friday both hold, as on the fixed date.
 const today = new Intl.DateTimeFormat("en-CA", { timeZone: TIMEZONE }).format(new Date());
 const weekday = new Date(`${today}T12:00:00Z`).getUTCDay();
-const back = weekday === 6 ? 1 : weekday === 0 ? 2 : 0;
-const real = new Date(Date.parse(`${today}T12:00:00Z`) - back * 86_400_000)
+const shift = weekday === 0 ? -2 : 5 - weekday;
+const real = new Date(Date.parse(`${today}T12:00:00Z`) + shift * 86_400_000)
   .toISOString()
   .slice(0, 10);
 const MOMENTS = [
