@@ -175,7 +175,12 @@ function Notices({ onOpen }: { onOpen: (id: PageId, from?: HTMLElement) => void 
       text: describe(google, tz),
       ...(reconnects(google)
         ? { action: "Reconectar Google", run: sync.reconnectGoogle }
-        : { action: "Ver Calendarios", run: (from) => onOpen("calendars", from) }),
+        : {
+            action: "Ver Calendarios",
+            run: (from) => {
+              onOpen("calendars", from);
+            },
+          }),
     });
   }
   const icloud = sync?.status.icloud;
@@ -185,7 +190,9 @@ function Notices({ onOpen }: { onOpen: (id: PageId, from?: HTMLElement) => void 
       title: "iCloud no se sincroniza",
       text: describe(icloud, tz),
       action: "Ver Calendarios",
-      run: (from) => onOpen("calendars", from),
+      run: (from) => {
+        onOpen("calendars", from);
+      },
     });
   }
   const house = home(data);
@@ -195,7 +202,9 @@ function Notices({ onOpen }: { onOpen: (id: PageId, from?: HTMLElement) => void 
       title: "Falta tu casa",
       text: "Sin tu casa guardada no se calculan los traslados.",
       action: "Agregar casa",
-      run: (from) => onOpen("places", from),
+      run: (from) => {
+        onOpen("places", from);
+      },
     });
   } else if (!house.address?.trim() && house.lat === undefined) {
     // A home without an address is no start for any trip either.
@@ -204,7 +213,9 @@ function Notices({ onOpen }: { onOpen: (id: PageId, from?: HTMLElement) => void 
       title: "Tu casa no tiene dirección",
       text: "Sin la dirección de tu casa no se calculan los traslados.",
       action: "Agregar dirección",
-      run: (from) => onOpen("places", from),
+      run: (from) => {
+        onOpen("places", from);
+      },
     });
   }
   if (notices.length === 0) return null;
@@ -222,7 +233,13 @@ function Notices({ onOpen }: { onOpen: (id: PageId, from?: HTMLElement) => void 
             {n.title}
           </div>
           <p>{n.text}</p>
-          <button type="button" className="btn small" onClick={(e) => n.run(e.currentTarget)}>
+          <button
+            type="button"
+            className="btn small"
+            onClick={(e) => {
+              n.run(e.currentTarget);
+            }}
+          >
             {n.action}
           </button>
         </div>
@@ -358,7 +375,9 @@ export function Settings({
     }
     // The ↶ starts empty the next time (SPEC §14): its history is emptied, and saved, first.
     forgetImport();
-    flushSync(() => dispatch({ type: "forgetHistory" }));
+    flushSync(() => {
+      dispatch({ type: "forgetHistory" });
+    });
     if (sync && saved) {
       await Promise.race([
         sync.flush(true),
@@ -413,18 +432,24 @@ export function Settings({
     opened.current = id;
     setPage(id);
   };
-  const toList = () => setPage(null);
+  const toList = () => {
+    setPage(null);
+  };
   // Leaving Ajustes with something typed and unsaved asks first (SPEC §14); a reload
   // brings back the screen that was open (the drafts are kept on the device).
   const [asking, setAsking] = useState<false | "close" | "back">(false);
   // «Hoy» edited and not applied counts like a draft: Escape, ✕ and the backdrop ask first.
   const hoyEdited =
     (wakeEdit ?? defaultWake) !== defaultWake || (bedEdit ?? defaultBed) !== defaultBed;
-  const askClose = () => (hasSettingsDrafts() || hoyEdited ? setAsking("close") : onClose());
+  const askClose = () => {
+    hasSettingsDrafts() || hoyEdited ? setAsking("close") : onClose();
+  };
   // Leaving a screen with its form half filled asks too (Escape, pulling the sheet, «‹ Ajustes»),
   // as ✕ and the backdrop do; «Descartar» wipes that screen's form and lands on the list.
   const [epochs, setEpochs] = useState<Record<string, number>>({});
-  const askBack = () => (page && hasPageDrafts(page) ? setAsking("back") : close());
+  const askBack = () => {
+    page && hasPageDrafts(page) ? setAsking("back") : close();
+  };
   useEffect(() => {
     rememberSettingsPage(page);
   }, [page]);
@@ -439,9 +464,15 @@ export function Settings({
   const justOpened = useModal(
     sheet,
     () => {
-      if (page) return (screenEscape.current ?? askBack)();
+      if (page) {
+        (screenEscape.current ?? askBack)();
+        return;
+      }
       // A search with text: the first Escape clears it, the second closes.
-      if (query !== "") return clearSearch();
+      if (query !== "") {
+        clearSearch();
+        return;
+      }
       askClose();
     },
     !initialPage,
@@ -537,7 +568,14 @@ export function Settings({
           title: "Materias",
           icon: I.book,
           value: String(subjects),
-          content: <ActivitySettings onOpen={(id) => open(id)} openId={initialActivity} />,
+          content: (
+            <ActivitySettings
+              onOpen={(id) => {
+                open(id);
+              }}
+              openId={initialActivity}
+            />
+          ),
         },
         {
           id: "routines",
@@ -656,7 +694,9 @@ export function Settings({
       label={p.title}
       value={p.value}
       danger={p.danger}
-      onClick={() => open(p.id)}
+      onClick={() => {
+        open(p.id);
+      }}
       rowRef={rowRef(p.id)}
     />
   );
@@ -761,7 +801,9 @@ export function Settings({
               aria-describedby={resultsId}
               placeholder="Buscar: almuerzo, margen, iCloud…"
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => {
+                setQuery(e.target.value);
+              }}
             />
           </div>
           <p id={resultsId} className="sr-only" aria-live="polite">
@@ -920,7 +962,9 @@ export function Settings({
             clearSettingsDrafts();
             onClose();
           }}
-          onKeep={() => setAsking(false)}
+          onKeep={() => {
+            setAsking(false);
+          }}
         />
       )}
     </>

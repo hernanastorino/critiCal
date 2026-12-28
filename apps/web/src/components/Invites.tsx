@@ -55,14 +55,20 @@ export function Invites() {
     }
     setError(null);
     const { error } = await client.from("invites").upsert({ email: value });
-    if (error) return setError(errorMessage(error));
+    if (error) {
+      setError(errorMessage(error));
+      return;
+    }
     setEmail("");
     await load();
   };
 
   const remove = async (value: string) => {
     const { error } = await client.from("invites").delete().eq("email", value);
-    if (error) return setError(errorMessage(error));
+    if (error) {
+      setError(errorMessage(error));
+      return;
+    }
     // An earlier «Ese email no parece válido.» no longer applies.
     setError(null);
     await load();
@@ -90,7 +96,9 @@ export function Invites() {
           autoCapitalize="none"
           placeholder="amigo@gmail.com"
           value={email}
-          onChange={(e) => setEmail(e.target.value)}
+          onChange={(e) => {
+            setEmail(e.target.value);
+          }}
         />
         <button type="button" className="btn small" onClick={() => void add()}>
           Invitar

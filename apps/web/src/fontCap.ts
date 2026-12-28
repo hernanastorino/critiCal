@@ -14,7 +14,9 @@ export function capRootFontSize(root: HTMLElement = document.documentElement): v
 
 export function watchRootFontSize(): void {
   capRootFontSize();
-  window.addEventListener("resize", () => capRootFontSize());
+  window.addEventListener("resize", () => {
+    capRootFontSize();
+  });
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) capRootFontSize();
   });

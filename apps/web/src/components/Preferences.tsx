@@ -44,7 +44,9 @@ export function WeekSettings() {
     // What was typed for days no longer selected, kept until saved.
     held: {} as Record<number, ReturnType<typeof formOf>>,
   }));
-  const setForm = (f: typeof form) => setDraft({ days, form: f, held });
+  const setForm = (f: typeof form) => {
+    setDraft({ days, form: f, held });
+  };
   const toast = useToast();
   const askFocus = useFocusInvalid();
 
@@ -139,7 +141,9 @@ export function WeekSettings() {
             aria-label={DAY_NAMES[d]}
             aria-describedby={lastDay && days.includes(d) ? "week-last-day" : undefined}
             className={`chip${days.includes(d) ? " on" : ""}`}
-            onClick={() => pick(d)}
+            onClick={() => {
+              pick(d);
+            }}
           >
             {DAYS[d]}
           </button>
@@ -491,8 +495,9 @@ export function DetectedDefaults() {
       {KINDS.map(({ kind, label }) => {
         const values = formByKind.get(kind);
         const problem = problems[kind];
-        const set = (key: "estimate" | "min", value: string) =>
+        const set = (key: "estimate" | "min", value: string) => {
           setForm({ ...form, [kind]: { ...form[kind], [key]: value } as never });
+        };
         const bad = (key: "estimate" | "min") => problem?.fields.includes(key);
         return (
           <div key={kind}>
@@ -506,7 +511,9 @@ export function DetectedDefaults() {
                 value={values?.estimate}
                 invalid={bad("estimate")}
                 errorId={`detected-${kind}`}
-                onChange={(e) => set("estimate", e.target.value)}
+                onChange={(e) => {
+                  set("estimate", e.target.value);
+                }}
               />
               <TextField
                 label="Mínimo"
@@ -516,7 +523,9 @@ export function DetectedDefaults() {
                 value={values?.min}
                 invalid={bad("min")}
                 errorId={`detected-${kind}`}
-                onChange={(e) => set("min", e.target.value)}
+                onChange={(e) => {
+                  set("min", e.target.value);
+                }}
               />
             </div>
             <Problem id={`detected-${kind}`} text={problem?.text ?? null} />
@@ -598,7 +607,9 @@ export function Routines({ openId }: { openId?: string }) {
             data-task={h.id}
             className="check routine-row"
             aria-label={`${r.name}, ${h.sessionsPerWeek} por semana de ${sessionShown(h.sessionMinutes ?? 0, data.settings.slotMinutes)}${h.paused ? ", pausada" : skipped(h) ? ", salteada esta semana" : ""}: editar, pausar o eliminar`}
-            onClick={() => setDetail(h)}
+            onClick={() => {
+              setDetail(h);
+            }}
           >
             <span className="swatch" style={{ background: r.color }} />
             {/* A long description wraps; the name never shrinks to a letter per line. */}
@@ -634,14 +645,22 @@ export function Routines({ openId }: { openId?: string }) {
   return (
     <Section>
       {creating ? (
-        <RoutineForm state={state} onBack={leave} onAdded={() => setCreating(false)} />
+        <RoutineForm
+          state={state}
+          onBack={leave}
+          onAdded={() => {
+            setCreating(false);
+          }}
+        />
       ) : (
         list
       )}
       {detail && (
         <TaskDetail
           task={detail}
-          onClose={() => setDetail(null)}
+          onClose={() => {
+            setDetail(null);
+          }}
           onGone={() => createButton.current?.focus()}
           onEdit={() => {
             setEditing(detail);
@@ -650,11 +669,19 @@ export function Routines({ openId }: { openId?: string }) {
         />
       )}
       {editing && (
-        <TaskEditor origin="preferences" task={editing} onClose={() => setEditing(null)} />
+        <TaskEditor
+          origin="preferences"
+          task={editing}
+          onClose={() => {
+            setEditing(null);
+          }}
+        />
       )}
       {leaving && (
         <ConfirmDiscard
-          onKeep={() => setLeaving(false)}
+          onKeep={() => {
+            setLeaving(false);
+          }}
           onDiscard={() => {
             state[2](emptyRoutineDraft());
             setLeaving(false);

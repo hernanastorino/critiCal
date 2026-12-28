@@ -120,7 +120,9 @@ export function Places() {
     trips.sort((a, b) => at(a.from) - at(b.from) || at(a.to) - at(b.to));
   }
   /** Saves a place. There is one home only: the form never offers a second one. */
-  const savePlace = (place: Place) => dispatch({ type: "savePlace", place });
+  const savePlace = (place: Place) => {
+    dispatch({ type: "savePlace", place });
+  };
   const placeName = (id: string) => label(places.find((p) => p.id === id)?.name ?? "?");
   // Addresses and titles marked «sin traslado», as an event says them (if one still does).
   const skipped = (data.noTravel ?? []).map((key) => {
@@ -195,7 +197,9 @@ export function Places() {
           <PlaceForm
             key={p.id}
             place={editing}
-            onCancel={() => stopEditing()}
+            onCancel={() => {
+              stopEditing();
+            }}
             onSave={(place) => {
               savePlace(place);
               stopEditing();
@@ -213,7 +217,9 @@ export function Places() {
               stopEditing();
               toast.show(`${short(label(p.name))} borrado`, {
                 // Its times typed by hand come back; computed ones are worked out again.
-                undo: () => dispatch({ type: "restorePlace", place: p, times, only: version }),
+                undo: () => {
+                  dispatch({ type: "restorePlace", place: p, times, only: version });
+                },
               });
               refocus("places-intro");
             }}
@@ -246,7 +252,9 @@ export function Places() {
               type="button"
               className="btn small"
               aria-label={`Editar ${label(p.name)}`}
-              onClick={() => startEditing(p)}
+              onClick={() => {
+                startEditing(p);
+              }}
             >
               Editar
             </button>
@@ -257,7 +265,9 @@ export function Places() {
         <PlaceForm
           key={editing.id}
           place={editing}
-          onCancel={() => stopEditing()}
+          onCancel={() => {
+            stopEditing();
+          }}
           onSave={(place) => {
             savePlace(place);
             stopEditing();
@@ -315,12 +325,12 @@ export function Places() {
                   <MinutesInput
                     label={`Minutos desde casa para ${short(event.title)}, ${dayDate(data.settings.timezone, event.start)}`}
                     value={minutes}
-                    onCommit={(m) =>
-                      dispatch({ type: "eventTravelMinutes", eventId: event.id, minutes: m })
-                    }
-                    onClear={() =>
-                      dispatch({ type: "eventTravelMinutes", eventId: event.id, minutes: null })
-                    }
+                    onCommit={(m) => {
+                      dispatch({ type: "eventTravelMinutes", eventId: event.id, minutes: m });
+                    }}
+                    onClear={() => {
+                      dispatch({ type: "eventTravelMinutes", eventId: event.id, minutes: null });
+                    }}
                   />
                   <button
                     type="button"
@@ -400,8 +410,12 @@ export function Places() {
                   label={`Minutos de ${placeName(from)} a ${placeName(to)}`}
                   value={minutesBetween(data, from, to)}
                   placeholder={drivingMinutes(data, from, to)}
-                  onCommit={(minutes) => dispatch({ type: "travelTime", from, to, minutes })}
-                  onClear={() => dispatch({ type: "forgetTravelTime", from, to })}
+                  onCommit={(minutes) => {
+                    dispatch({ type: "travelTime", from, to, minutes });
+                  }}
+                  onClear={() => {
+                    dispatch({ type: "forgetTravelTime", from, to });
+                  }}
                 />
               </div>
             );
@@ -409,7 +423,9 @@ export function Places() {
           {trips.length === 0 && <p className="meta">Todavía no hay ningún viaje entre lugares.</p>}
           <AddTrip
             places={places}
-            onAdd={(from, to, minutes) => dispatch({ type: "travelTime", from, to, minutes })}
+            onAdd={(from, to, minutes) => {
+              dispatch({ type: "travelTime", from, to, minutes });
+            }}
           />
           {sync && trips.length > 0 && (
             <Actions>
@@ -443,7 +459,13 @@ function AddTrip({
   return (
     <fieldset className="add-trip">
       <legend className="meta">Cargar un tiempo a mano</legend>
-      <select aria-label="Desde" value={from} onChange={(e) => setFrom(e.target.value)}>
+      <select
+        aria-label="Desde"
+        value={from}
+        onChange={(e) => {
+          setFrom(e.target.value);
+        }}
+      >
         <option value="">Desde…</option>
         {places.map((p) => (
           <option key={p.id} value={p.id}>
@@ -451,7 +473,13 @@ function AddTrip({
           </option>
         ))}
       </select>
-      <select aria-label="Hasta" value={to} onChange={(e) => setTo(e.target.value)}>
+      <select
+        aria-label="Hasta"
+        value={to}
+        onChange={(e) => {
+          setTo(e.target.value);
+        }}
+      >
         <option value="">Hasta…</option>
         {places
           .filter((p) => p.id !== from)
@@ -579,7 +607,9 @@ export function MinutesInput({
         {...minutesAttrs(problem, errorId)}
         value={draft ?? (value === undefined ? "" : String(value))}
         placeholder={placeholder === undefined ? undefined : String(placeholder)}
-        onChange={(e) => typing(e.target.value)}
+        onChange={(e) => {
+          typing(e.target.value);
+        }}
         onBlur={commit}
         onKeyDown={blurOnEnter}
       />
@@ -669,12 +699,22 @@ function PlaceForm({
   });
   const [form, setForm, saved, dirty] = useDraft(`place:${place.id}`, fresh);
   const { name, address, aliases, isHome, travelMode } = form;
-  const setName = (v: string) => setForm({ ...form, name: v });
-  const setAddress = (v: string) => setForm({ ...form, address: v });
-  const setAliases = (v: string) => setForm({ ...form, aliases: v });
-  const setIsHome = (v: boolean) => setForm({ ...form, isHome: v });
+  const setName = (v: string) => {
+    setForm({ ...form, name: v });
+  };
+  const setAddress = (v: string) => {
+    setForm({ ...form, address: v });
+  };
+  const setAliases = (v: string) => {
+    setForm({ ...form, aliases: v });
+  };
+  const setIsHome = (v: boolean) => {
+    setForm({ ...form, isHome: v });
+  };
   // Done with the form: what was typed is not kept.
-  const finish = () => saved(fresh());
+  const finish = () => {
+    saved(fresh());
+  };
   // «Cancelar» with something typed asks before throwing it away (as ✕ and Escape do).
   const [leaving, setLeaving] = useState(false);
   const cancel = () => {
@@ -750,7 +790,9 @@ function PlaceForm({
         inputRef={nameField}
         value={name}
         maxLength={NAME_MAX}
-        onChange={(e) => setName(e.target.value)}
+        onChange={(e) => {
+          setName(e.target.value);
+        }}
         placeholder="Facu"
         invalid={!!said.name}
         errorId={`taken-${place.id}`}
@@ -762,7 +804,9 @@ function PlaceForm({
         inputRef={addressField}
         value={address}
         maxLength={ADDRESS_MAX}
-        onChange={(e) => setAddress(e.target.value)}
+        onChange={(e) => {
+          setAddress(e.target.value);
+        }}
         placeholder="Julio Herrera y Reissig 565, Montevideo"
         describedBy={noAddress ? `address-${place.id}` : undefined}
         invalid={!!said.address}
@@ -780,7 +824,9 @@ function PlaceForm({
         inputRef={aliasField}
         value={aliases}
         maxLength={ALIASES_FIELD_MAX}
-        onChange={(e) => setAliases(e.target.value)}
+        onChange={(e) => {
+          setAliases(e.target.value);
+        }}
         placeholder="FING, Facultad"
         invalid={!!(aliasDup ?? said.aliases)}
         errorId={`alias-taken-${place.id}`}
@@ -797,7 +843,9 @@ function PlaceForm({
               type="button"
               className={`chip${travelMode === m ? " on" : ""}`}
               aria-pressed={travelMode === m}
-              onClick={() => setForm({ ...form, travelMode: m })}
+              onClick={() => {
+                setForm({ ...form, travelMode: m });
+              }}
             >
               {m === "car" ? "Auto" : "Ómnibus"}
             </button>
@@ -815,7 +863,13 @@ function PlaceForm({
         </p>
       ) : (
         <label className="check">
-          <input type="checkbox" checked={isHome} onChange={(e) => setIsHome(e.target.checked)} />
+          <input
+            type="checkbox"
+            checked={isHome}
+            onChange={(e) => {
+              setIsHome(e.target.checked);
+            }}
+          />
           <span>Mi casa</span>
         </label>
       )}
@@ -844,7 +898,9 @@ function PlaceForm({
       </Actions>
       {leaving && (
         <ConfirmDiscard
-          onKeep={() => setLeaving(false)}
+          onKeep={() => {
+            setLeaving(false);
+          }}
           onDiscard={() => {
             setLeaving(false);
             finish();
@@ -913,7 +969,9 @@ function SpotRow({ spot }: { spot: Spot }) {
       <MinutesInput
         label={`Minutos desde casa a ${short(spot.text)}`}
         value={spot.minutes}
-        onCommit={(minutes) => dispatch({ type: "spotMinutes", text: spot.text, minutes })}
+        onCommit={(minutes) => {
+          dispatch({ type: "spotMinutes", text: spot.text, minutes });
+        }}
       />
       {mode === "naming" && <SpotNaming spot={spot} onCancel={cancel} onAssign={assign} />}
       {mode === "picking" && (
@@ -961,7 +1019,11 @@ function SpotRow({ spot }: { spot: Spot }) {
                 dispatch({ type: "dropSpotAddress", key: spot.key });
                 toast.show(
                   `Dirección borrada · los ${spot.minutes} min de traslado quedan en ${eventIds.length === 1 ? "el evento" : "sus eventos"} y el plan los sigue contando`,
-                  { undo: () => dispatch({ type: "restoreSpot", spot, before }) },
+                  {
+                    undo: () => {
+                      dispatch({ type: "restoreSpot", spot, before });
+                    },
+                  },
                 );
                 refocus("kept-travel");
               }}
@@ -979,7 +1041,9 @@ function SpotRow({ spot }: { spot: Spot }) {
               );
               dispatch({ type: "forgetSpot", key: spot.key });
               toast.show(`${short(spot.text)} olvidada · sus eventos quedan sin traslado`, {
-                undo: () => dispatch({ type: "restoreSpot", spot, before }),
+                undo: () => {
+                  dispatch({ type: "restoreSpot", spot, before });
+                },
               });
               refocus("spots");
             }}

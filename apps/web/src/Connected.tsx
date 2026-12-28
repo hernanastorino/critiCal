@@ -265,7 +265,9 @@ export function Connected({
   useEffect(() => {
     const again = () => progressive.current?.retryFailed();
     window.addEventListener("online", again);
-    return () => window.removeEventListener("online", again);
+    return () => {
+      window.removeEventListener("online", again);
+    };
   }, []);
 
   const pullCalendars = useCallback(async () => {
@@ -317,7 +319,9 @@ export function Connected({
         const left = weeksLeft(tz, Date.now(), first.bounds);
         if (left.length) {
           partial.current = true;
-          startRest.current = () => beginRest(tz, left);
+          startRest.current = () => {
+            beginRest(tz, left);
+          };
         } else if (alive.current) void keep(uid, loaded, loaded);
         if (!cancelled) setData(loaded);
       } catch (e) {
@@ -512,7 +516,13 @@ export function Connected({
             ? "No pude traer tu calendario: parece que se fue el internet. Revisalo y reintentá."
             : `No pude cargar tu calendario (${error}). Reintentá; si sigue igual, descartá lo de este dispositivo.`}
         </RoyLine>
-        <button type="button" className="btn primary" onClick={() => window.location.reload()}>
+        <button
+          type="button"
+          className="btn primary"
+          onClick={() => {
+            window.location.reload();
+          }}
+        >
           Reintentar
         </button>
         <button
@@ -566,9 +576,9 @@ export function Connected({
           others={status.rejectedOthers}
           stuck={status.stuck}
           lostAccess={status.lostAccess}
-          onDismiss={() =>
-            setStatus((s) => ({ ...s, rejected: 0, rejectedOthers: undefined, stuck: undefined }))
-          }
+          onDismiss={() => {
+            setStatus((s) => ({ ...s, rejected: 0, rejectedOthers: undefined, stuck: undefined }));
+          }}
         />
         <AutoLocate client={client} flush={flush} />
         <AutoTravel />
@@ -667,8 +677,12 @@ function SyncProvider({
   children: React.ReactNode;
 }) {
   const { dispatch } = useStore();
-  replace.current = (d) => dispatch({ type: "replace", data: d });
-  pour.current = (chunk) => dispatch({ type: "chunk", chunk });
+  replace.current = (d) => {
+    dispatch({ type: "replace", data: d });
+  };
+  pour.current = (chunk) => {
+    dispatch({ type: "chunk", chunk });
+  };
   // The screen is there: the rest of the history can start coming in.
   // biome-ignore lint/correctness/useExhaustiveDependencies: the refs are stable and this runs on mount only.
   useEffect(() => {
@@ -878,11 +892,13 @@ function AutoLocate({ client, flush }: { client: SupabaseClient; flush: () => Pr
     // The server refuses a whole call over one very long address: those are answered
     // here as not found, and the rest still go.
     const refused = batch.filter((u) => u.text.length > SPOT_TEXT_MAX);
-    if (refused.length)
-      return dispatch({
+    if (refused.length) {
+      dispatch({
         type: "spots",
         results: refused.map((u) => ({ text: u.text, minutes: null })),
       });
+      return;
+    }
     const asked = homeKey;
     for (const u of batch) inFlight.current.add(u.key);
     const texts = batch.map((u) => u.text);
@@ -905,13 +921,18 @@ function AutoLocate({ client, flush }: { client: SupabaseClient; flush: () => Pr
         });
       }
       for (const u of batch) coolUntil.current.set(u.key, Date.now() + LOOKUP_COOLDOWN_MS);
-      setTimeout(() => setRound((r) => r + 1), LOOKUP_COOLDOWN_MS);
+      setTimeout(() => {
+        setRound((r) => r + 1);
+      }, LOOKUP_COOLDOWN_MS);
     };
     void (async () => {
       try {
         // The server reads the home from the database: a home just saved must be there.
         // A save that did not go through is not the address's fault.
-        if (!(await flush())) return cool(false);
+        if (!(await flush())) {
+          cool(false);
+          return;
+        }
         const r = await timeSpots(
           client,
           batch.map((u) => ({ text: u.text, pin: u.event.pin })),

@@ -32,7 +32,9 @@ export function BlockSheet({
   // Parts ticked or a partial started and not sent: closing asks before dropping them.
   const pending = useRef(new Set<string>());
   const [asking, setAsking] = useState(false);
-  const askClose = () => (pending.current.size > 0 ? setAsking(true) : onClose());
+  const askClose = () => {
+    pending.current.size > 0 ? setAsking(true) : onClose();
+  };
   const onPending = (id: string, on: boolean) => {
     if (on) pending.current.add(id);
     else pending.current.delete(id);
@@ -68,7 +70,14 @@ export function BlockSheet({
           />
         )}
       </div>
-      {asking && <ConfirmDiscard onKeep={() => setAsking(false)} onDiscard={onClose} />}
+      {asking && (
+        <ConfirmDiscard
+          onKeep={() => {
+            setAsking(false);
+          }}
+          onDiscard={onClose}
+        />
+      )}
     </>
   );
 }
@@ -300,11 +309,11 @@ export function CheckInForm({
                   <input
                     type="checkbox"
                     checked={units.includes(u.id)}
-                    onChange={(e) =>
+                    onChange={(e) => {
                       setUnits(
                         e.target.checked ? [...units, u.id] : units.filter((x) => x !== u.id),
-                      )
-                    }
+                      );
+                    }}
                   />
                   {u.title} <span className="meta flush nowrap">{hours(u.estimateMinutes)}</span>
                 </label>
@@ -319,14 +328,28 @@ export function CheckInForm({
                 max={90}
                 step={10}
                 value={percent}
-                onChange={(e) => setPercent(Number(e.target.value))}
+                onChange={(e) => {
+                  setPercent(Number(e.target.value));
+                }}
               />
               <Actions>
                 <div className="row">
-                  <button type="button" className="btn" onClick={() => setPartial(false)}>
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => {
+                      setPartial(false);
+                    }}
+                  >
                     Volver
                   </button>
-                  <button type="button" className="btn primary" onClick={() => send("partial")}>
+                  <button
+                    type="button"
+                    className="btn primary"
+                    onClick={() => {
+                      send("partial");
+                    }}
+                  >
                     Guardar parcial
                   </button>
                 </div>
@@ -335,13 +358,31 @@ export function CheckInForm({
           ) : (
             <Actions>
               <div className="row">
-                <button type="button" className="btn done" onClick={() => send("done")}>
+                <button
+                  type="button"
+                  className="btn done"
+                  onClick={() => {
+                    send("done");
+                  }}
+                >
                   <Marks.done /> Hecho
                 </button>
-                <button type="button" className="btn" onClick={() => setPartial(true)}>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => {
+                    setPartial(true);
+                  }}
+                >
                   <Marks.partial /> Parcial
                 </button>
-                <button type="button" className="btn missed" onClick={() => send("missed")}>
+                <button
+                  type="button"
+                  className="btn missed"
+                  onClick={() => {
+                    send("missed");
+                  }}
+                >
                   <Marks.missed /> No
                 </button>
               </div>

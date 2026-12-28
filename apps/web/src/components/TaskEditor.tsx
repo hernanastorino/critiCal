@@ -362,7 +362,9 @@ export function TaskEditor({
   const existed = useRef(!!task && !gone).current;
   // A new routine typed in the sheet asks too (its draft is not the editor's form).
   const routineDirty = newRoutine && routineDraft[3];
-  const askClose = () => (dirty || routineDirty ? setAsking(true) : done());
+  const askClose = () => {
+    dirty || routineDirty ? setAsking(true) : done();
+  };
   const justOpened = useModal(sheet, askClose);
   useEffect(() => {
     if (focusTick) focusFirstInvalid(sheet.current);
@@ -717,7 +719,9 @@ export function TaskEditor({
               type="button"
               aria-pressed={kind === "deliverable"}
               className={`btn small${kind === "deliverable" ? " primary" : ""}`}
-              onClick={() => setKind("deliverable")}
+              onClick={() => {
+                setKind("deliverable");
+              }}
             >
               Entrega / parcial
             </button>
@@ -725,7 +729,9 @@ export function TaskEditor({
               type="button"
               aria-pressed={kind === "habit"}
               className={`btn small${kind === "habit" ? " primary" : ""}`}
-              onClick={() => setKind("habit")}
+              onClick={() => {
+                setKind("habit");
+              }}
             >
               Hábito semanal
             </button>
@@ -740,7 +746,9 @@ export function TaskEditor({
               value={title}
               invalid={(tried && isBlank(title)) || titleLong}
               errorId="title-error"
-              onChange={(e) => setTitle(e.target.value)}
+              onChange={(e) => {
+                setTitle(e.target.value);
+              }}
               onKeyDown={(e) => {
                 // Enter saves, unless it only confirms an IME character.
                 if (e.key !== "Enter" || e.nativeEvent.isComposing || e.keyCode === 229) return;
@@ -763,7 +771,9 @@ export function TaskEditor({
                   value={activityId}
                   invalid={tried && activityMissing}
                   errorId="pick-error"
-                  onChange={(e) => setActivityId(e.target.value)}
+                  onChange={(e) => {
+                    setActivityId(e.target.value);
+                  }}
                 >
                   {activityMissing && (
                     <option value="" disabled>
@@ -788,7 +798,9 @@ export function TaskEditor({
                 value={newActivity}
                 invalid={newNameLong || (tried && (nameMissing || routineClash))}
                 errorId="activity-error"
-                onChange={(e) => setNewActivity(e.target.value)}
+                onChange={(e) => {
+                  setNewActivity(e.target.value);
+                }}
                 placeholder="Física I"
               />
             )}
@@ -872,7 +884,9 @@ export function TaskEditor({
                     type="checkbox"
                     aria-labelledby={`${examId}-label`}
                     checked={isExam}
-                    onChange={(e) => setIsExam(e.target.checked)}
+                    onChange={(e) => {
+                      setIsExam(e.target.checked);
+                    }}
                   />
                   <span id={`${examId}-label`}>
                     Es un parcial: repaso espaciado (una semana, tres días y un día antes)
@@ -883,7 +897,9 @@ export function TaskEditor({
                     <input
                       type="checkbox"
                       checked={dayBefore}
-                      onChange={(e) => setDayBefore(e.target.checked)}
+                      onChange={(e) => {
+                        setDayBefore(e.target.checked);
+                      }}
                     />
                     <span>El día anterior, solo esta materia</span>
                   </label>
@@ -898,7 +914,9 @@ export function TaskEditor({
                     className={suggested ? "suggested" : undefined}
                     invalid={!!estimateShown}
                     errorId="estimate-error"
-                    onChange={(e) => setEstimate(e.target.value)}
+                    onChange={(e) => {
+                      setEstimate(e.target.value);
+                    }}
                   />
                   <TextField
                     label="Mínimo"
@@ -908,7 +926,9 @@ export function TaskEditor({
                     className={suggested ? "suggested" : undefined}
                     invalid={!!minimumShown}
                     errorId="minimum-error"
-                    onChange={(e) => setMinimum(e.target.value)}
+                    onChange={(e) => {
+                      setMinimum(e.target.value);
+                    }}
                   />
                 </FieldRow>
                 {suggested && <p className="meta">{learnedNote(learned, isExam)}</p>}
@@ -918,7 +938,9 @@ export function TaskEditor({
                   type="button"
                   className="btn"
                   disabled={hoursBlocked}
-                  onClick={() => setSharing(true)}
+                  onClick={() => {
+                    setSharing(true);
+                  }}
                 >
                   Repartir tiempo
                 </button>
@@ -954,7 +976,9 @@ export function TaskEditor({
                       <button
                         type="button"
                         aria-label={`Quitar ${u.title}`}
-                        onClick={() => setUnits(units.filter((x) => x.id !== u.id))}
+                        onClick={() => {
+                          setUnits(units.filter((x) => x.id !== u.id));
+                        }}
                       >
                         <Marks.close />
                       </button>
@@ -1012,7 +1036,9 @@ export function TaskEditor({
                   value={sessions}
                   invalid={!!habit.times}
                   errorId="times-error"
-                  onChange={(e) => setSessions(e.target.value)}
+                  onChange={(e) => {
+                    setSessions(e.target.value);
+                  }}
                 />
                 <TextField
                   label="Por vez"
@@ -1021,7 +1047,9 @@ export function TaskEditor({
                   value={sessionMin}
                   invalid={!!habit.minutes}
                   errorId="session-error"
-                  onChange={(e) => setSessionMin(e.target.value)}
+                  onChange={(e) => {
+                    setSessionMin(e.target.value);
+                  }}
                 />
               </FieldRow>
             )}
@@ -1096,12 +1124,13 @@ export function TaskEditor({
                       dispatch({ type: "saveTask", task: { ...task, status: "dropped" } });
                       toast.show(`${clipName(task.title)} archivada`, {
                         full: `${task.title} archivada`,
-                        undo: () =>
+                        undo: () => {
                           dispatch({
                             type: "unarchive",
                             taskId: task.id,
                             status: task.status === "done" ? "done" : "active",
-                          }),
+                          });
+                        },
                       });
                       done();
                     }}
@@ -1114,7 +1143,9 @@ export function TaskEditor({
                   className="btn primary"
                   aria-disabled={startBlocked || hoursBlocked ? true : undefined}
                   aria-busy={save.busy || undefined}
-                  onClick={() => save()}
+                  onClick={() => {
+                    save();
+                  }}
                 >
                   {save.busy ? "Guardando…" : "Guardar"}
                 </button>
@@ -1129,7 +1160,9 @@ export function TaskEditor({
             if (routineDirty) routineDraft[2](emptyRoutineDraft());
             done();
           }}
-          onKeep={() => setAsking(false)}
+          onKeep={() => {
+            setAsking(false);
+          }}
         />
       )}
       {sharing && (
@@ -1149,7 +1182,9 @@ export function TaskEditor({
             minMinutes: Math.round(typedHours(minimumIn) * 60) || 0,
             units,
           }}
-          onClose={() => setSharing(false)}
+          onClose={() => {
+            setSharing(false);
+          }}
           onAccept={(next) => {
             setEstimate(hoursField(next.estimateMinutes));
             setMinimum(hoursField(next.minMinutes));

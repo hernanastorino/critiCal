@@ -58,12 +58,24 @@ export function StartAfterField({
   const [days, setDays] = useState(value && "daysBefore" in value ? String(value.daysBefore) : "4");
   const [inDays, setInDays] = useState("10");
   const emit = (m: Mode, d = date, b = days, i = inDays) => {
-    if (m === "inherit") return onChange(undefined);
+    if (m === "inherit") {
+      onChange(undefined);
+      return;
+    }
     // «Ya» against a materia rule has to be said explicitly.
-    if (m === "now") return onChange(inherited !== undefined ? { now: true } : undefined);
-    if (m === "date") return onChange(d ? { date: d } : null);
+    if (m === "now") {
+      onChange(inherited !== undefined ? { now: true } : undefined);
+      return;
+    }
+    if (m === "date") {
+      onChange(d ? { date: d } : null);
+      return;
+    }
     const n = count(m === "before" ? b : i);
-    if (n === undefined) return onChange(null);
+    if (n === undefined) {
+      onChange(null);
+      return;
+    }
     onChange(m === "before" ? { daysBefore: n } : { date: addDays(today, n) });
   };
   const inDate = count(inDays);

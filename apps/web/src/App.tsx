@@ -83,7 +83,9 @@ export function Shell({
       if (wantsWeeklyPlan(search)) setWeekly(true);
     };
     navigator.serviceWorker?.addEventListener("message", onMessage);
-    return () => navigator.serviceWorker?.removeEventListener("message", onMessage);
+    return () => {
+      navigator.serviceWorker?.removeEventListener("message", onMessage);
+    };
   }, []);
   /** Ajustes open, on its list (`true`) or on one screen. */
   const [settings, setSettings] = useState<boolean | PageId>(
@@ -124,7 +126,14 @@ export function Shell({
           Saltar a las pestañas
         </a>
         <main className="main">
-          {tab === "week" && <Week day={day} onSettings={(page) => setSettings(page ?? true)} />}
+          {tab === "week" && (
+            <Week
+              day={day}
+              onSettings={(page) => {
+                setSettings(page ?? true);
+              }}
+            />
+          )}
           {tab === "silos" && (
             <OpenSettings.Provider value={setSettings}>
               <Silos />
@@ -180,7 +189,12 @@ export function Shell({
               setSettings(false);
               setSettingsActivity(undefined);
             }}
-            onReset={onReset && (() => onReset(data))}
+            onReset={
+              onReset &&
+              (() => {
+                onReset(data);
+              })
+            }
             onSignOut={onSignOut}
             onWeeklyPlan={() => {
               setSettings(false);
@@ -234,8 +248,12 @@ export function DevLogin({ client }: { client: SupabaseClient }) {
           .then(({ error: e }) => {
             if (e) setError("Email o contraseña incorrectos. Están en supabase/seed.sql.");
           })
-          .catch(() => setError("No se pudo llegar al Supabase local. ¿Corre `supabase start`?"))
-          .finally(() => setBusy(false));
+          .catch(() => {
+            setError("No se pudo llegar al Supabase local. ¿Corre `supabase start`?");
+          })
+          .finally(() => {
+            setBusy(false);
+          });
       }}
     >
       <p className="meta">Solo en desarrollo: cuenta de prueba local</p>
@@ -244,7 +262,9 @@ export function DevLogin({ client }: { client: SupabaseClient }) {
         type="email"
         autoComplete="username"
         value={email}
-        onChange={(e) => setEmail(e.target.value)}
+        onChange={(e) => {
+          setEmail(e.target.value);
+        }}
         required
       />
       <TextField
@@ -252,7 +272,9 @@ export function DevLogin({ client }: { client: SupabaseClient }) {
         type="password"
         autoComplete="current-password"
         value={password}
-        onChange={(e) => setPassword(e.target.value)}
+        onChange={(e) => {
+          setPassword(e.target.value);
+        }}
         required
       />
       {error && (
@@ -399,14 +421,18 @@ export function InviteGate({
   useEffect(() => {
     const lost = () => void check();
     window.addEventListener(ACCESS_LOST, lost);
-    return () => window.removeEventListener(ACCESS_LOST, lost);
+    return () => {
+      window.removeEventListener(ACCESS_LOST, lost);
+    };
   }, [check]);
   useEffect(() => {
     const again = () => {
       if (document.visibilityState === "visible") check();
     };
     document.addEventListener("visibilitychange", again);
-    return () => document.removeEventListener("visibilitychange", again);
+    return () => {
+      document.removeEventListener("visibilitychange", again);
+    };
   }, [check]);
   if (!blocked) return <>{children}</>;
   return (
@@ -433,9 +459,15 @@ function useSession(client: SupabaseClient | null): Session | null | undefined {
   const [session, setSession] = useState<Session | null | undefined>(client ? undefined : null);
   useEffect(() => {
     if (!client) return;
-    client.auth.getSession().then(({ data }) => setSession(data.session));
-    const { data } = client.auth.onAuthStateChange((_event, s) => setSession(s));
-    return () => data.subscription.unsubscribe();
+    client.auth.getSession().then(({ data }) => {
+      setSession(data.session);
+    });
+    const { data } = client.auth.onAuthStateChange((_event, s) => {
+      setSession(s);
+    });
+    return () => {
+      data.subscription.unsubscribe();
+    };
   }, [client]);
   return session;
 }

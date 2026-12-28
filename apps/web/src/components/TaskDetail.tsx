@@ -114,7 +114,9 @@ function MinutesField({
         unit="min"
         inputMode="numeric"
         value={value}
-        onChange={(e) => onChange(e.target.value)}
+        onChange={(e) => {
+          onChange(e.target.value);
+        }}
         placeholder="40"
         invalid={!!error}
         errorId="minutes-error"
@@ -173,9 +175,9 @@ export function TaskDetail({
       // come back exactly as they were. The records go with the task in the database (the
       // cascade) and come back as new rows, so nothing is written twice.
       const before = snapshotOf(data, GONE_KEYS, [task]);
-      dispatch({ type: "recurrence", taskId: task.id, change }, (after) =>
-        settleSnapshot(before, after),
-      );
+      dispatch({ type: "recurrence", taskId: task.id, change }, (after) => {
+        settleSnapshot(before, after);
+      });
       toast.show(
         change === "deleteAll"
           ? `${clipName(task.title)} eliminada, con lo registrado`
@@ -239,7 +241,9 @@ export function TaskDetail({
   // Typed or marked and not saved: closing (✕, Escape, the backdrop) asks first, like the editors.
   const [discarding, setDiscarding] = useState(false);
   const pending = !!(minutes || topics || topicsDone || units.length || reopen.length);
-  const askClose = () => (pending ? setDiscarding(true) : onClose());
+  const askClose = () => {
+    pending ? setDiscarding(true) : onClose();
+  };
   const justOpened = useModal(sheet, askClose);
   const closed = nothingToLog(live, !!offState, weeklyLeft);
   const dayMax = maxLogMinutes(data, now);
@@ -334,7 +338,9 @@ export function TaskDetail({
                 unit="temas"
                 inputMode="numeric"
                 value={topics}
-                onChange={(e) => setTopics(e.target.value)}
+                onChange={(e) => {
+                  setTopics(e.target.value);
+                }}
                 placeholder="10"
                 invalid={!!badTopics}
                 errorId="topics-error"
@@ -344,7 +350,9 @@ export function TaskDetail({
                 unit="temas"
                 inputMode="numeric"
                 value={topicsDone}
-                onChange={(e) => setTopicsDone(e.target.value)}
+                onChange={(e) => {
+                  setTopicsDone(e.target.value);
+                }}
                 placeholder="6"
                 invalid={!!badDone}
                 errorId="done-error"
@@ -360,7 +368,13 @@ export function TaskDetail({
               Editar
             </button>
             {(task.kind !== "habit" || task.study) && (
-              <button type="button" className="btn" onClick={() => setSharing(true)}>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => {
+                  setSharing(true);
+                }}
+              >
                 Repartir tiempo
               </button>
             )}
@@ -422,37 +436,75 @@ export function TaskDetail({
             {offState && <p className="state">{offState}</p>}
             <div className="row">
               {offState ? (
-                <button type="button" className="btn" onClick={() => repeat("resume")}>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => {
+                    repeat("resume");
+                  }}
+                >
                   Reactivar
                 </button>
               ) : (
-                <button type="button" className="btn" onClick={() => setAsk("off")}>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => {
+                    setAsk("off");
+                  }}
+                >
                   Pausar…
                 </button>
               )}
-              <button type="button" className="btn danger" onClick={() => setAsk("delete")}>
+              <button
+                type="button"
+                className="btn danger"
+                onClick={() => {
+                  setAsk("delete");
+                }}
+              >
                 Eliminar…
               </button>
             </div>
           </div>
         )}
       </div>
-      {discarding && <ConfirmDiscard onDiscard={onClose} onKeep={() => setDiscarding(false)} />}
-      {sharing && <RepartirTask task={live} onClose={() => setSharing(false)} />}
+      {discarding && (
+        <ConfirmDiscard
+          onDiscard={onClose}
+          onKeep={() => {
+            setDiscarding(false);
+          }}
+        />
+      )}
+      {sharing && (
+        <RepartirTask
+          task={live}
+          onClose={() => {
+            setSharing(false);
+          }}
+        />
+      )}
       {ask === "off" && (
         <ActionSheet
           title={`Pausar ${task.title}`}
           message="Las semanas anteriores no cambian."
-          onCancel={() => setAsk(null)}
+          onCancel={() => {
+            setAsk(null);
+          }}
           options={[
             {
               label: "Solo esta semana",
               detail: `Vuelve el ${dayDate(tz, endOfWeek(tz, now))}`,
-              onPick: () => repeat("skipWeek"),
+              onPick: () => {
+                repeat("skipWeek");
+              },
             },
             {
               label: "Hasta que lo reactive",
-              onPick: () => repeat("pause"),
+              onPick: () => {
+                repeat("pause");
+              },
             },
           ]}
         />
@@ -461,19 +513,25 @@ export function TaskDetail({
         <ActionSheet
           title={`Eliminar ${task.title}`}
           message="Es un silo que se repite cada semana."
-          onCancel={() => setAsk(null)}
+          onCancel={() => {
+            setAsk(null);
+          }}
           options={[
             {
               label: "Eliminar de hoy en adelante",
               detail: "Las semanas anteriores quedan en tu historial",
               danger: true,
-              onPick: () => repeat("endFromToday"),
+              onPick: () => {
+                repeat("endFromToday");
+              },
             },
             {
               label: "Eliminar todo",
               detail: "También borra lo registrado en semanas anteriores",
               danger: true,
-              onPick: () => repeat("deleteAll"),
+              onPick: () => {
+                repeat("deleteAll");
+              },
             },
           ]}
         />

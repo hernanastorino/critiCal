@@ -90,7 +90,9 @@ export function GeminiKey() {
           spellCheck={false}
           placeholder={own ? "Cambiar por otra clave" : "Pegá tu clave"}
           value={key}
-          onChange={(e) => setKey(e.target.value)}
+          onChange={(e) => {
+            setKey(e.target.value);
+          }}
         />
         <button
           type="button"

@@ -382,14 +382,18 @@ export function Inbox({
               <button
                 type="button"
                 className="btn small"
-                onClick={() => answers.classAs(c, "materia")}
+                onClick={() => {
+                  answers.classAs(c, "materia");
+                }}
               >
                 Es una materia
               </button>
               <button
                 type="button"
                 className="btn small"
-                onClick={() => answers.classAs(c, "event")}
+                onClick={() => {
+                  answers.classAs(c, "event");
+                }}
               >
                 Evento suelto
               </button>
@@ -451,18 +455,28 @@ export function Inbox({
               <button
                 type="button"
                 className="btn small"
-                onClick={() => answers.sort(a, "materia")}
+                onClick={() => {
+                  answers.sort(a, "materia");
+                }}
               >
                 Materia
               </button>
-              <button type="button" className="btn small" onClick={() => answers.sort(a, "rutina")}>
+              <button
+                type="button"
+                className="btn small"
+                onClick={() => {
+                  answers.sort(a, "rutina");
+                }}
+              >
                 Rutina
               </button>
             </div>
             <SubjectSearch
               label={`Juntar ${a.name} con una materia`}
               exclude={a.id}
-              onPick={(m) => answers.merge(a, m)}
+              onPick={(m) => {
+                answers.merge(a, m);
+              }}
             />
           </div>
         ))}
@@ -482,13 +496,31 @@ export function Inbox({
               {hours(t.estimateMinutes)} (mínimo {hours(t.minMinutes)})
             </p>
             <div className="row">
-              <button type="button" className="btn" onClick={() => answers.ignore(t)}>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => {
+                  answers.ignore(t);
+                }}
+              >
                 Ignorar
               </button>
-              <button type="button" className="btn" onClick={() => setEditing(t)}>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => {
+                  setEditing(t);
+                }}
+              >
                 Ajustar
               </button>
-              <button type="button" className="btn primary" onClick={() => answers.keep(t)}>
+              <button
+                type="button"
+                className="btn primary"
+                onClick={() => {
+                  answers.keep(t);
+                }}
+              >
                 Planificar así
               </button>
             </div>
@@ -536,7 +568,9 @@ export function Inbox({
               <button
                 type="button"
                 className="btn small"
-                onClick={() => onRoutine(r.activityId, "routines")}
+                onClick={() => {
+                  onRoutine(r.activityId, "routines");
+                }}
               >
                 Editar rutina
               </button>
@@ -565,10 +599,22 @@ export function Inbox({
                 .join(" · ")}
             />
             <div className="row">
-              <button type="button" className="btn" onClick={() => answers.reject(p)}>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => {
+                  answers.reject(p);
+                }}
+              >
                 Dejar como está
               </button>
-              <button type="button" className="btn primary" onClick={() => answers.accept(p)}>
+              <button
+                type="button"
+                className="btn primary"
+                onClick={() => {
+                  answers.accept(p);
+                }}
+              >
                 Reacomodar
               </button>
             </div>
@@ -671,7 +717,13 @@ export function Inbox({
             </div>
             <RoyLine anim="puente">{mealNoRoom(time(tz, (m.at ?? m.preferred).start))}</RoyLine>
             {onDay && (
-              <button type="button" className="btn small" onClick={() => onDay(m.date)}>
+              <button
+                type="button"
+                className="btn small"
+                onClick={() => {
+                  onDay(m.date);
+                }}
+              >
                 Ver el día
               </button>
             )}
@@ -695,7 +747,7 @@ export function Inbox({
                   type="button"
                   className="btn small"
                   aria-label={`Mover ${name} a ${time(tz, o.to)}`}
-                  onClick={() =>
+                  onClick={() => {
                     mealAnswer(
                       `${name} a las ${time(tz, o.to)}, solo ese día`,
                       {
@@ -706,15 +758,15 @@ export function Inbox({
                         asked: true,
                       },
                       mealKeys,
-                    )
-                  }
+                    );
+                  }}
                 >
                   Mover
                 </button>
                 <button
                   type="button"
                   className="btn small"
-                  onClick={() =>
+                  onClick={() => {
                     mealAnswer(
                       `${name} queda a las ${time(tz, o.at.start)}, solo ese día`,
                       {
@@ -726,8 +778,8 @@ export function Inbox({
                         label: `dejar ${name} ahí`,
                       },
                       mealKeys,
-                    )
-                  }
+                    );
+                  }}
                 >
                   Dejarla ahí
                 </button>
@@ -821,7 +873,9 @@ export function Inbox({
               onClick={() => {
                 dispatch({ type: "relaxContext", until: endOfDay(tz, now) });
                 toast.show("Hoy se mezclan más materias.", {
-                  undo: () => dispatch({ type: "undoPlan" }),
+                  undo: () => {
+                    dispatch({ type: "undoPlan" });
+                  },
                 });
               }}
             >
@@ -866,12 +920,16 @@ export function Inbox({
             className="card swipeable"
             data-block-id={b.id}
             style={{ ["--c" as string]: colorOf(b) }}
-            {...swipeAnswer((status) => quick(b, status))}
+            {...swipeAnswer((status) => {
+              quick(b, status);
+            })}
           >
             <button
               type="button"
               className="title"
-              onClick={() => setOpen(b)}
+              onClick={() => {
+                setOpen(b);
+              }}
               style={{ textAlign: "left" }}
             >
               {titleOf(b)} ›
@@ -903,14 +961,22 @@ export function Inbox({
                   ))}
                 </div>
                 <div className="row">
-                  <button type="button" className="btn" onClick={() => setChoosing(null)}>
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => {
+                      setChoosing(null);
+                    }}
+                  >
                     Volver
                   </button>
                   <button
                     type="button"
                     className="btn primary"
                     disabled={picked.length === 0}
-                    onClick={() => confirmParts(b)}
+                    onClick={() => {
+                      confirmParts(b);
+                    }}
                   >
                     Anotar hecho
                   </button>
@@ -922,7 +988,9 @@ export function Inbox({
                   type="button"
                   className="btn done"
                   aria-label={`Hecho: ${titleOf(b)}, ${dayAndTime(tz, b.start)}`}
-                  onClick={() => quick(b, "done")}
+                  onClick={() => {
+                    quick(b, "done");
+                  }}
                 >
                   <Marks.done />
                 </button>
@@ -930,7 +998,9 @@ export function Inbox({
                   type="button"
                   className="btn"
                   aria-label={`Hice una parte: ${titleOf(b)}, ${dayAndTime(tz, b.start)}`}
-                  onClick={() => setOpen(b)}
+                  onClick={() => {
+                    setOpen(b);
+                  }}
                 >
                   <Marks.partial />
                 </button>
@@ -938,7 +1008,9 @@ export function Inbox({
                   type="button"
                   className="btn missed"
                   aria-label={`No hecho: ${titleOf(b)}, ${dayAndTime(tz, b.start)}`}
-                  onClick={() => quick(b, "missed")}
+                  onClick={() => {
+                    quick(b, "missed");
+                  }}
                 >
                   <Marks.missed />
                 </button>
@@ -951,8 +1023,12 @@ export function Inbox({
         <TaskEditor
           origin="inbox"
           task={editing}
-          onClose={() => setEditing(null)}
-          onSaved={(t) => dispatch({ type: "review", taskId: t.id, keep: true })}
+          onClose={() => {
+            setEditing(null);
+          }}
+          onSaved={(t) => {
+            dispatch({ type: "review", taskId: t.id, keep: true });
+          }}
         />
       )}
       {splitting && (
@@ -1121,7 +1197,9 @@ function WhereCard({
           onKeyDown={onEnter}
           invalid={minutes.trim() !== "" && !valid}
           describedBy={helpId}
-          onChange={(e) => setMinutes(e.target.value)}
+          onChange={(e) => {
+            setMinutes(e.target.value);
+          }}
         />
         <button type="button" className="btn small" disabled={!canUse} onClick={use}>
           Usar
@@ -1141,7 +1219,9 @@ function WhereCard({
           type="checkbox"
           checked={save}
           aria-label={`Guardar como lugar la dirección de ${item.event.title.slice(0, 40)}`}
-          onChange={(e) => setSave(e.target.checked)}
+          onChange={(e) => {
+            setSave(e.target.checked);
+          }}
         />
         <span>Guardar como lugar</span>
       </label>
@@ -1151,7 +1231,9 @@ function WhereCard({
           // Ticking «Guardar como lugar» goes straight to typing the name.
           inputRef={(el) => el?.focus()}
           value={name}
-          onChange={(e) => setName(e.target.value)}
+          onChange={(e) => {
+            setName(e.target.value);
+          }}
           onKeyDown={onEnter}
           invalid={taken || nameMissing}
           errorId={takenId}
@@ -1179,13 +1261,13 @@ function WhereCard({
       <button
         type="button"
         className="btn small"
-        onClick={() =>
+        onClick={() => {
           undoable(
             "Sin traslado para este evento",
             { type: "locate", text: item.text, placeId: null },
             [...PLAN_KEYS, "noTravel", "spots"],
-          )
-        }
+          );
+        }}
       >
         No hace falta traslado
       </button>

@@ -28,10 +28,12 @@ export function Notifications() {
   useEffect(() => {
     pushState()
       .then(setState)
-      .catch(() => setState("unsupported"));
+      .catch(() => {
+        setState("unsupported");
+      });
   }, []);
 
-  const save = (patch: NotificationPrefs) =>
+  const save = (patch: NotificationPrefs) => {
     dispatch({
       type: "preferences",
       preferences: {
@@ -39,6 +41,7 @@ export function Notifications() {
         notifications: { ...data.preferences?.notifications, ...patch },
       },
     });
+  };
 
   const toggle = async () => {
     if (!sync) return;
@@ -80,7 +83,9 @@ export function Notifications() {
             type="checkbox"
             checked={!!sync && prefs.critical}
             disabled={!sync}
-            onChange={(e) => save({ critical: e.target.checked })}
+            onChange={(e) => {
+              save({ critical: e.target.checked });
+            }}
           />
           <span style={{ flex: 1 }}>Antes de cada bloque crítico</span>
         </label>
@@ -89,7 +94,9 @@ export function Notifications() {
           disabled={!sync}
           className="auto-width"
           value={prefs.leadMinutes}
-          onChange={(e) => save({ leadMinutes: Number(e.target.value) })}
+          onChange={(e) => {
+            save({ leadMinutes: Number(e.target.value) });
+          }}
         >
           {[5, 10, 15, 30, 60].map((m) => (
             <option key={m} value={m}>
@@ -104,7 +111,9 @@ export function Notifications() {
           aria-labelledby={proposalsId}
           checked={!!sync && prefs.proposals}
           disabled={!sync}
-          onChange={(e) => save({ proposals: e.target.checked })}
+          onChange={(e) => {
+            save({ proposals: e.target.checked });
+          }}
         />
         <span id={proposalsId} style={{ flex: 1 }}>
           Cuando un evento nuevo cambia el plan de hoy
@@ -116,7 +125,9 @@ export function Notifications() {
           aria-labelledby={sundayId}
           checked={!!sync && prefs.sunday}
           disabled={!sync}
-          onChange={(e) => save({ sunday: e.target.checked })}
+          onChange={(e) => {
+            save({ sunday: e.target.checked });
+          }}
         />
         <span id={sundayId} style={{ flex: 1 }}>
           Planificación semanal del domingo
@@ -128,7 +139,9 @@ export function Notifications() {
         className="time-field"
         disabled={!sync || !prefs.sunday}
         value={minutesToHhmm(prefs.sundayAt)}
-        onChange={(e) => save({ sundayAt: hhmmToMinutes(e.target.value) })}
+        onChange={(e) => {
+          save({ sundayAt: hhmmToMinutes(e.target.value) });
+        }}
       />
     </Section>
   );

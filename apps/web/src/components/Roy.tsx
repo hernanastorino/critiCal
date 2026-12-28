@@ -233,9 +233,13 @@ function useReducedMotion(): boolean {
   useEffect(() => {
     const q = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)");
     if (!q?.addEventListener) return;
-    const on = () => setReduce(q.matches);
+    const on = () => {
+      setReduce(q.matches);
+    };
     q.addEventListener("change", on);
-    return () => q.removeEventListener("change", on);
+    return () => {
+      q.removeEventListener("change", on);
+    };
   }, []);
   return reduce;
 }

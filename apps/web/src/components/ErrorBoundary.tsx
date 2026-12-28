@@ -29,7 +29,13 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { failed: 
         <RoyLine anim="desarmado" big>
           La pantalla se trabó (no fuiste vos) y se me desarmó Roy. Recargá y seguimos.
         </RoyLine>
-        <button type="button" className="btn primary" onClick={() => window.location.reload()}>
+        <button
+          type="button"
+          className="btn primary"
+          onClick={() => {
+            window.location.reload();
+          }}
+        >
           Recargar
         </button>
         <button

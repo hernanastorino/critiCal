@@ -439,7 +439,9 @@ function ActivityRow({
         type="button"
         className="activity-head"
         data-activity-head={activity.id}
-        onClick={() => setOpen(!open)}
+        onClick={() => {
+          setOpen(!open);
+        }}
         aria-expanded={open}
       >
         <span className="swatch" style={{ background: activity.color }} />
@@ -458,7 +460,9 @@ function ActivityRow({
             value={form.name}
             invalid={!!nameProblem}
             errorId={`${key}-name-error`}
-            onChange={(e) => setForm({ ...form, name: e.target.value })}
+            onChange={(e) => {
+              setForm({ ...form, name: e.target.value });
+            }}
           />
           <ProblemSlot>
             <Problem id={`${key}-name-error`} text={nameProblem} />
@@ -474,7 +478,9 @@ function ActivityRow({
                 aria-label={`Color ${c}${taken.has(c.toLowerCase()) ? " (ya usado)" : ""}`}
                 className={`swatch big${form.color === c ? " on" : ""}${taken.has(c.toLowerCase()) ? " taken" : ""}`}
                 style={{ background: c }}
-                onClick={() => setForm({ ...form, color: c })}
+                onClick={() => {
+                  setForm({ ...form, color: c });
+                }}
               />
             ))}
           </fieldset>
@@ -485,7 +491,9 @@ function ActivityRow({
               invalid={!!(numbers.max || blockProblem)}
               errorId={numbers.max ? `${key}-max-error` : `${key}-block-error`}
               value={form.max}
-              onChange={(e) => setForm({ ...form, max: e.target.value })}
+              onChange={(e) => {
+                setForm({ ...form, max: e.target.value });
+              }}
             />
             <Field
               label="Bloque mínimo"
@@ -493,7 +501,9 @@ function ActivityRow({
               invalid={!!(numbers.min || blockProblem)}
               errorId={numbers.min ? `${key}-min-error` : `${key}-block-error`}
               value={form.min}
-              onChange={(e) => setForm({ ...form, min: e.target.value })}
+              onChange={(e) => {
+                setForm({ ...form, min: e.target.value });
+              }}
             />
             <Field
               label="Prefiero desde"
@@ -501,7 +511,9 @@ function ActivityRow({
               invalid={!!windowProblem?.from}
               errorId={`${key}-window-error`}
               value={form.from}
-              onChange={(e) => setForm({ ...form, from: e.target.value })}
+              onChange={(e) => {
+                setForm({ ...form, from: e.target.value });
+              }}
             />
             <Field
               label="hasta"
@@ -509,7 +521,9 @@ function ActivityRow({
               invalid={!!windowProblem?.to}
               errorId={`${key}-window-error`}
               value={form.to}
-              onChange={(e) => setForm({ ...form, to: e.target.value })}
+              onChange={(e) => {
+                setForm({ ...form, to: e.target.value });
+              }}
             />
           </div>
           <ProblemSlot>
@@ -527,7 +541,9 @@ function ActivityRow({
               invalid={!hoursOk || hoursTiny}
               errorId={`${key}-hours-error`}
               value={weekly}
-              onChange={(e) => setWeekly(e.target.value)}
+              onChange={(e) => {
+                setWeekly(e.target.value);
+              }}
             />
           )}
           <Problem
@@ -556,7 +572,9 @@ function ActivityRow({
             <input
               type="checkbox"
               checked={form.academic}
-              onChange={(e) => setForm({ ...form, academic: e.target.checked })}
+              onChange={(e) => {
+                setForm({ ...form, academic: e.target.checked });
+              }}
             />
             Es estudio (respeta «nada de estudio desde»)
           </label>

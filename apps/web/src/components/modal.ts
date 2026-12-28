@@ -334,7 +334,11 @@ export function useModal(
         (named ? el : el.querySelector<HTMLElement>("button"));
       first?.focus({ preventScroll: true });
     }
-    const release = el.classList.contains("sheet") ? pullToClose(el, () => onEsc.current()) : null;
+    const release = el.classList.contains("sheet")
+      ? pullToClose(el, () => {
+          onEsc.current();
+        })
+      : null;
     return () => {
       release?.();
       observer.disconnect();

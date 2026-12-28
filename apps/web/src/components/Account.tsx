@@ -82,14 +82,22 @@ export function Account({ onDeleted }: { onDeleted?: () => void }) {
           : ", y elimina la cuenta con todos sus datos (materias, entregas, plan, lugares y tu invitación). No se puede deshacer."}
       </p>
       <p className="meta">Antes, guardá una copia de tus datos:</p>
-      <button type="button" className="btn" onClick={() => downloadJson(data, now, routes)}>
+      <button
+        type="button"
+        className="btn"
+        onClick={() => {
+          downloadJson(data, now, routes);
+        }}
+      >
         Descargar respaldo
       </button>
       <label className="check">
         <input
           type="checkbox"
           checked={deletePlan}
-          onChange={(e) => setDeletePlan(e.target.checked)}
+          onChange={(e) => {
+            setDeletePlan(e.target.checked);
+          }}
         />
         <span>Borrar también el calendario «📚 Plan» de Google</span>
       </label>
@@ -114,7 +122,9 @@ export function Account({ onDeleted }: { onDeleted?: () => void }) {
             value={typed}
             autoCapitalize="characters"
             autoComplete="off"
-            onChange={(e) => setTyped(e.target.value)}
+            onChange={(e) => {
+              setTyped(e.target.value);
+            }}
           />
           <Actions>
             <button

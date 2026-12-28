@@ -96,7 +96,9 @@ export function Silos() {
         data-task={p.task.id}
         className="silo"
         aria-label={`${p.task.title}: faltan ${hours(p.remainingMinutes)}, ${p.task.kind === "habit" ? due : `${overdue ? "venció el" : "entrega"} ${due}`}`}
-        onClick={() => setDetail(p.task)}
+        onClick={() => {
+          setDetail(p.task);
+        }}
       >
         <div className={`tank ${level}`} style={{ ["--c" as string]: color }}>
           <span className={`total${ratio > 0.85 ? " on-fill" : ""}`}>
@@ -154,7 +156,9 @@ export function Silos() {
               data-task={t.id}
               className="silo off"
               aria-label={`${t.title}: desactivado`}
-              onClick={() => setDetail(t)}
+              onClick={() => {
+                setDetail(t);
+              }}
             >
               <div
                 className="tank"
@@ -172,7 +176,9 @@ export function Silos() {
           <button
             type="button"
             className="silo"
-            onClick={() => setEditing("new")}
+            onClick={() => {
+              setEditing("new");
+            }}
             aria-label="Nueva actividad"
           >
             <div className="add-tank">+</div>
@@ -185,7 +191,9 @@ export function Silos() {
               type="button"
               className="btn past-toggle"
               aria-expanded={showPast}
-              onClick={() => setShowPast(!showPast)}
+              onClick={() => {
+                setShowPast(!showPast);
+              }}
             >
               {showPast ? "Ocultar anteriores" : `Ver anteriores (${past.length})`}
             </button>
@@ -232,7 +240,9 @@ export function Silos() {
       {detail && (
         <TaskDetail
           task={detail}
-          onClose={() => setDetail(null)}
+          onClose={() => {
+            setDetail(null);
+          }}
           onGone={() => titleRef.current?.focus()}
           onEdit={() => {
             setEditing(detail);

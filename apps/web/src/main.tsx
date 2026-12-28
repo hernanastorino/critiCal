@@ -16,7 +16,13 @@ import { watchUpdates } from "./updates.js";
 // iOS ignores user-scalable=no for pinch gestures; block them so the app never
 // zooms away from its content.
 for (const type of ["gesturestart", "gesturechange"]) {
-  document.addEventListener(type, (e) => e.preventDefault(), { passive: false });
+  document.addEventListener(
+    type,
+    (e) => {
+      e.preventDefault();
+    },
+    { passive: false },
+  );
 }
 
 // The look this device chose (SPEC §19), before the first paint so it never flashes.

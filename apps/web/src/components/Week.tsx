@@ -284,7 +284,9 @@ export function Week({
   const [replanning, setReplanning] = useState(false);
   const [replanned, setReplanned] = useState(false);
   const [editing, setEditing] = useState(false);
-  useEditEscape(editing, () => setEditing(false));
+  useEditEscape(editing, () => {
+    setEditing(false);
+  });
   /** The block just moved or pinned, which has a new id: it takes the focus once it is drawn. */
   const [focusId, setFocusId] = useState<string | null>(null);
   const toFocus = useRef<HTMLButtonElement>(null);
@@ -306,8 +308,12 @@ export function Week({
   const weekRef = useRef<HTMLDivElement>(null);
   useSwipe(weekRef, {
     enabled: !editing && !drag?.active,
-    onNext: () => setOffset((o) => (inRange(o + 1) ? o + 1 : o)),
-    onPrev: () => setOffset((o) => (inRange(o - 1) ? o - 1 : o)),
+    onNext: () => {
+      setOffset((o) => (inRange(o + 1) ? o + 1 : o));
+    },
+    onPrev: () => {
+      setOffset((o) => (inRange(o - 1) ? o - 1 : o));
+    },
   });
   const replanRef = useRef<HTMLButtonElement>(null);
   /**
@@ -356,7 +362,9 @@ export function Week({
       setSpoken(`No se pudo mover. ${PAST_SAID}`);
       setMoveSaid(null);
     }, 1000);
-    return () => clearTimeout(refused);
+    return () => {
+      clearTimeout(refused);
+    };
   }, [moveSaid, data.pins]);
   const [critical, setCritical] = useState(false);
   const [bubble, setBubble] = useState<Bubble | null>(null);
@@ -394,7 +402,9 @@ export function Week({
     toaster.show(message, { undo, tag: version, tone });
   };
   /** A move or a drop that cannot be: the only notices drawn in red. */
-  const refuse = (message: string) => flash(message, undefined, undefined, "alert");
+  const refuse = (message: string) => {
+    flash(message, undefined, undefined, "alert");
+  };
 
   /**
    * A pin just made, to tell right away if it puts a minimum out of reach, which pins it
@@ -620,7 +630,9 @@ export function Week({
         <div className={`snack${summary.startsWith("No llegás") ? " short" : ""}`}>{summary}</div>
       ) : null,
     );
-    return () => setPinned(null);
+    return () => {
+      setPinned(null);
+    };
   }, [summary, setPinned]);
 
   const position = (
@@ -819,7 +831,10 @@ export function Week({
       refuse(PAST_SAID);
       return;
     }
-    if (!dates.includes(day)) return refuse("Fuera de la semana que se ve");
+    if (!dates.includes(day)) {
+      refuse("Fuera de la semana que se ve");
+      return;
+    }
     if (start <= now) {
       refuse(PAST_SAID);
       return;
@@ -834,7 +849,10 @@ export function Week({
     const sameDay = day === localParts(tz, b.start).date;
     // Within its day the exact slot is the only candidate, so its refusal says why.
     const why = sameDay ? moveRefusal(bounds, target, minutes) : null;
-    if (why) return refuse(why);
+    if (why) {
+      refuse(why);
+      return;
+    }
     const minute = keyboardLanding(
       target,
       minutes,
@@ -848,7 +866,10 @@ export function Week({
     );
     if (minute === null) {
       const why = moveRefusal(bounds, target, minutes);
-      if (why) return refuse(why);
+      if (why) {
+        refuse(why);
+        return;
+      }
       // The same search without the hour gone, and without the block under way: which one is it?
       const fits = (taken: typeof busy) =>
         keyboardLanding(
@@ -870,7 +891,10 @@ export function Week({
     }
     const at = zonedInstant(tz, day, minute);
     const no = pinRefusal(data, now, b, at);
-    if (no) return refuse(no);
+    if (no) {
+      refuse(no);
+      return;
+    }
     const pin = pinAt(b, at);
     setFocusId(pin);
     setMoveSaid({
@@ -1216,7 +1240,9 @@ export function Week({
                 }
                 setReplanned(true);
                 setSpoken(`Semana reacomodada · ${time(tz, at)}`);
-                replanTimer.current = setTimeout(() => setReplanned(false), DONE_MS);
+                replanTimer.current = setTimeout(() => {
+                  setReplanned(false);
+                }, DONE_MS);
               }, 600);
             }}
           >
@@ -1266,19 +1292,29 @@ export function Week({
           >
             <UndoIcon />
           </button>
-          <SyncDot onClick={() => onSettings()} />
+          <SyncDot
+            onClick={() => {
+              onSettings();
+            }}
+          />
           <button
             type="button"
             className="icon-btn"
             aria-label="Ajustes"
-            onClick={() => onSettings()}
+            onClick={() => {
+              onSettings();
+            }}
           >
             <GearIcon />
           </button>
         </div>
       </div>
 
-      <FirstSteps onSettings={(page) => onSettings(page)} />
+      <FirstSteps
+        onSettings={(page) => {
+          onSettings(page);
+        }}
+      />
       {editing && (
         <div className="edit-banner">
           <span role="status">
@@ -1381,7 +1417,9 @@ export function Week({
                       className="pill meal skipped"
                       style={style}
                       // One touch asks; bringing it back is the card's button.
-                      onClick={(e) => openMeal(e, m, true)}
+                      onClick={(e) => {
+                        openMeal(e, m, true);
+                      }}
                     />
                   );
                 }),
@@ -1405,14 +1443,18 @@ export function Week({
                       style={style}
                       onPointerDown={
                         future
-                          ? (e) => startPress(e, key, (m.at.end - m.at.start) / MINUTE, m)
+                          ? (e) => {
+                              startPress(e, key, (m.at.end - m.at.start) / MINUTE, m);
+                            }
                           : m.kind
                             ? startPastPress
                             : undefined
                       }
                       onPointerMove={
                         dragged
-                          ? (e) => movePress(e, drag)
+                          ? (e) => {
+                              movePress(e, drag);
+                            }
                           : m.kind && !future
                             ? movePastPress
                             : undefined
@@ -1464,12 +1506,18 @@ export function Week({
                                 const { earliest, latest } = mealRange(m.date, length);
                                 const minute =
                                   (m.at.start - zonedInstant(tz, m.date, 0)) / MINUTE + step * slot;
-                                if (m.date === today && minute < passedUntil(today))
-                                  return refuse(PAST_SAID);
-                                if (minute < earliest || minute > latest)
-                                  return refuse(awakeSaid(wakingDay(data, now, m.date), length));
-                                if (mealOutOfOrder(data, now, m.date, m.kind, minute, length))
-                                  return refuse(MEAL_ORDER_SAID);
+                                if (m.date === today && minute < passedUntil(today)) {
+                                  refuse(PAST_SAID);
+                                  return;
+                                }
+                                if (minute < earliest || minute > latest) {
+                                  refuse(awakeSaid(wakingDay(data, now, m.date), length));
+                                  return;
+                                }
+                                if (mealOutOfOrder(data, now, m.date, m.kind, minute, length)) {
+                                  refuse(MEAL_ORDER_SAID);
+                                  return;
+                                }
                                 dispatch({
                                   type: "mealChoice",
                                   date: m.date,
@@ -1482,7 +1530,13 @@ export function Week({
                               }
                             : undefined
                       }
-                      onContextMenu={future ? (e) => e.preventDefault() : undefined}
+                      onContextMenu={
+                        future
+                          ? (e) => {
+                              e.preventDefault();
+                            }
+                          : undefined
+                      }
                       onClick={(e) => {
                         // The click that ends a long-press drag is not a tap.
                         if (e.detail !== 0 && dropped.current.ids.includes(key)) {
@@ -1528,7 +1582,9 @@ export function Week({
                             )
                           )?.color,
                         }}
-                        onClick={(e) => openBubble(e, item)}
+                        onClick={(e) => {
+                          openBubble(e, item);
+                        }}
                       >
                         <PillLabel title={item.event.title} review={false} slept={false} />
                       </button>
@@ -1551,14 +1607,18 @@ export function Week({
                       onPointerDown={
                         // A run of blocks is not dragged: editing shows each one apart.
                         future && !item.run
-                          ? (e) => startPress(e, b.id, (b.end - b.start) / MINUTE)
+                          ? (e) => {
+                              startPress(e, b.id, (b.end - b.start) / MINUTE);
+                            }
                           : editing && !future
                             ? startPastPress
                             : undefined
                       }
                       onPointerMove={
                         dragged
-                          ? (e) => movePress(e, drag)
+                          ? (e) => {
+                              movePress(e, drag);
+                            }
                           : editing && !future
                             ? movePastPress
                             : undefined
@@ -1617,7 +1677,13 @@ export function Week({
                             ? endPastPress
                             : undefined
                       }
-                      onContextMenu={future ? (e) => e.preventDefault() : undefined}
+                      onContextMenu={
+                        future
+                          ? (e) => {
+                              e.preventDefault();
+                            }
+                          : undefined
+                      }
                       onClick={(e) => {
                         // The click that ends a long-press drag is not a tap, however late it
                         // arrives (a slow phone may still be replanning after the drop).
@@ -1717,11 +1783,15 @@ export function Week({
             className="scrim"
             aria-label="Cerrar"
             tabIndex={-1}
-            onClick={() => setBubble(null)}
+            onClick={() => {
+              setBubble(null);
+            }}
           />
           <BubbleCard
             bubble={bubble}
-            onClose={() => setBubble(null)}
+            onClose={() => {
+              setBubble(null);
+            }}
             onOpen={() => {
               setOpen(bubble.item);
               setBubble(null);
@@ -1756,7 +1826,9 @@ export function Week({
             className="scrim"
             aria-label="Cerrar"
             tabIndex={-1}
-            onClick={() => setMealBubble(null)}
+            onClick={() => {
+              setMealBubble(null);
+            }}
           />
           <MealCard
             bubble={mealBubble}
@@ -1772,7 +1844,9 @@ export function Week({
                 `${mealName(m)} otra vez a ${had !== undefined ? "la hora que le habías puesto" : "su hora"}`,
               );
             }}
-            onClose={() => setMealBubble(null)}
+            onClose={() => {
+              setMealBubble(null);
+            }}
             onSettings={() => {
               setMealBubble(null);
               // Meal times live in «Mi semana».
@@ -1784,7 +1858,9 @@ export function Week({
       {open && (
         <BlockSheet
           item={open}
-          onClose={() => setOpen(null)}
+          onClose={() => {
+            setOpen(null);
+          }}
           // The bubble that opened it is gone by then: back to its block.
           // If replanning took the block away («Soltar»), to the title: always there.
           returnTo={() => (bubbleFrom.current?.isConnected ? bubbleFrom.current : titleRef.current)}
@@ -2001,7 +2077,13 @@ function BubbleCard({
           <span>
             <Marks.pinned /> Fijado por vos
           </span>
-          <button type="button" className="btn small" onClick={() => onRelease(b.id)}>
+          <button
+            type="button"
+            className="btn small"
+            onClick={() => {
+              onRelease(b.id);
+            }}
+          >
             Soltar
           </button>
         </div>
@@ -2009,7 +2091,13 @@ function BubbleCard({
       {!isPinned(b) && item.start > now && !item.run && (
         <div className="bubble-pin">
           <span>Lo puso el plan</span>
-          <button type="button" className="btn small" onClick={() => onPin(b)}>
+          <button
+            type="button"
+            className="btn small"
+            onClick={() => {
+              onPin(b);
+            }}
+          >
             Fijar acá
           </button>
         </div>
@@ -2255,7 +2343,10 @@ function MealCard({
                 if (!at) return;
                 const start = minuteOf(at);
                 // The same time is no move.
-                if (zonedInstant(tz, meal.date, start) === meal.at.start) return onClose();
+                if (zonedInstant(tz, meal.date, start) === meal.at.start) {
+                  onClose();
+                  return;
+                }
                 if (start < wake || start + length > bed) {
                   setMoveError(awakeSaid({ wake, bed }, length));
                   return;
@@ -2294,14 +2385,14 @@ function MealCard({
               <button
                 type="button"
                 className="btn small"
-                onClick={() =>
+                onClick={() => {
                   choose(
                     { skip: true },
                     `${dayWord} no ${name.toLowerCase()} · ${
                       today ? "reacomodá hoy para usar ese rato" : "el plan usa ese rato"
                     }`,
-                  )
-                }
+                  );
+                }}
               >
                 {dayWord} no {name.toLowerCase()}
               </button>
@@ -2326,7 +2417,9 @@ function MealCard({
                 <button
                   type="button"
                   className="btn small"
-                  onClick={() => choose({}, `${name} vuelve a su hora de siempre`)}
+                  onClick={() => {
+                    choose({}, `${name} vuelve a su hora de siempre`);
+                  }}
                 >
                   A su hora
                 </button>

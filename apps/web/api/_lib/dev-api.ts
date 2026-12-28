@@ -50,7 +50,10 @@ export function apiMiddleware(dir: string, load: Load) {
     const path = (req.url ?? "").split("?")[0] ?? "";
     const name = path.replace(/^\/api\//, "").replace(/^\//, "");
     // Only plain function names: no "_lib", no paths out of the folder.
-    if (!/^[a-z][a-z-]*$/.test(name) || !existsSync(join(dir, `${name}.ts`))) return next();
+    if (!/^[a-z][a-z-]*$/.test(name) || !existsSync(join(dir, `${name}.ts`))) {
+      next();
+      return;
+    }
     try {
       const mod = await load(join(dir, `${name}.ts`));
       const fn = mod[req.method ?? "GET"] as Handler | undefined;

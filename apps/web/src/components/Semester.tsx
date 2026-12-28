@@ -92,8 +92,9 @@ export function Semester() {
   const holidays =
     start && end && end >= start && !startProblem && !endProblem ? holidaysBetween(start, end) : [];
 
-  const prefs = (patch: Partial<NonNullable<typeof data.preferences>>) =>
+  const prefs = (patch: Partial<NonNullable<typeof data.preferences>>) => {
     dispatch({ type: "preferences", preferences: { ...data.preferences, ...patch } });
+  };
 
   const same = data.activities.find((a) => sameName(a.name, subject));
   // A materia of an earlier cuatrimestre taken again: «Agregar» brings it back (SPEC §18).
@@ -127,7 +128,9 @@ export function Semester() {
           : null;
   const addSubject = (e: React.MouseEvent<HTMLButtonElement>) => {
     // Two taps in the same instant add one materia, not two.
-    once(`subject:${subject}`, () => addSubjectNow(e));
+    once(`subject:${subject}`, () => {
+      addSubjectNow(e);
+    });
   };
   const addSubjectNow = (e: React.MouseEvent<HTMLButtonElement>) => {
     const name = stripInvisible(subject);
@@ -201,7 +204,9 @@ export function Semester() {
 
   const addExam = (e: React.MouseEvent<HTMLButtonElement>) => {
     // Two taps in the same instant add one entrega, not two.
-    once(`exam:${exam.activityId}:${exam.date}:${exam.title}`, () => addExamNow(e));
+    once(`exam:${exam.activityId}:${exam.date}:${exam.title}`, () => {
+      addExamNow(e);
+    });
   };
   const addExamNow = (e: React.MouseEvent<HTMLButtonElement>) => {
     if (!exam.activityId || !exam.date || isBlank(exam.title)) {
@@ -304,7 +309,9 @@ export function Semester() {
             <input
               type="checkbox"
               checked={holidaysOn}
-              onChange={(e) => prefs({ holidaysOff: e.target.checked ? undefined : false })}
+              onChange={(e) => {
+                prefs({ holidaysOff: e.target.checked ? undefined : false });
+              }}
             />
             <span>Los feriados se planifican como domingo</span>
           </label>
@@ -346,7 +353,9 @@ export function Semester() {
               value={weekly}
               invalid={!hoursOk}
               errorId="semester-hours-error"
-              onChange={(e) => setWeekly(e.target.value)}
+              onChange={(e) => {
+                setWeekly(e.target.value);
+              }}
             />
           </FieldRow>
           <Problem
@@ -386,7 +395,9 @@ export function Semester() {
                   value={exam.activityId}
                   invalid={!!examSubjectProblem}
                   errorId="semester-exam-subject-error"
-                  onChange={(e) => editExam({ activityId: e.target.value })}
+                  onChange={(e) => {
+                    editExam({ activityId: e.target.value });
+                  }}
                 >
                   <option value="">Elegí…</option>
                   {subjects.map((a) => (
@@ -401,7 +412,9 @@ export function Semester() {
                   maxLength={TITLE_MAX}
                   invalid={!!examTitleProblem}
                   errorId="semester-exam-title-error"
-                  onChange={(e) => editExam({ title: e.target.value })}
+                  onChange={(e) => {
+                    editExam({ title: e.target.value });
+                  }}
                 />
                 <TextField
                   label="Fecha"
@@ -412,7 +425,9 @@ export function Semester() {
                   max={`${deadlineMaxYear(now)}-12-31`}
                   invalid={!!examProblem}
                   errorId="semester-exam-error"
-                  onChange={(e) => editExam({ date: e.target.value })}
+                  onChange={(e) => {
+                    editExam({ date: e.target.value });
+                  }}
                 />
               </FieldRow>
               <Problem id="semester-exam-subject-error" text={examSubjectProblem} />

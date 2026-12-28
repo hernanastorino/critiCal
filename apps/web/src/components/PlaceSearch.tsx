@@ -23,7 +23,9 @@ export function PlaceSearch({ label, onPick }: { label: string; onPick: (place: 
         aria-describedby={status}
         placeholder="Buscar lugar…"
         value={query}
-        onChange={(e) => setQuery(e.target.value)}
+        onChange={(e) => {
+          setQuery(e.target.value);
+        }}
       />
       <p id={status} className="sr-only" aria-live="polite">
         {typed ? (hits.length === 1 ? "1 lugar coincide" : `${hits.length} lugares coinciden`) : ""}

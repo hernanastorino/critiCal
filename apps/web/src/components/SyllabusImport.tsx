@@ -35,8 +35,12 @@ const ERRORS: Record<string, string> = {
 function toBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const r = new FileReader();
-    r.onload = () => resolve(String(r.result).split(",")[1] ?? "");
-    r.onerror = () => reject(r.error);
+    r.onload = () => {
+      resolve(String(r.result).split(",")[1] ?? "");
+    };
+    r.onerror = () => {
+      reject(r.error);
+    };
     r.readAsDataURL(file);
   });
 }
@@ -75,7 +79,9 @@ function HoursInput({
       unit="h"
       inputMode="text"
       value={text ?? String(value)}
-      onChange={(e) => setText(e.target.value)}
+      onChange={(e) => {
+        setText(e.target.value);
+      }}
       onBlur={() => {
         if (text !== null) onChange(editedHours(text));
         setText(null);
@@ -331,11 +337,19 @@ export function SyllabusImport() {
               type="button"
               className="btn primary"
               disabled={!draft.assessments.some((a) => a.keep && usable(a.date))}
-              onClick={() => confirm(draft)}
+              onClick={() => {
+                confirm(draft);
+              }}
             >
               Crear
             </button>
-            <button type="button" className="btn" onClick={() => setDraft(null)}>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => {
+                setDraft(null);
+              }}
+            >
               Descartar
             </button>
           </Actions>
