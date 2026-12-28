@@ -116,24 +116,19 @@ export function missing(env: Env, needs: (keyof Env)[] = []): (keyof Env)[] {
  * Acts as a user without their request (webhooks, cron), so RLS and column defaults
  * (`user_id = auth.uid()`) apply exactly as when the app calls: a one-time sign-in
  * link is minted and redeemed server-side for a short-lived session.
+ *
+ * Supabase keeps one sign-in link per user: a link minted for the same user while ours
+ * is on its way (the cron, the other widget, the MCP) replaces it, and ours answers
+ * `otp_expired`. That is a race, not a bad link, so a fresh link is minted after a short,
+ * random wait, a few times; the same goes for a sign-in service that is briefly down.
  */
-export async function actAs(env: Env, uid: string): Promise<Caller> {
+export async function actAs(env: Env, uid: string, wait = pause): Promise<Caller> {
   const admin = adminClient(env);
   const { data: found, error: lookup } = await admin.auth.admin.getUserById(uid);
   const email = found?.user?.email;
   if (lookup || !email) throw lookup ?? new Error("user_without_email");
-  const { data: link, error: linkError } = await admin.auth.admin.generateLink({
-    type: "magiclink",
-    email,
-  });
-  if (linkError) throw linkError;
   const anon = createClient(env.url as string, env.publishable as string, options);
-  const { data, error } = await anon.auth.verifyOtp({
-    type: "email",
-    token_hash: link.properties.hashed_token,
-  });
-  if (error || !data.session) throw error ?? new Error("no_session");
-  const jwt = data.session.access_token;
+  const jwt = await signIn(admin, anon, email, wait);
   return {
     uid,
     user: userClient(env, jwt),
@@ -143,6 +138,41 @@ export async function actAs(env: Env, uid: string): Promise<Caller> {
       await admin.auth.admin.signOut(jwt, "local");
     },
   };
+}
+
+/** Mints a sign-in link and redeems it; a lost race mints a new one (see `actAs`). */
+async function signIn(
+  admin: SupabaseClient,
+  anon: SupabaseClient,
+  email: string,
+  wait: typeof pause,
+  attempt = 1,
+): Promise<string> {
+  const { data: link, error: linkError } = await admin.auth.admin.generateLink({
+    type: "magiclink",
+    email,
+  });
+  if (linkError) throw linkError;
+  const { data, error } = await anon.auth.verifyOtp({
+    type: "email",
+    token_hash: link.properties.hashed_token,
+  });
+  if (error && attempt < SIGN_IN_ATTEMPTS && retryableSignIn(error)) {
+    await wait(attempt * 150 + Math.random() * 250);
+    return signIn(admin, anon, email, wait, attempt + 1);
+  }
+  if (error || !data.session) throw error ?? new Error("no_session");
+  return data.session.access_token;
+}
+
+/** Tries of `actAs` before giving up: each one mints and redeems a new link. */
+export const SIGN_IN_ATTEMPTS = 4;
+
+const pause = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
+
+/** Another link for the same user won the race, or the sign-in service hiccuped. */
+function retryableSignIn(error: { name?: string; status?: number; code?: string }): boolean {
+  return error.code === "otp_expired" || error.name === "AuthUnknownError" || authDown(error);
 }
 
 export async function readBody(req: Request): Promise<Record<string, unknown>> {

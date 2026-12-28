@@ -81,7 +81,7 @@ vi.mock("./_lib/report.js", async (original) => ({
 
 const { handle: webhook, byChannel, byIp } = await import("./google-webhook.js");
 const { handle: cron } = await import("./cron.js");
-const { actAs, readEnv } = await import("./_lib/server.js");
+const { actAs, readEnv, SIGN_IN_ATTEMPTS } = await import("./_lib/server.js");
 const { newProposal } = await import("./_lib/replan.js");
 const { watchCalendars, openGoogle, mirrorPlan } = await import("./_lib/google-run.js");
 
@@ -321,6 +321,52 @@ describe("acting as a user", () => {
     auth.admin.getUserById.mockResolvedValue({ data: { user: { email: "a@b.c" } }, error: null });
     auth.verifyOtp.mockResolvedValue({ data: { session: null }, error: null });
     await expect(actAs(env, "u1")).rejects.toThrow("no_session");
+  });
+
+  it("mints a fresh link when another one for the same user replaced it", async () => {
+    auth.verifyOtp.mockReset();
+    auth.admin.getUserById.mockResolvedValue({ data: { user: { email: "a@b.c" } }, error: null });
+    let minted = 0;
+    auth.admin.generateLink.mockImplementation(() =>
+      Promise.resolve({ data: { properties: { hashed_token: `h${++minted}` } }, error: null }),
+    );
+    const expired = Object.assign(new Error("Email link is invalid or has expired"), {
+      name: "AuthApiError",
+      status: 403,
+      code: "otp_expired",
+    });
+    auth.verifyOtp
+      .mockResolvedValueOnce({ data: { session: null }, error: expired })
+      .mockResolvedValueOnce({ data: { session: null }, error: expired })
+      .mockResolvedValueOnce({ data: { session: { access_token: "jwt" } }, error: null });
+    const waits: number[] = [];
+    const caller = await actAs(env, "u1", (ms) => {
+      waits.push(ms);
+      return Promise.resolve();
+    });
+    expect(caller.uid).toBe("u1");
+    expect(auth.verifyOtp.mock.calls.map((c) => c[0].token_hash)).toEqual(["h1", "h2", "h3"]);
+    expect(waits).toHaveLength(2);
+    expect(waits.every((ms) => ms > 0 && ms < 1500)).toBe(true);
+  });
+
+  it("gives up after a few tries, and at once on other errors", async () => {
+    auth.verifyOtp.mockReset();
+    auth.admin.getUserById.mockResolvedValue({ data: { user: { email: "a@b.c" } }, error: null });
+    auth.admin.generateLink.mockResolvedValue({
+      data: { properties: { hashed_token: "h" } },
+      error: null,
+    });
+    const expired = Object.assign(new Error("expired"), { status: 403, code: "otp_expired" });
+    auth.verifyOtp.mockResolvedValue({ data: { session: null }, error: expired });
+    const noWait = () => Promise.resolve();
+    await expect(actAs(env, "u1", noWait)).rejects.toThrow("expired");
+    expect(auth.verifyOtp).toHaveBeenCalledTimes(SIGN_IN_ATTEMPTS);
+    auth.verifyOtp.mockClear();
+    const banned = Object.assign(new Error("banned"), { status: 400, code: "user_banned" });
+    auth.verifyOtp.mockResolvedValue({ data: { session: null }, error: banned });
+    await expect(actAs(env, "u1", noWait)).rejects.toThrow("banned");
+    expect(auth.verifyOtp).toHaveBeenCalledTimes(1);
   });
 
   it("only knows the public origin in production", () => {
