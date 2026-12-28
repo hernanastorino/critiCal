@@ -145,7 +145,7 @@ async function signIn(
   admin: SupabaseClient,
   anon: SupabaseClient,
   email: string,
-  wait: (ms: number) => Promise<void>,
+  wait: typeof pause,
   attempt = 1,
 ): Promise<string> {
   const { data: link, error: linkError } = await admin.auth.admin.generateLink({
