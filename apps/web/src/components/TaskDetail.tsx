@@ -1,18 +1,10 @@
-import { useRef, useState } from "react";
-import { dropEditorDraftOf } from "../drafts.js";
+import { type ReactNode, useRef, useState } from "react";
 import { localParts } from "../engine.js";
-import { clipName, dayDate, dueDate, hours } from "../format.js";
-import { routineWeekText } from "../friendly.js";
+import { clipName, dayDate, hours } from "../format.js";
 import type { AppData, AppTask, PlanVersion } from "../model.js";
 import { lackText, needOf } from "../need.js";
 import { earliestStartOf, endOfWeek, focusWeekAt, progress, wakingDay } from "../planning.js";
-import {
-  GONE_KEYS,
-  type RecurrenceChange,
-  settleSnapshot,
-  snapshotOf,
-  useStore,
-} from "../store.js";
+import { type RecurrenceChange, useStore } from "../store.js";
 import { ActionSheet } from "./ActionSheet.js";
 import { ConfirmDiscard } from "./ConfirmDiscard.js";
 import { focusFirstInvalid, isFigure, isWhole, Problem } from "./fields.js";
@@ -20,7 +12,16 @@ import { Marks } from "./icons.js";
 import { useModal } from "./modal.js";
 import { RepartirTask } from "./Repartir.js";
 import { useToast } from "./Toast.js";
-import { Actions, FieldRow, TextField } from "./ui/field.js";
+import { applyRepeat } from "./taskDetailRepeat.js";
+import {
+  dueNote,
+  partsList,
+  startNote,
+  topicsFields,
+  type Unit,
+  weeklyText,
+} from "./taskDetailViews.js";
+import { Actions, TextField } from "./ui/field.js";
 
 /** What deleting a silo may change, to put back exactly on «Deshacer». */
 
@@ -97,6 +98,161 @@ export function topicsDoneError(
   return Number(done) > Number(total) ? "No pueden ser más que los temas en total." : null;
 }
 
+type Data = ReturnType<typeof useStore>["data"];
+
+/** A weekly one speaks of the week the plan works on: this one, or the next once planned. */
+function weekOf(
+  data: Data,
+  task: AppTask,
+  now: number,
+  routineWeek: ReturnType<typeof useStore>["routineWeek"],
+) {
+  const weekAt = focusWeekAt(data, now);
+  const weekly =
+    task.kind === "habit"
+      ? progress(data, now, weekAt).find((x) => x.task.id === task.id)
+      : undefined;
+  const weeklyLabel = weeklyText(routineWeek(task.id, weekAt), weekly, weekAt === now);
+  // A routine takes no more than what it lacks this week (the same figure «faltan» shows);
+  // with nothing lacking, or switched off, there is nothing to log.
+  return { weeklyLabel, weeklyLeft: weekly?.remainingMinutes };
+}
+
+function logProblems(
+  typed: { minutes: string; topics: string; topicsDone: string },
+  limits: { left: number | undefined; dayMax: number; estimate: number | undefined },
+) {
+  const { left, dayMax, estimate } = limits;
+  const badMinutes = minutesError(typed.minutes, Math.min(left ?? dayMax, dayMax));
+  const badTopics = topicsError(typed.topics, estimate);
+  const badDone = topicsDoneError(typed.topicsDone, typed.topics, estimate);
+  const invalid = !!(badMinutes || badTopics || badDone);
+  return { badMinutes, badTopics, badDone, invalid };
+}
+
+/** Records what was typed; false when nothing was. */
+function saveLog(
+  c: {
+    task: AppTask;
+    dispatch: ReturnType<typeof useStore>["dispatch"];
+    toast: ReturnType<typeof useToast>;
+  },
+  typed: {
+    minutes: string;
+    topics: string;
+    topicsDone: string;
+    units: string[];
+    reopen: string[];
+  },
+): boolean {
+  const { task, dispatch } = c;
+  const { units, reopen } = typed;
+  const total = typed.topics.trim() === "" ? 0 : Number(typed.topics);
+  const logged = Number(typed.minutes.replace(",", ".")) || 0;
+  if (nothingTyped(logged, total, units, reopen)) return false;
+  // «Deshacer» (the notice and the header's ↶) takes back this very version.
+  let made: PlanVersion | undefined;
+  dispatch(
+    {
+      type: "logProgress",
+      taskId: task.id,
+      minutes: logged,
+      unitIds: units,
+      reopenUnitIds: reopen,
+      topics: total || undefined,
+      topicsDone: Number(typed.topicsDone) || 0,
+    },
+    (after) => {
+      made = after.planHistory?.at(-1);
+    },
+  );
+  c.toast.show(savedText(logged, task.title, partsStillOpen(task, units)), {
+    undo: () => {
+      if (made) dispatch({ type: "undoPlan", only: made });
+    },
+  });
+  return true;
+}
+
+/** What can be ticked or counted besides the minutes. */
+function progressFields(
+  task: AppTask,
+  parts: () => ReactNode,
+  topics: Parameters<typeof topicsFields>[0],
+) {
+  if (task.units.length > 0) return parts();
+  return task.kind === "habit" ? null : topicsFields(topics);
+}
+
+/** Which parts read as done, counting what was ticked or unticked here. */
+function partTicks(
+  units: string[],
+  setUnits: (v: string[]) => void,
+  reopen: string[],
+  setReopen: (v: string[]) => void,
+) {
+  const isDone = (u: Unit) => (u.doneAt ? !reopen.includes(u.id) : units.includes(u.id));
+  const toggle = (u: Unit, checked: boolean) => {
+    // One already done is taken back, not marked again.
+    const set = u.doneAt ? setReopen : setUnits;
+    const list = u.doneAt ? reopen : units;
+    const on = u.doneAt ? !checked : checked;
+    set(on ? [...list, u.id] : list.filter((x) => x !== u.id));
+  };
+  return { isDone, toggle };
+}
+
+function footer(v: {
+  task: AppTask;
+  onEdit: () => void;
+  onShare: () => void;
+  /** Absent when there is nothing to log. */
+  onSave?: () => void;
+  invalid: boolean;
+}) {
+  return (
+    <Actions>
+      <div className="row">
+        <button type="button" className="btn" onClick={v.onEdit}>
+          Editar
+        </button>
+        {(v.task.kind !== "habit" || v.task.study) && (
+          <button type="button" className="btn" onClick={v.onShare}>
+            Repartir tiempo
+          </button>
+        )}
+        {v.onSave && (
+          <button
+            type="button"
+            className="btn primary"
+            aria-disabled={v.invalid ? true : undefined}
+            onClick={v.onSave}
+          >
+            Guardar avance
+          </button>
+        )}
+      </div>
+    </Actions>
+  );
+}
+
+const nothingSaid = (empty: boolean) => (
+  <Problem
+    id="no-progress"
+    text={empty ? "No anotaste avance: poné minutos, temas o marcá partes." : null}
+  />
+);
+
+const hasTyped = (texts: string[], lists: string[][]) =>
+  texts.some(Boolean) || lists.some((l) => l.length > 0);
+
+const nothingTyped = (logged: number, total: number, units: string[], reopen: string[]) =>
+  logged <= 0 && total === 0 && units.length === 0 && reopen.length === 0;
+
+/** Minutes were logged but no part was ticked while some remain. */
+const partsStillOpen = (task: AppTask, units: string[]) =>
+  units.length === 0 && task.units.some((u) => !u.doneAt && !u.skipped);
+
 /** «Le dediqué» (minutes), with its error and the note about breaks. */
 function MinutesField({
   value,
@@ -145,21 +301,7 @@ export function TaskDetail({
   const tz = data.settings.timezone;
   const p = progress(data, now).find((x) => x.task.id === task.id);
   const need = needOf(data, now, task.id);
-  // A weekly one speaks of the week the plan works on: this one, or the next once planned.
-  const weekAt = focusWeekAt(data, now);
-  const weekly =
-    task.kind === "habit"
-      ? progress(data, now, weekAt).find((x) => x.task.id === task.id)
-      : undefined;
-  const routine = routineWeek(task.id, weekAt);
-  const weeklyLabel = routine
-    ? routineWeekText(routine)
-    : weekly
-      ? `${weekAt === now ? "Esta semana" : "La semana próxima"}: ${weekly.remainingMinutes > 0 ? `faltan ${hours(weekly.remainingMinutes)}` : "ya está completa"}`
-      : undefined;
-  // A routine takes no more than what it lacks this week (the same figure «faltan» shows);
-  // with nothing lacking, or switched off, there is nothing to log.
-  const weeklyLeft = weekly?.remainingMinutes;
+  const { weeklyLabel, weeklyLeft } = weekOf(data, task, now, routineWeek);
   const [minutes, setMinutes] = useState("");
   const [topics, setTopics] = useState("");
   const [topicsDone, setTopicsDone] = useState("");
@@ -170,94 +312,41 @@ export function TaskDetail({
   const [sharing, setSharing] = useState(false);
   const live = data.tasks.find((t) => t.id === task.id) ?? task;
   const repeat = (change: RecurrenceChange) => {
-    if (change === "deleteAll" || change === "endFromToday") {
-      // Taken at the tap, with «Deshacer» (SPEC §14): the task, its records, blocks and pins
-      // come back exactly as they were. The records go with the task in the database (the
-      // cascade) and come back as new rows, so nothing is written twice.
-      const before = snapshotOf(data, GONE_KEYS, [task]);
-      dispatch({ type: "recurrence", taskId: task.id, change }, (after) => {
-        settleSnapshot(before, after);
-      });
-      toast.show(
-        change === "deleteAll"
-          ? `${clipName(task.title)} eliminada, con lo registrado`
-          : `${clipName(task.title)} eliminada de hoy en adelante`,
-        {
-          undo: () => {
-            dispatch({ type: "restoreState", before });
-            requestAnimationFrame(() =>
-              document.querySelector<HTMLElement>(`[data-task="${CSS.escape(task.id)}"]`)?.focus(),
-            );
-          },
-        },
-      );
-      setAsk(null);
-      // What was being edited of it goes too (a draft kept for a reload).
-      dropEditorDraftOf(task.id);
-      onClose();
-      // The row that opened this is gone: focus goes where the caller says.
-      requestAnimationFrame(() => {
-        const at = document.activeElement;
-        if (!at || at === document.body || !at.isConnected) onGone?.();
-      });
-      return;
-    }
-    if (change === "pause" || change === "skipWeek") {
-      // With «Deshacer», like taking it away: the silo and the plan come back as they were.
-      const before = snapshotOf(data, ["plan"], [live]);
-      const entries: PlanVersion[] = [];
-      dispatch({ type: "recurrence", taskId: task.id, change }, (after) => {
-        settleSnapshot(before, after);
-        const had = data.planHistory ?? [];
-        entries.splice(
-          0,
-          entries.length,
-          ...(after.planHistory ?? []).filter((v) => !had.includes(v)),
-        );
-      });
-      toast.show(
-        change === "pause"
-          ? `${clipName(task.title)} en pausa`
-          : `${clipName(task.title)} salteada esta semana`,
-        {
-          undo: () => {
-            dispatch({ type: "restoreState", before, entries });
-            requestAnimationFrame(() =>
-              document.querySelector<HTMLElement>(`[data-task="${CSS.escape(task.id)}"]`)?.focus(),
-            );
-          },
-        },
-      );
-      setAsk(null);
-      onClose();
-      return;
-    }
-    dispatch({ type: "recurrence", taskId: task.id, change });
-    setAsk(null);
-    if (change !== "resume") onClose();
+    applyRepeat({ data, task, live, dispatch, toast, setAsk, onClose, onGone }, change);
   };
   const offState = offText(live, tz, now);
   const sheet = useRef<HTMLDivElement>(null);
   // Typed or marked and not saved: closing (✕, Escape, the backdrop) asks first, like the editors.
   const [discarding, setDiscarding] = useState(false);
-  const pending = !!(minutes || topics || topicsDone || units.length || reopen.length);
+  const pending = hasTyped([minutes, topics, topicsDone], [units, reopen]);
   const askClose = () => {
     pending ? setDiscarding(true) : onClose();
   };
   const justOpened = useModal(sheet, askClose);
   const closed = nothingToLog(live, !!offState, weeklyLeft);
-  const dayMax = maxLogMinutes(data, now);
-  const badMinutes = minutesError(minutes, Math.min(weeklyLeft ?? dayMax, dayMax));
-  const badTopics = topicsError(topics, task.estimateMinutes);
-  const badDone = topicsDoneError(topicsDone, topics, task.estimateMinutes);
-  const invalid = !!(badMinutes || badTopics || badDone);
+  const { badMinutes, badTopics, badDone, invalid } = logProblems(
+    { minutes, topics, topicsDone },
+    { left: weeklyLeft, dayMax: maxLogMinutes(data, now), estimate: task.estimateMinutes },
+  );
   // Saved with nothing written: said, and it stays open (until something changes).
   const form = JSON.stringify([minutes, topics, topicsDone, units, reopen]);
   const [emptyAt, setEmptyAt] = useState<string | null>(null);
   const parts = live.units;
-  const isDone = (u: AppTask["units"][number]) =>
-    u.doneAt ? !reopen.includes(u.id) : units.includes(u.id);
+  const { isDone, toggle } = partTicks(units, setUnits, reopen, setReopen);
   const done = parts.filter(isDone).length;
+
+  const save = () => {
+    if (invalid) {
+      focusFirstInvalid(sheet.current);
+      return;
+    }
+    const logged = { minutes, topics, topicsDone, units, reopen };
+    if (!saveLog({ task, dispatch, toast }, logged)) {
+      setEmptyAt(form);
+      return;
+    }
+    onClose();
+  };
 
   return (
     <>
@@ -289,185 +378,36 @@ export function TaskDetail({
         </h2>
         <p className="meta">
           {weeklyLabel ?? (need && lackText(need, task))}
-          {task.deadline &&
-            ` · ${task.deadline <= now && (p?.remainingMinutes ?? 0) > 0 ? "Venció " : ""}${dueDate(tz, task.deadline, now)}`}
+          {dueNote(tz, task.deadline, p?.remainingMinutes, now)}
         </p>
-        {startsAt !== undefined &&
-          startsAt > now &&
-          (task.deadline !== undefined && startsAt >= task.deadline ? (
-            <p className="meta">
-              Empieza el {dayDate(tz, startsAt)}, después de la entrega: el plan no le da tiempo.
-              Cambiá «Puedo empezar» en la tarea o en su materia.
-            </p>
-          ) : (
-            <p className="meta">
-              Empezás el {dayDate(tz, startsAt)}, como pusiste en «Puedo empezar»: antes el plan no
-              le da tiempo.
-            </p>
-          ))}
+        {startNote(tz, startsAt, task.deadline, now)}
 
-        {!closed && <div className="section-title">Registrar avance</div>}
-        {!closed && <MinutesField value={minutes} error={badMinutes} onChange={setMinutes} />}
-        {closed ? null : task.units.length > 0 ? (
-          <div className="field">
-            <span>
-              Partes hechas ({done} de {parts.length})
-            </span>
-            {parts.map((u) => (
-              <label key={u.id} className="check part">
-                <input
-                  type="checkbox"
-                  checked={isDone(u)}
-                  onChange={(e) => {
-                    // One already done is taken back, not marked again.
-                    const set = u.doneAt ? setReopen : setUnits;
-                    const list = u.doneAt ? reopen : units;
-                    const on = u.doneAt ? !e.target.checked : e.target.checked;
-                    set(on ? [...list, u.id] : list.filter((x) => x !== u.id));
-                  }}
-                />
-                {u.title}
-              </label>
-            ))}
-          </div>
-        ) : task.kind === "habit" ? null : (
+        {!closed && (
           <>
-            <FieldRow>
-              <TextField
-                label="En total"
-                unit="temas"
-                inputMode="numeric"
-                value={topics}
-                onChange={(e) => {
-                  setTopics(e.target.value);
-                }}
-                placeholder="10"
-                invalid={!!badTopics}
-                errorId="topics-error"
-              />
-              <TextField
-                label="Llevo hechos"
-                unit="temas"
-                inputMode="numeric"
-                value={topicsDone}
-                onChange={(e) => {
-                  setTopicsDone(e.target.value);
-                }}
-                placeholder="6"
-                invalid={!!badDone}
-                errorId="done-error"
-              />
-            </FieldRow>
-            <Problem id="topics-error" text={badTopics} />
-            <Problem id="done-error" text={badDone} />
+            <div className="section-title">Registrar avance</div>
+            <MinutesField value={minutes} error={badMinutes} onChange={setMinutes} />
+            {progressFields(task, () => partsList(parts, done, isDone, toggle), {
+              topics,
+              setTopics,
+              topicsDone,
+              setTopicsDone,
+              badTopics,
+              badDone,
+            })}
           </>
         )}
-        <Actions>
-          <div className="row">
-            <button type="button" className="btn" onClick={onEdit}>
-              Editar
-            </button>
-            {(task.kind !== "habit" || task.study) && (
-              <button
-                type="button"
-                className="btn"
-                onClick={() => {
-                  setSharing(true);
-                }}
-              >
-                Repartir tiempo
-              </button>
-            )}
-            {!closed && (
-              <button
-                type="button"
-                className="btn primary"
-                aria-disabled={invalid ? true : undefined}
-                onClick={() => {
-                  if (invalid) {
-                    focusFirstInvalid(sheet.current);
-                    return;
-                  }
-                  const total = topics.trim() === "" ? 0 : Number(topics);
-                  const logged = Number(minutes.replace(",", ".")) || 0;
-                  if (logged <= 0 && total === 0 && units.length === 0 && reopen.length === 0) {
-                    setEmptyAt(form);
-                    return;
-                  }
-                  // «Deshacer» (the notice and the header's ↶) takes back this very version.
-                  let made: PlanVersion | undefined;
-                  dispatch(
-                    {
-                      type: "logProgress",
-                      taskId: task.id,
-                      minutes: logged,
-                      unitIds: units,
-                      reopenUnitIds: reopen,
-                      topics: total || undefined,
-                      topicsDone: Number(topicsDone) || 0,
-                    },
-                    (after) => {
-                      made = after.planHistory?.at(-1);
-                    },
-                  );
-                  const partsOpen =
-                    units.length === 0 && task.units.some((u) => !u.doneAt && !u.skipped);
-                  toast.show(savedText(logged, task.title, partsOpen), {
-                    undo: () => {
-                      if (made) dispatch({ type: "undoPlan", only: made });
-                    },
-                  });
-                  onClose();
-                }}
-              >
-                Guardar avance
-              </button>
-            )}
-          </div>
-        </Actions>
-        <Problem
-          id="no-progress"
-          text={emptyAt === form ? "No anotaste avance: poné minutos, temas o marcá partes." : null}
-        />
+        {footer({
+          task,
+          onEdit,
+          onShare: () => {
+            setSharing(true);
+          },
+          onSave: closed ? undefined : save,
+          invalid,
+        })}
+        {nothingSaid(emptyAt === form)}
 
-        {(task.kind === "habit" || offState) && (
-          <div className="repeat">
-            <div className="section-title">Se repite cada semana</div>
-            {offState && <p className="state">{offState}</p>}
-            <div className="row">
-              {offState ? (
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={() => {
-                    repeat("resume");
-                  }}
-                >
-                  Reactivar
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={() => {
-                    setAsk("off");
-                  }}
-                >
-                  Pausar…
-                </button>
-              )}
-              <button
-                type="button"
-                className="btn danger"
-                onClick={() => {
-                  setAsk("delete");
-                }}
-              >
-                Eliminar…
-              </button>
-            </div>
-          </div>
-        )}
+        {(task.kind === "habit" || offState) && repeatSection(offState, repeat, setAsk)}
       </div>
       {discarding && (
         <ConfirmDiscard
@@ -485,57 +425,130 @@ export function TaskDetail({
           }}
         />
       )}
-      {ask === "off" && (
-        <ActionSheet
-          title={`Pausar ${task.title}`}
-          message="Las semanas anteriores no cambian."
-          onCancel={() => {
-            setAsk(null);
-          }}
-          options={[
-            {
-              label: "Solo esta semana",
-              detail: `Vuelve el ${dayDate(tz, endOfWeek(tz, now))}`,
-              onPick: () => {
-                repeat("skipWeek");
-              },
-            },
-            {
-              label: "Hasta que lo reactive",
-              onPick: () => {
-                repeat("pause");
-              },
-            },
-          ]}
-        />
-      )}
-      {ask === "delete" && (
-        <ActionSheet
-          title={`Eliminar ${task.title}`}
-          message="Es un silo que se repite cada semana."
-          onCancel={() => {
-            setAsk(null);
-          }}
-          options={[
-            {
-              label: "Eliminar de hoy en adelante",
-              detail: "Las semanas anteriores quedan en tu historial",
-              danger: true,
-              onPick: () => {
-                repeat("endFromToday");
-              },
-            },
-            {
-              label: "Eliminar todo",
-              detail: "También borra lo registrado en semanas anteriores",
-              danger: true,
-              onPick: () => {
-                repeat("deleteAll");
-              },
-            },
-          ]}
-        />
-      )}
+      {askSheet(ask, task, tz, now, repeat, () => {
+        setAsk(null);
+      })}
     </>
   );
+}
+
+function repeatSection(
+  offState: string | null,
+  repeat: (change: RecurrenceChange) => void,
+  setAsk: (v: "off" | "delete") => void,
+) {
+  return (
+    <div className="repeat">
+      <div className="section-title">Se repite cada semana</div>
+      {offState && <p className="state">{offState}</p>}
+      <div className="row">
+        {offState ? (
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              repeat("resume");
+            }}
+          >
+            Reactivar
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              setAsk("off");
+            }}
+          >
+            Pausar…
+          </button>
+        )}
+        <button
+          type="button"
+          className="btn danger"
+          onClick={() => {
+            setAsk("delete");
+          }}
+        >
+          Eliminar…
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function pauseSheet(
+  task: AppTask,
+  backOn: string,
+  repeat: (change: RecurrenceChange) => void,
+  onCancel: () => void,
+) {
+  return (
+    <ActionSheet
+      title={`Pausar ${task.title}`}
+      message="Las semanas anteriores no cambian."
+      onCancel={onCancel}
+      options={[
+        {
+          label: "Solo esta semana",
+          detail: `Vuelve el ${backOn}`,
+          onPick: () => {
+            repeat("skipWeek");
+          },
+        },
+        {
+          label: "Hasta que lo reactive",
+          onPick: () => {
+            repeat("pause");
+          },
+        },
+      ]}
+    />
+  );
+}
+
+function deleteSheet(
+  title: string,
+  repeat: (change: RecurrenceChange) => void,
+  onCancel: () => void,
+) {
+  return (
+    <ActionSheet
+      title={`Eliminar ${title}`}
+      message="Es un silo que se repite cada semana."
+      onCancel={onCancel}
+      options={[
+        {
+          label: "Eliminar de hoy en adelante",
+          detail: "Las semanas anteriores quedan en tu historial",
+          danger: true,
+          onPick: () => {
+            repeat("endFromToday");
+          },
+        },
+        {
+          label: "Eliminar todo",
+          detail: "También borra lo registrado en semanas anteriores",
+          danger: true,
+          onPick: () => {
+            repeat("deleteAll");
+          },
+        },
+      ]}
+    />
+  );
+}
+
+function askSheet(
+  ask: "off" | "delete" | null,
+  task: AppTask,
+  tz: string,
+  now: number,
+  repeat: (change: RecurrenceChange) => void,
+  onCancel: () => void,
+) {
+  if (ask === "off") {
+    return pauseSheet(task, dayDate(tz, endOfWeek(tz, now)), repeat, onCancel);
+  }
+  return ask === "delete" && deleteSheet(task.title, repeat, onCancel);
 }

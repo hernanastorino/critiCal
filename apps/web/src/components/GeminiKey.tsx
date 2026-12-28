@@ -11,6 +11,25 @@ const ERRORS: Record<string, string> = {
   unreachable: "Sin conexión. Reconectate y tocá «Guardar» de nuevo.",
 };
 
+/** Which key is in use, in words; nothing while it is unknown. */
+function keyNote(own: boolean | null, fallback: boolean): string {
+  if (own === null) return "";
+  if (own) return "Usás tu propia clave de Gemini para leer programas.";
+  return fallback
+    ? "Usás la clave de critiCal. Con la tuya, la cuota gratis es solo tuya."
+    : "No hay clave de Gemini: cargá la tuya para leer programas con IA.";
+}
+
+function retryButton(show: boolean, load: () => unknown) {
+  return (
+    show && (
+      <button type="button" className="btn small" onClick={() => void load()}>
+        Volver a probar
+      </button>
+    )
+  );
+}
+
 /** Your own Gemini key for reading syllabi; without one, the app's is used. */
 export function GeminiKey() {
   const sync = useSync();
@@ -68,14 +87,7 @@ export function GeminiKey() {
     <Section>
       {own === null && !error && <Loading kind="generic" label="Cargando qué clave usás" inline />}
       <p className="meta">
-        {own === null
-          ? ""
-          : own
-            ? "Usás tu propia clave de Gemini para leer programas."
-            : fallback
-              ? "Usás la clave de critiCal. Con la tuya, la cuota gratis es solo tuya."
-              : "No hay clave de Gemini: cargá la tuya para leer programas con IA."}{" "}
-        Se consigue gratis en{" "}
+        {keyNote(own, fallback)} Se consigue gratis en{" "}
         <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">
           Google AI Studio
         </a>
@@ -116,11 +128,7 @@ export function GeminiKey() {
         </Actions>
       )}
       {error && <p className="meta problem">{error}</p>}
-      {own === null && error && (
-        <button type="button" className="btn small" onClick={() => void load()}>
-          Volver a probar
-        </button>
-      )}
+      {retryButton(own === null && !!error, load)}
     </Section>
   );
 }

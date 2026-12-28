@@ -64,7 +64,7 @@ export async function serverSync(env: Env, uid: string, now = Date.now()): Promi
         console.warn("disconnected", e);
         await report(env, e, "google-sync");
       });
-    await caller.release?.().catch((e) => {
+    await caller.release?.().catch((e: unknown) => {
       console.warn("release", e);
     });
   }

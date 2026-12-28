@@ -1,6 +1,6 @@
 import type { Session, SupabaseClient } from "@supabase/supabase-js";
-import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
-import { ACCESS_LOST, Connected } from "./Connected.js";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import { Connected } from "./Connected.js";
 import { BusPrefetch } from "./components/BusPrefetch.js";
 import { Celebrations } from "./components/Celebrations.js";
 import { resumeFirstSteps } from "./components/FirstSteps.js";
@@ -12,18 +12,22 @@ import { type PageId, Settings } from "./components/Settings.js";
 import { Silos } from "./components/Silos.js";
 import { editorDraft } from "./components/TaskEditor.js";
 import { ToastProvider, useToast } from "./components/Toast.js";
-import { TextField } from "./components/ui/field.js";
 import { Week } from "./components/Week.js";
 import { WeeklyPlan } from "./components/WeeklyPlan.js";
+import { DevLogin } from "./DevLogin.js";
 import { demoKind, isTestDemo, setDemoKind } from "./demoPruebas.js";
 import { localDev } from "./devAuth.js";
 import { clearDrafts, dropStaleDrafts, setDraftScope, settingsToRestore } from "./drafts.js";
 import { loginProblem } from "./friendly.js";
+import { InviteGate } from "./InviteGate.js";
 import type { AppData } from "./model.js";
 import { clearLocal } from "./offline.js";
 import { disablePush } from "./push.js";
 import { signInWithGoogle, supabase } from "./remote.js";
 import { loadDemo, resetDemo, StoreProvider, useStore } from "./store.js";
+
+export { DevLogin } from "./DevLogin.js";
+export { InviteGate } from "./InviteGate.js";
 
 type Tab = "week" | "silos" | "inbox";
 
@@ -227,69 +231,6 @@ export function Shell({
 }
 
 /**
- * Development only: signs in with the local test account (supabase/seed.sql). Shown
- * when the app runs with `npm run dev` against the local Supabase, never in a build.
- */
-export function DevLogin({ client }: { client: SupabaseClient }) {
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  return (
-    <form
-      className="dev-login"
-      aria-label="Cuenta de prueba local"
-      onSubmit={(e) => {
-        e.preventDefault();
-        setBusy(true);
-        setError(null);
-        void client.auth
-          .signInWithPassword({ email: email.trim(), password })
-          .then(({ error: e }) => {
-            if (e) setError("Email o contraseña incorrectos. Están en supabase/seed.sql.");
-          })
-          .catch(() => {
-            setError("No se pudo llegar al Supabase local. ¿Corre `supabase start`?");
-          })
-          .finally(() => {
-            setBusy(false);
-          });
-      }}
-    >
-      <p className="meta">Solo en desarrollo: cuenta de prueba local</p>
-      <TextField
-        label="Email"
-        type="email"
-        autoComplete="username"
-        value={email}
-        onChange={(e) => {
-          setEmail(e.target.value);
-        }}
-        required
-      />
-      <TextField
-        label="Contraseña"
-        type="password"
-        autoComplete="current-password"
-        value={password}
-        onChange={(e) => {
-          setPassword(e.target.value);
-        }}
-        required
-      />
-      {error && (
-        <p className="meta" role="alert">
-          {error}
-        </p>
-      )}
-      <button type="submit" className="btn" disabled={busy}>
-        {busy ? "Entrando…" : "Entrar con la cuenta de prueba"}
-      </button>
-    </form>
-  );
-}
-
-/**
  * Starts the demo of the kind asked for. Changing kind starts that demo from its own data
  * (the stored copy belongs to the other one); asking for the one already on keeps its progress.
  */
@@ -378,82 +319,6 @@ function Login({
   );
 }
 
-/**
- * Invitation only: an account not on the owner's list sees why, instead of an empty
- * app. Invited accounts never wait for the answer; when it cannot be had (offline),
- * the app opens as usual and the database still keeps others' data out.
- */
-export function InviteGate({
-  client,
-  session,
-  onSignOut,
-  children,
-}: {
-  client: SupabaseClient;
-  session: Session;
-  onSignOut: () => void;
-  children: React.ReactNode;
-}) {
-  const [blocked, setBlocked] = useState(false);
-  const uid = session.user?.id;
-  // Only the latest question's answer counts: an older one arriving late is ignored.
-  const latest = useRef(0);
-  /** Asks whether this account is invited; returns a cancel for effects. */
-  const check = useCallback(() => {
-    let cancelled = false;
-    const asked = ++latest.current;
-    void Promise.resolve()
-      .then(() => client.rpc("my_access"))
-      .then(({ data, error }) => {
-        const invited = (data as { invited?: boolean } | null)?.invited;
-        if (cancelled || asked !== latest.current) return;
-        if (!error && typeof invited === "boolean") setBlocked(!invited);
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, [client]);
-  // Asked for each account signed in, and again on coming back to the app: an
-  // invitation given or taken away meanwhile shows up.
-  useEffect(() => (uid ? check() : undefined), [check, uid]);
-  // The database refused the account for lack of access: asked again at once.
-  useEffect(() => {
-    const lost = () => void check();
-    window.addEventListener(ACCESS_LOST, lost);
-    return () => {
-      window.removeEventListener(ACCESS_LOST, lost);
-    };
-  }, [check]);
-  useEffect(() => {
-    const again = () => {
-      if (document.visibilityState === "visible") check();
-    };
-    document.addEventListener("visibilitychange", again);
-    return () => {
-      document.removeEventListener("visibilitychange", again);
-    };
-  }, [check]);
-  if (!blocked) return <>{children}</>;
-  return (
-    <main className="login">
-      <img src="/icon-192.png" alt="" />
-      <h1>critiCal</h1>
-      <p>Esta app es por invitación.</p>
-      <p className="meta">
-        {session.user?.email ? `${session.user.email} no está invitado. ` : ""}Pedile a quien te
-        pasó la app que te agregue.
-      </p>
-      <button type="button" className="btn primary" onClick={() => void check()}>
-        Volver a probar
-      </button>
-      <button type="button" className="btn" onClick={onSignOut}>
-        Salir
-      </button>
-    </main>
-  );
-}
-
 /** Signed-in mode when Supabase is configured and there is a session. */
 function useSession(client: SupabaseClient | null): Session | null | undefined {
   const [session, setSession] = useState<Session | null | undefined>(client ? undefined : null);
@@ -472,13 +337,8 @@ function useSession(client: SupabaseClient | null): Session | null | undefined {
   return session;
 }
 
-export function App({
-  fixedNow,
-  initial,
-}: {
-  fixedNow?: number;
-  initial?: (now: number) => AppData;
-} = {}) {
+/** The sign-in screen or the demo, remembered on this device. */
+function useMode() {
   const [mode, setMode] = useState<"login" | "demo">(() => {
     if (demoFromUrl()) return "demo";
     try {
@@ -487,18 +347,6 @@ export function App({
       return "login";
     }
   });
-  const [key, setKey] = useState(0);
-  /** What the address said about a sign-in that failed (an expired link, a refused permission). */
-  const [problem] = useState(() => signInProblemFromUrl());
-  /** The demo as it was before «Reiniciar demo», while that can still be undone. */
-  const [restored, setRestored] = useState<AppData | null>(null);
-  const [before, setBefore] = useState<AppData | null>(null);
-  const client = initial ? null : supabase;
-  const session = useSession(client);
-  // Drafts are of this device and of the account (the demos have their own): another account
-  // signing in finds its own, never the last one's.
-  const uid = session?.user?.id;
-  setDraftScope(client && uid ? uid : "demo");
   const remember = (m: "login" | "demo") => {
     try {
       globalThis.localStorage?.setItem("critical.mode", m);
@@ -508,55 +356,48 @@ export function App({
     setMode(m);
   };
 
-  if (client && session === undefined) return <main className="login" />;
-  if (client && session) {
-    const signOut = () => {
-      // Nothing of this account stays on the device.
-      // Unsubscribe first, while the session can still delete the device's row.
-      // Bounded: a stalled request must not keep the account signed in.
-      const unsubscribe = disablePush(client).catch(() => undefined);
-      const timeout = new Promise((resolve) => setTimeout(resolve, 3000));
-      void Promise.race([unsubscribe, timeout])
-        .then(() => clearLocal())
-        .then(clearDrafts)
-        .then(async () => {
-          // Global revocation needs the network; offline, the device still signs out.
-          const { error } = await client.auth.signOut();
-          if (error) await client.auth.signOut({ scope: "local" });
-        });
-    };
-    return (
-      // Another account signing in starts from scratch: nothing of the previous one
-      // (its data, its invitation list) stays on screen.
-      <InviteGate
-        key={session.user?.id ?? "me"}
-        client={client}
-        session={session}
-        onSignOut={signOut}
-      >
-        <Connected client={client} session={session}>
-          <Shell onSignOut={signOut} />
-        </Connected>
-      </InviteGate>
-    );
-  }
-  if (mode === "login") {
-    return (
-      <Login
-        onDemo={() => {
-          startDemo("ejemplo");
-          remember("demo");
-        }}
-        onTestDemo={() => {
-          startDemo("pruebas");
-          remember("demo");
-        }}
-        onGoogle={client ? () => void signInWithGoogle(client) : undefined}
-        dev={client && localDev ? <DevLogin client={client} /> : undefined}
-        problem={problem}
-      />
-    );
-  }
+  return [mode, remember] as const;
+}
+
+/** Signs out of the account and leaves nothing of it on the device. */
+function signOutOf(client: SupabaseClient): void {
+  // Nothing of this account stays on the device.
+  // Unsubscribe first, while the session can still delete the device's row.
+  // Bounded: a stalled request must not keep the account signed in.
+  const unsubscribe = disablePush(client).catch(() => undefined);
+  const timeout = new Promise((resolve) => setTimeout(resolve, 3000));
+  void Promise.race([unsubscribe, timeout])
+    .then(() => clearLocal())
+    .then(clearDrafts)
+    .then(async () => {
+      // Global revocation needs the network; offline, the device still signs out.
+      const { error } = await client.auth.signOut();
+      if (error) await client.auth.signOut({ scope: "local" });
+    });
+}
+
+/** What «Reiniciar demo» and its undo keep, also while the demo is left for the login screen. */
+function useDemoReset() {
+  const [key, setKey] = useState(0);
+  /** The demo as it was before «Reiniciar demo», while that can still be undone. */
+  const [restored, setRestored] = useState<AppData | null>(null);
+  const [before, setBefore] = useState<AppData | null>(null);
+  return { key, setKey, restored, setRestored, before, setBefore };
+}
+
+/** The demo, with «Reiniciar demo» and its undo. */
+function Demo({
+  initial,
+  fixedNow,
+  onLeave,
+  reset,
+}: {
+  initial?: (now: number) => AppData;
+  fixedNow?: number;
+  onLeave: () => void;
+  reset: ReturnType<typeof useDemoReset>;
+}) {
+  const { key, setKey, restored, setRestored, before, setBefore } = reset;
   return (
     <StoreProvider
       key={key}
@@ -586,9 +427,96 @@ export function App({
         }
         onSignOut={() => {
           clearDrafts();
-          remember("login");
+          onLeave();
         }}
       />
     </StoreProvider>
+  );
+}
+
+/** The app of a signed-in account. */
+function AccountApp({ client, session }: { client: SupabaseClient; session: Session }) {
+  const signOut = () => signOutOf(client);
+  return (
+    // Another account signing in starts from scratch: nothing of the previous one
+    // (its data, its invitation list) stays on screen.
+    <InviteGate
+      key={session.user?.id ?? "me"}
+      client={client}
+      session={session}
+      onSignOut={signOut}
+    >
+      <Connected client={client} session={session}>
+        <Shell onSignOut={signOut} />
+      </Connected>
+    </InviteGate>
+  );
+}
+
+function SignIn({
+  client,
+  problem,
+  onDemo,
+}: {
+  client: SupabaseClient | null;
+  problem: ReturnType<typeof signInProblemFromUrl>;
+  onDemo: () => void;
+}) {
+  return (
+    <Login
+      onDemo={() => {
+        startDemo("ejemplo");
+        onDemo();
+      }}
+      onTestDemo={() => {
+        startDemo("pruebas");
+        onDemo();
+      }}
+      onGoogle={client ? () => void signInWithGoogle(client) : undefined}
+      dev={client && localDev ? <DevLogin client={client} /> : undefined}
+      problem={problem}
+    />
+  );
+}
+
+export function App({
+  fixedNow,
+  initial,
+}: {
+  fixedNow?: number;
+  initial?: (now: number) => AppData;
+} = {}) {
+  const [mode, remember] = useMode();
+  const reset = useDemoReset();
+  /** What the address said about a sign-in that failed (an expired link, a refused permission). */
+  const [problem] = useState(() => signInProblemFromUrl());
+  const client = initial ? null : supabase;
+  const session = useSession(client);
+  // Drafts are of this device and of the account (the demos have their own): another account
+  // signing in finds its own, never the last one's.
+  const uid = session?.user?.id;
+  setDraftScope(client && uid ? uid : "demo");
+  if (client && session === undefined) return <main className="login" />;
+  if (client && session) return <AccountApp client={client} session={session} />;
+  if (mode === "login") {
+    return (
+      <SignIn
+        client={client}
+        problem={problem}
+        onDemo={() => {
+          remember("demo");
+        }}
+      />
+    );
+  }
+  return (
+    <Demo
+      reset={reset}
+      initial={initial}
+      fixedNow={fixedNow}
+      onLeave={() => {
+        remember("login");
+      }}
+    />
   );
 }

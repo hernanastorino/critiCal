@@ -54,7 +54,7 @@ function RepartirSheet({ task: given, initial, proposal, onAccept, onClose }: Re
   );
   const [start] = useState(() => openSheet(initial ?? task, done));
   const [s, setS] = useState<Sheet>(start);
-  const [typing, setTyping] = useState<"total" | string | null>(null);
+  const [typing, setTyping] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
   const dirty = JSON.stringify(s) !== JSON.stringify(start);
   const askClose = () => {

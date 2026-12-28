@@ -21,8 +21,8 @@ const rowIds = (d: AppData): unknown[] => [
 export const needsNewIds = (d: AppData, account: string): boolean =>
   d.owner !== account || !rowIds(d).every(isUuid);
 
-/** `d` with a new id for every row and every reference between them rewritten. */
-export function withNewIds(d: AppData, fresh: () => string = newId): AppData {
+/** Gives `d`'s rows their new ids, and rewrites what refers to them. */
+function rewriters(d: AppData, fresh: () => string) {
   const made = new Map<string, string>();
   const id = (old: string): string => {
     const known = made.get(old);
@@ -47,8 +47,6 @@ export function withNewIds(d: AppData, fresh: () => string = newId): AppData {
     const task = old.slice(0, at);
     return at > 0 && taskIds.has(task) ? `${id(task)}${old.slice(at)}` : old;
   };
-  const rekey = <T>(r: Record<string, T> | undefined) =>
-    r && Object.fromEntries(Object.entries(r).map(([k, v]) => [id(k), v]));
   const task = (t: AppTask): AppTask => ({
     ...t,
     id: id(t.id),
@@ -66,7 +64,15 @@ export function withNewIds(d: AppData, fresh: () => string = newId): AppData {
     plan: p.plan.map(placed),
     conflicts: p.conflicts.map(block),
   });
-  const decision = (a: AppliedDecision): AppliedDecision => ({
+  return { id, block, task, placed, proposal };
+}
+
+type Rewrite = ReturnType<typeof rewriters>;
+
+function rekeyDecision(a: AppliedDecision, { id, block, task }: Rewrite): AppliedDecision {
+  const rekey = <T>(r: Record<string, T>) =>
+    Object.fromEntries(Object.entries(r).map(([k, v]) => [id(k), v]));
+  return {
     ...a,
     before: a.before.map(task),
     ...(a.dropped && { dropped: a.dropped.map(id) }),
@@ -76,7 +82,50 @@ export function withNewIds(d: AppData, fresh: () => string = newId): AppData {
     ...(a.skippedUnits && { skippedUnits: a.skippedUnits.map(id) }),
     ...(a.skipUntil && { skipUntil: rekey(a.skipUntil) }),
     ...(a.startAfter && { startAfter: rekey(a.startAfter) }),
-  });
+  };
+}
+
+/** The optional lists about places and trips, rewritten (only the ones the file has). */
+const rekeyTrips = (d: AppData, { id }: Rewrite) => ({
+  ...(d.places && { places: d.places.map((p) => ({ ...p, id: id(p.id) })) }),
+  ...(d.mealRuns && {
+    mealRuns: d.mealRuns.map((r) => ({ ...r, placeId: r.placeId && id(r.placeId) })),
+  }),
+  ...(d.travelTimes && {
+    travelTimes: d.travelTimes.map((t) => ({ ...t, from: id(t.from), to: id(t.to) })),
+  }),
+  ...(d.busRoutes && {
+    busRoutes: d.busRoutes.map((r) => ({
+      ...r,
+      from_place: id(r.from_place),
+      to_place: id(r.to_place),
+    })),
+  }),
+});
+
+/** The optional history of decisions, choices and plans, rewritten. */
+const rekeyHistory = (d: AppData, w: Rewrite) => ({
+  ...(d.applied && { applied: d.applied.map((a) => rekeyDecision(a, w)) }),
+  ...(d.subjectChoices && {
+    subjectChoices: d.subjectChoices.map((c) => ({ ...c, id: w.id(c.id) })),
+  }),
+  ...(d.routineSplits && {
+    routineSplits: d.routineSplits.map((r) => ({ routine: w.id(r.routine), from: w.id(r.from) })),
+  }),
+  ...(d.planHistory && {
+    planHistory: d.planHistory.map((v) => ({
+      ...v,
+      pins: v.pins.map(w.placed),
+      today: v.today.map(w.placed),
+      proposals: v.proposals.map(w.proposal),
+    })),
+  }),
+});
+
+/** `d` with a new id for every row and every reference between them rewritten. */
+export function withNewIds(d: AppData, fresh: () => string = newId): AppData {
+  const w = rewriters(d, fresh);
+  const { id, block, task, placed, proposal } = w;
   return {
     ...d,
     activities: d.activities.map((a) => ({ ...a, id: id(a.id) })),
@@ -91,34 +140,7 @@ export function withNewIds(d: AppData, fresh: () => string = newId): AppData {
     plan: d.plan.map(placed),
     proposals: d.proposals.map(proposal),
     ...(d.pins && { pins: d.pins.map(placed) }),
-    ...(d.places && { places: d.places.map((p) => ({ ...p, id: id(p.id) })) }),
-    ...(d.mealRuns && {
-      mealRuns: d.mealRuns.map((r) => ({ ...r, placeId: r.placeId && id(r.placeId) })),
-    }),
-    ...(d.travelTimes && {
-      travelTimes: d.travelTimes.map((t) => ({ ...t, from: id(t.from), to: id(t.to) })),
-    }),
-    ...(d.busRoutes && {
-      busRoutes: d.busRoutes.map((r) => ({
-        ...r,
-        from_place: id(r.from_place),
-        to_place: id(r.to_place),
-      })),
-    }),
-    ...(d.applied && { applied: d.applied.map(decision) }),
-    ...(d.subjectChoices && {
-      subjectChoices: d.subjectChoices.map((c) => ({ ...c, id: id(c.id) })),
-    }),
-    ...(d.routineSplits && {
-      routineSplits: d.routineSplits.map((r) => ({ routine: id(r.routine), from: id(r.from) })),
-    }),
-    ...(d.planHistory && {
-      planHistory: d.planHistory.map((v) => ({
-        ...v,
-        pins: v.pins.map(placed),
-        today: v.today.map(placed),
-        proposals: v.proposals.map(proposal),
-      })),
-    }),
+    ...rekeyTrips(d, w),
+    ...rekeyHistory(d, w),
   };
 }

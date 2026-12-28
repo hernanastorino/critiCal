@@ -123,12 +123,13 @@ export function Calendars() {
           </button>
         ) : (
           <form
-            onSubmit={async (e) => {
+            onSubmit={(e) => {
               e.preventDefault();
               setConnecting(true);
-              const r = await sync.connectICloud(appleId, appPassword);
-              setConnecting(false);
-              if (r.connected) setAppPassword("");
+              void sync.connectICloud(appleId, appPassword).then((r) => {
+                setConnecting(false);
+                if (r.connected) setAppPassword("");
+              });
             }}
           >
             <p className="meta">

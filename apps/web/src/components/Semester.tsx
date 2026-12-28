@@ -1,309 +1,51 @@
-import { useRef, useState } from "react";
-import { DEFAULTS } from "../calendars.js";
-import { useDraft } from "../drafts.js";
-import { addDays, localParts, zonedInstant } from "../engine.js";
-import { clipName, dayDate, parseHoursText } from "../format.js";
-import { holidaysBetween } from "../holidays.js";
-import { dateError, deadlineMaxYear, isBlank, stripInvisible, TITLE_MAX } from "../limits.js";
-import { type AppTask, newId, nextColor } from "../model.js";
 import { useStore } from "../store.js";
-import { hasClasses, sameName, subjectsOf } from "../subjects.js";
-import { isPastSubject, withoutPast } from "../subjectTerm.js";
-import { focusFirstInvalid, Problem, useFocusInvalid } from "./fields.js";
+import { hasClasses, subjectsOf } from "../subjects.js";
+import { withoutPast } from "../subjectTerm.js";
+import { useFocusInvalid } from "./fields.js";
 import { Section, useSectionOpen } from "./Section.js";
+import { datesFields, holidaysNote, useSemesterDates } from "./semesterDates.js";
+import { examFields, useExamDraft, useExamForm } from "./semesterExams.js";
+import { subjectFields, useSubjectCheck, useSubjectForm } from "./semesterSubjects.js";
 import { useToast } from "./Toast.js";
-import { Actions, FieldRow, SelectField, TextField } from "./ui/field.js";
 import { useTapOnce } from "./useTapOnce.js";
-
-/** The longest a semester may last: a year (an end typed with the wrong year says so). */
-const SEMESTER_MAX_DAYS = 366;
-
-/** A saved cuatrimestre leaves out dates before it starts or after it ends. */
-function outsideSemester(
-  date: string,
-  semester: { start: string; end: string } | undefined,
-): string | null {
-  if (!date || !semester?.start || !semester.end) return null;
-  return date < semester.start || date > semester.end
-    ? "Esa fecha cae fuera del cuatrimestre."
-    : null;
-}
 
 /** Inicio de cuatrimestre: dates, holidays in between, subjects and exams in one go. */
 export function Semester() {
   const { data, now, dispatch } = useStore();
   const tz = data.settings.timezone;
-  const today = localParts(tz, now).date;
-  const semester = data.preferences?.semester;
-  const [start, setStart, startSaved] = useDraft("semester:start", () => semester?.start ?? today);
-  const [end, setEnd, endSaved] = useDraft("semester:end", () => semester?.end ?? "");
-  const [subject, setSubject, , subjectDirty] = useDraft("semester:subject", () => "");
-  const [weekly, setWeekly, , weeklyDirty] = useDraft("semester:weekly", () => "");
-  const [typedExam, setExam, examSaved, examDirty] = useDraft("semester:exam", () => ({
-    activityId: "",
-    title: "Parcial",
-    date: "",
-  }));
+  const dates = useSemesterDates();
+  const subjectForm = useSubjectForm();
+  const examDraft = useExamDraft();
   const toast = useToast();
   const once = useTapOnce();
   // The calendar's titles are only worked out once its screen is on view.
   const open = useSectionOpen();
   // Dates are saved with their button; the rest is typed for a button below.
-  const unsaved =
-    start !== (semester?.start ?? today) ||
-    end !== (semester?.end ?? "") ||
-    subjectDirty ||
-    weeklyDirty ||
-    examDirty;
+  const unsaved = dates.unsaved || subjectForm.unsaved || examDraft[3];
   const holidaysOn = data.preferences?.holidaysOff !== false;
   // The parcial is for a materia of this cuatrimestre: the ones in «Anteriores» are not offered.
   const subjects = withoutPast(data, subjectsOf(data), now);
-  // A kept draft may name a materia that is gone since.
-  const exam = subjects.some((a) => a.id === typedExam.activityId)
-    ? typedExam
-    : { ...typedExam, activityId: "" };
-  // Both dates are needed: an empty start would mean "from year 0".
-  /** A date the browser holds but cannot read (31/02): its value is empty, though typed. */
-  const [unreal, setUnreal] = useState({ start: false, end: false });
-  const noDate = "Esa fecha no existe.";
-  /** A save was tried with something left empty: what is missing is said now. */
-  const [datesTried, setDatesTried] = useState(false);
-  const [examTried, setExamTried] = useState(false);
-  const [nameTried, setNameTried] = useState(false);
+  const examForm = useExamForm(examDraft, subjects);
   const askFocus = useFocusInvalid();
-  const startProblem =
-    (unreal.start ? noDate : dateError(start, now)) ??
-    (datesTried && !start ? "Poné la fecha de inicio." : null);
-  const endProblem =
-    (unreal.end ? noDate : dateError(end, now)) ??
-    (datesTried && !end ? "Poné la fecha en que termina." : null);
-  const examProblem =
-    dateError(exam.date, now) ??
-    (exam.date && exam.date < today ? "Esa fecha ya pasó." : null) ??
-    outsideSemester(exam.date, semester) ??
-    (examTried && !exam.date ? "Poné la fecha." : null);
-  const examTitleProblem =
-    isBlank(exam.title) && (exam.title !== "" || examTried) ? "Poné un título." : null;
-  const examSubjectProblem = examTried && !exam.activityId ? "Elegí una materia." : null;
-  const editExam = (patch: Partial<typeof exam>) => {
-    setExam({ ...exam, ...patch });
-    setExamTried(false);
-  };
-  const holidays =
-    start && end && end >= start && !startProblem && !endProblem ? holidaysBetween(start, end) : [];
+  const subjectCheck = useSubjectCheck(subjectForm);
 
   const prefs = (patch: Partial<NonNullable<typeof data.preferences>>) => {
     dispatch({ type: "preferences", preferences: { ...data.preferences, ...patch } });
-  };
-
-  const same = data.activities.find((a) => sameName(a.name, subject));
-  // A materia of an earlier cuatrimestre taken again: «Agregar» brings it back (SPEC §18).
-  const again = same && isPastSubject(data, same.id, now) ? same : undefined;
-  const repeated = !!same && !again;
-  const subjectField = useRef<HTMLInputElement>(null);
-  // Blank means no weekly silo; otherwise a figure of at most a whole week (as in Materias).
-  const hoursNum = parseHoursText(weekly);
-  const hoursOk = weekly.trim() === "" || (hoursNum >= 0 && hoursNum <= 168);
-  // Nothing readable in it (spaces, zero-width characters): said when typed or tried.
-  const nameProblem = isBlank(subject) && (subject !== "" || nameTried) ? "Poné un nombre." : null;
-  const backwards = !!start && !!end && end < start;
-  const tooLong =
-    !backwards &&
-    !startProblem &&
-    !endProblem &&
-    !!start &&
-    !!end &&
-    end > addDays(start, SEMESTER_MAX_DAYS);
-  // One day is not a cuatrimestre, and one already over plans nothing.
-  const tooShort = !backwards && !!start && !!end && !startProblem && !endProblem && end === start;
-  const ended = !backwards && !!end && !endProblem && end < today;
-  const rangeProblem = backwards
-    ? "«Termina» no puede ser anterior a «Empieza»."
-    : tooLong
-      ? "Un cuatrimestre dura como mucho 12 meses: revisá la fecha de «Termina»."
-      : tooShort
-        ? "Un cuatrimestre dura más de un día: «Termina» tiene que ser después de «Empieza»."
-        : ended
-          ? "Ese cuatrimestre ya terminó: poné una fecha de «Termina» de hoy en adelante."
-          : null;
-  const addSubject = (e: React.MouseEvent<HTMLButtonElement>) => {
-    // Two taps in the same instant add one materia, not two.
-    once(`subject:${subject}`, () => {
-      addSubjectNow(e);
-    });
-  };
-  const addSubjectNow = (e: React.MouseEvent<HTMLButtonElement>) => {
-    const name = stripInvisible(subject);
-    if (isBlank(name)) {
-      setNameTried(true);
-      askFocus(e.currentTarget);
-      return;
-    }
-    if (!hoursOk) {
-      focusFirstInvalid(e.currentTarget.closest(".card"));
-      return;
-    }
-    if (repeated) return;
-    if (again) {
-      const minutes = Math.round(parseHoursText(weekly) * 60);
-      dispatch({
-        type: "batch",
-        label: `volver a mostrar ${clipName(again.name, 24)}`,
-        actions: [
-          { type: "subjectShown", activityId: again.id, shown: true },
-          ...(weekly.trim()
-            ? [{ type: "weeklyStudy" as const, activityId: again.id, minutes }]
-            : []),
-        ],
-      });
-      setSubject("");
-      setWeekly("");
-      setNameTried(false);
-      toast.show(`${clipName(again.name)} volvió de Anteriores`);
-      subjectField.current?.focus();
-      return;
-    }
-    const activity = {
-      id: newId(),
-      name,
-      color: nextColor(data.activities),
-      academic: true,
-      kind: "materia" as const,
-      maxSessionMinutes: 120,
-      minBlockMinutes: 60,
-    };
-    const hoursPerWeek = parseHoursText(weekly);
-    if (hoursPerWeek > 0) {
-      // A weekly minimum is a weekly silo of one-hour sessions.
-      const task: AppTask = {
-        id: newId(),
-        activityId: activity.id,
-        title: `Estudio ${name}`,
-        study: true,
-        kind: "habit",
-        // The exact total: the plan reserves it, the last session shorter (5h30 = 5 × 1 h + 30 min).
-        estimateMinutes: Math.round(hoursPerWeek * 60),
-        minMinutes: Math.round(hoursPerWeek * 60),
-        sessionsPerWeek: Math.ceil(hoursPerWeek),
-        sessionMinutes: 60,
-        priority: 2,
-        status: "active",
-        units: [],
-      };
-      dispatch({ type: "saveTask", task, activity });
-    } else {
-      dispatch({ type: "saveActivity", activity });
-    }
-    setSubject("");
-    setWeekly("");
-    setNameTried(false);
-    toast.show(`${clipName(name)} agregada`);
-    // The button may be gone from under the keyboard: it goes back to the name field.
-    subjectField.current?.focus();
-  };
-
-  const addExam = (e: React.MouseEvent<HTMLButtonElement>) => {
-    // Two taps in the same instant add one entrega, not two.
-    once(`exam:${exam.activityId}:${exam.date}:${exam.title}`, () => {
-      addExamNow(e);
-    });
-  };
-  const addExamNow = (e: React.MouseEvent<HTMLButtonElement>) => {
-    if (!exam.activityId || !exam.date || isBlank(exam.title)) {
-      setExamTried(true);
-      askFocus(e.currentTarget);
-      return;
-    }
-    if (examProblem) {
-      askFocus(e.currentTarget);
-      return;
-    }
-    const d = DEFAULTS.parcial;
-    const task: AppTask = {
-      id: newId(),
-      activityId: exam.activityId,
-      title: exam.title.trim(),
-      kind: "deliverable",
-      // A parcial, examen or prueba gets spaced review; an entrega does not.
-      exam: /\b(parcial|examen|prueba|final)\b/i.test(exam.title) || undefined,
-      deadline: zonedInstant(tz, exam.date, 8 * 60),
-      estimateMinutes: d.estimate,
-      minMinutes: d.min,
-      priority: d.priority,
-      status: "active",
-      units: [],
-    };
-    dispatch({ type: "saveTask", task });
-    examSaved({ ...exam, date: "" });
-    // Saved as asked, but said (as in the task editor): a deadline already over gets no time.
-    toast.show(
-      task.deadline !== undefined && task.deadline <= now
-        ? `«${clipName(task.title)}» quedó con la fecha ya vencida: el plan no le reserva tiempo.`
-        : `${clipName(task.title)} agregado`,
-    );
   };
 
   return (
     <Section>
       {open && (
         <>
-          <FieldRow>
-            <TextField
-              label="Empieza"
-              type="date"
-              value={start}
-              min="2000-01-01"
-              max={`${deadlineMaxYear(now)}-12-31`}
-              invalid={!!startProblem}
-              errorId="semester-start-error"
-              onChange={(e) => {
-                setStart(e.target.value);
-                setDatesTried(false);
-                setUnreal((u) => ({ ...u, start: e.target.validity.badInput }));
-              }}
-            />
-            <TextField
-              label="Termina"
-              type="date"
-              value={end}
-              min="2000-01-01"
-              max={`${deadlineMaxYear(now)}-12-31`}
-              invalid={Boolean(rangeProblem) || Boolean(endProblem)}
-              errorId={endProblem ? "semester-end-date-error" : "semester-end-error"}
-              onChange={(e) => {
-                setEnd(e.target.value);
-                setDatesTried(false);
-                setUnreal((u) => ({ ...u, end: e.target.validity.badInput }));
-              }}
-            />
-          </FieldRow>
-          <Problem id="semester-start-error" text={startProblem} />
-          <Problem id="semester-end-date-error" text={endProblem} />
-          <Problem id="semester-end-error" text={rangeProblem} />
-          <Actions>
-            <button
-              type="button"
-              className="btn"
-              aria-disabled={rangeProblem || startProblem || endProblem ? true : undefined}
-              onClick={(e) => {
-                if (!start || !end) {
-                  setDatesTried(true);
-                  askFocus(e.currentTarget);
-                  return;
-                }
-                if (rangeProblem || startProblem || endProblem) {
-                  focusFirstInvalid(e.currentTarget.closest(".card"));
-                  return;
-                }
-                prefs({ semester: { start, end } });
-                startSaved(start);
-                endSaved(end);
-                toast.show("Fechas guardadas");
-              }}
-            >
-              Guardar fechas
-            </button>
-          </Actions>
+          {datesFields(dates, {
+            now,
+            tz,
+            askFocus,
+            toast,
+            save: (start, end) => {
+              prefs({ semester: { start, end } });
+            },
+          })}
 
           <label className="check">
             <input
@@ -315,14 +57,7 @@ export function Semester() {
             />
             <span>Los feriados se planifican como domingo</span>
           </label>
-          {holidays.length > 0 && (
-            <p className="meta">
-              Feriados:{" "}
-              {holidays
-                .map((h) => `${dayDate(tz, zonedInstant(tz, h.date, 720))} ${h.name}`)
-                .join(" · ")}
-            </p>
-          )}
+          {holidaysNote(dates, tz)}
 
           <div className="title form-title">Materias</div>
           <p className="meta">{subjects.map((a) => a.name).join(", ") || "Todavía ninguna."}</p>
@@ -331,120 +66,17 @@ export function Semester() {
               ? "Las clases nuevas de tu calendario de clases aparecen en la Bandeja."
               : "Marcá tu calendario de clases como «Clases (materias)» en Calendarios para sumarlas solas."}
           </p>
-          <FieldRow>
-            <TextField
-              label="Materia"
-              grow={2}
-              inputRef={subjectField}
-              value={subject}
-              maxLength={60}
-              invalid={Boolean(nameProblem) || (repeated && subject.trim() !== "")}
-              errorId={nameProblem ? "semester-blank-error" : "semester-name-error"}
-              onChange={(e) => {
-                setSubject(e.target.value);
-                setNameTried(false);
-              }}
-              placeholder="Física II"
-            />
-            <TextField
-              label="Estudio semanal"
-              unit="h"
-              inputMode="text"
-              value={weekly}
-              invalid={!hoursOk}
-              errorId="semester-hours-error"
-              onChange={(e) => {
-                setWeekly(e.target.value);
-              }}
-            />
-          </FieldRow>
-          <Problem
-            id="semester-hours-error"
-            text={hoursOk ? null : "Poné horas de 0 a 168 (3, 3,5, 3h15 o 3:15)."}
-          />
-          <Problem id="semester-blank-error" text={nameProblem} />
-          <Problem
-            id="semester-name-error"
-            text={repeated && subject.trim() ? "Ya hay una materia o rutina con ese nombre." : null}
-          />
-          {again && subject.trim() && (
-            <p className="meta">
-              {clipName(again.name)} está en Anteriores: «Agregar materia» la vuelve a mostrar, con
-              lo que tenía.
-            </p>
-          )}
-          <Actions>
-            <button
-              type="button"
-              className="btn"
-              disabled={repeated}
-              aria-disabled={hoursOk ? undefined : true}
-              onClick={addSubject}
-            >
-              Agregar materia
-            </button>
-          </Actions>
+          {subjectFields(subjectForm, subjectCheck, {
+            data,
+            dispatch,
+            askFocus,
+            toast,
+            once,
+          })}
           {unsaved && <p className="meta unsaved">Cambios sin guardar</p>}
 
-          {subjects.length > 0 && (
-            <>
-              <div className="title form-title">Parciales y entregas</div>
-              <FieldRow>
-                <SelectField
-                  label="De la materia"
-                  value={exam.activityId}
-                  invalid={!!examSubjectProblem}
-                  errorId="semester-exam-subject-error"
-                  onChange={(e) => {
-                    editExam({ activityId: e.target.value });
-                  }}
-                >
-                  <option value="">Elegí…</option>
-                  {subjects.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.name}
-                    </option>
-                  ))}
-                </SelectField>
-                <TextField
-                  label="Qué"
-                  value={exam.title}
-                  maxLength={TITLE_MAX}
-                  invalid={!!examTitleProblem}
-                  errorId="semester-exam-title-error"
-                  onChange={(e) => {
-                    editExam({ title: e.target.value });
-                  }}
-                />
-                <TextField
-                  label="Fecha"
-                  wide
-                  type="date"
-                  value={exam.date}
-                  min="2000-01-01"
-                  max={`${deadlineMaxYear(now)}-12-31`}
-                  invalid={!!examProblem}
-                  errorId="semester-exam-error"
-                  onChange={(e) => {
-                    editExam({ date: e.target.value });
-                  }}
-                />
-              </FieldRow>
-              <Problem id="semester-exam-subject-error" text={examSubjectProblem} />
-              <Problem id="semester-exam-title-error" text={examTitleProblem} />
-              <Problem id="semester-exam-error" text={examProblem} />
-              <Actions>
-                <button
-                  type="button"
-                  className="btn"
-                  aria-disabled={examProblem || examTitleProblem ? true : undefined}
-                  onClick={addExam}
-                >
-                  Agregar
-                </button>
-              </Actions>
-            </>
-          )}
+          {subjects.length > 0 &&
+            examFields(examForm, subjects, { dispatch, askFocus, toast, once, tz, now })}
         </>
       )}
     </Section>

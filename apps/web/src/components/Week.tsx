@@ -2,45 +2,22 @@ import { type CSSProperties, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import { useSync } from "../Connected.js";
 import { isTentative, normalize, visibleEvents } from "../calendars.js";
 import { dropTarget, keyboardLanding, nearestFree } from "../drag.js";
-import {
-  addDays,
-  localParts,
-  type MealTime,
-  MINUTE,
-  overlaps,
-  type PlanBlock,
-  zonedInstant,
-} from "../engine.js";
-import {
-  clipName,
-  dayAndTime,
-  dayRange,
-  hhmmToMinutes,
-  hours,
-  minutesToHhmm,
-  time,
-  weekdayShort,
-} from "../format.js";
-import { RELEASED_TOAST, routineWeekText } from "../friendly.js";
+import { addDays, localParts, MINUTE, overlaps, type PlanBlock, zonedInstant } from "../engine.js";
+import { dayRange, hours, time, weekdayShort } from "../format.js";
+import { RELEASED_TOAST } from "../friendly.js";
 import { importToUndo, takeBackImport, undoImportExtras } from "../importUndo.js";
 import { lanes } from "../lanes.js";
 import { deadlineMaxYear } from "../limits.js";
-import type { AppData, AppEvent, PlanVersion } from "../model.js";
+import type { AppData, PlanVersion } from "../model.js";
 import { type MoveBounds, moveBounds, moveRefusal, pinRefusal } from "../moveBounds.js";
 import {
-  eventsUnder,
   isPinned,
-  MEAL_NAMES,
   mealOutOfOrder,
   mealOverPin,
-  mealsDuring,
   mealTimes,
   onFixedOrTrip,
   pinId,
-  progress,
-  shownTotal,
   sleptBlockIds,
-  standingCheckIns,
   travelIntervals,
   wakingDay,
   weekDates,
@@ -49,8 +26,8 @@ import { blockRuns } from "../runs.js";
 import { useStore } from "../store.js";
 import { subjectFor } from "../subjects.js";
 import { BlockSheet } from "./BlockSheet.js";
+import { BubbleCard } from "./BubbleCard.js";
 import { SyncDot } from "./Calendars.js";
-import { EventTrip, PlaceClash } from "./EventTrip.js";
 import { FirstSteps } from "./FirstSteps.js";
 import {
   CheckIcon,
@@ -59,17 +36,28 @@ import {
   CriticalIcon,
   EditIcon,
   GearIcon,
-  Marks,
   RepeatIcon,
   ReplanIcon,
   UndoIcon,
 } from "./icons.js";
-import { useModal } from "./modal.js";
+import { MealCard } from "./MealCard.js";
 import type { PageId } from "./Settings.js";
 import { useToast } from "./Toast.js";
-import { FieldRow, TextField } from "./ui/field.js";
 import { useEditEscape } from "./useEditEscape.js";
 import { useSwipe } from "./useSwipe.js";
+import { Loupe } from "./weekLoupe.js";
+import {
+  awakeSaid,
+  type Bubble,
+  clock,
+  type Item,
+  MEAL_ORDER_SAID,
+  type MealBubble,
+  mealKey,
+  mealName,
+} from "./weekShared.js";
+
+export { type Item, MEAL_ORDER_SAID } from "./weekShared.js";
 
 /**
  * The plan's blocks as the week draws them: those of one activity that touch are one pill,
@@ -100,47 +88,11 @@ function planItems(plan: PlanBlock[], editing: boolean, now: number, slept: Set<
   });
 }
 
-export type Item =
-  | {
-      kind: "block";
-      id: string;
-      start: number;
-      end: number;
-      block: PlanBlock;
-      /** Blocks of one activity that touch, drawn as one pill (the first is `block`). */
-      run?: PlanBlock[];
-    }
-  | { kind: "event"; id: string; start: number; end: number; event: AppEvent };
-
-interface Bubble {
-  item: Item;
-  x: number;
-  y: number;
-}
-
-/** A meal that the plan placed, as tapped on the calendar. */
-interface MealBubble {
-  meal: MealTime & { at: { start: number; end: number } };
-  x: number;
-  y: number;
-  /** A meal skipped for that day, shown faint: its card offers to bring it back. */
-  skipped?: boolean;
-}
-
-const mealName = (m: MealTime) => (m.kind ? MEAL_NAMES[m.kind] : "Comida");
-const mealKey = (m: MealTime) => `meal:${m.date}:${m.kind ?? m.preferred.start}`;
-
 const DAY_MS = 86_400_000;
 /** Said when a meal is moved before the previous one or after the next: it goes back. */
 /** The one text for anything that is already over: an hour, a day, a block, a meal. */
 const PAST_SAID = "Eso ya pasó.";
 const UNDERWAY_SAID = "Ahí está lo que estás haciendo ahora.";
-export const MEAL_ORDER_SAID = "Va antes o después de otra comida: la comida vuelve a su lugar";
-
-/** A meal of `length` minutes goes whole between waking up and bedtime. */
-const awakeSaid = ({ wake, bed }: { wake: number; bed: number }, length: number) =>
-  `Elegí una hora entre las ${minutesToHhmm(wake)} y las ${minutesToHhmm(bed - length)}, cuando estás despierto.`;
-
 /** Hold this long on a block to start dragging it outside edit mode. */
 const LONG_PRESS_MS = 400;
 /** How long the replan button shows its tick. */
@@ -191,12 +143,6 @@ function changedWeek(
   }
   return days.sort()[0] ?? null;
 }
-
-/** Minute of day as the axis writes it: "14" on the hour, "14:30" otherwise. */
-const clock = (m: number) => {
-  const h = Math.floor(m / 60) % 24;
-  return m % 60 === 0 ? `${h}` : `${h}:${String(m % 60).padStart(2, "0")}`;
-};
 
 /** The first word of a title, drawn inside a tall block in the Liquid Glass look (glass.css). */
 export function shortTitle(title: string): string {
@@ -674,7 +620,11 @@ export function Week({
   const dayGaps = (date: string, lane: Map<string, { col: number; cols: number }>) => {
     const top = zonedInstant(tz, date, startMin);
     const bottom = zonedInstant(tz, date, endMin);
-    type Span = { key: string; start: number; end: number };
+    interface Span {
+      key: string;
+      start: number;
+      end: number;
+    }
     // One list per lane, sorted by start: the blocks of a lane never overlap in time.
     const byLane = new Map<string, { col: number; cols: number; spans: Span[] }>();
     const add = (key: string, at: { start: number; end: number }) => {
@@ -824,19 +774,45 @@ export function Week({
   };
 
   /** Pins `b` where an arrow key takes it, keeping what a drop respects; says why when it cannot. */
+  /** Why a block cannot go to `start` of `day` at all: gone, or off the screen. */
+  const outOfView = (day: string, start: number) => {
+    if (day < today) return PAST_SAID;
+    if (!dates.includes(day)) return "Fuera de la semana que se ve";
+    return start <= now ? PAST_SAID : null;
+  };
+
+  /**
+   * Why no slot is left: the same search without the hour gone, and without the block under
+   * way, says which of the two it is.
+   */
+  const noSlotSaid = (
+    b: PlanBlock,
+    day: string,
+    at: { target: number; minutes: number; latest: number; sameDay: boolean },
+    busy: ReturnType<typeof landingLimits>["busy"],
+    byHour: ReturnType<typeof landingLimits>["byHour"],
+  ) => {
+    const fits = (taken: typeof busy) =>
+      keyboardLanding(
+        at.target,
+        at.minutes,
+        taken,
+        data.settings.slotMinutes,
+        byHour.grid,
+        at.latest,
+        at.sameDay,
+        (m) => !mealOverPin(data, now, b, zonedInstant(tz, day, m)),
+      ) !== null;
+    if (!fits(byHour.busy)) return "Ahí hay algo fijo o una comida y no queda un hueco libre";
+    return fits(busy) ? PAST_SAID : UNDERWAY_SAID;
+  };
+
   const keyMove = (b: PlanBlock, step: number) => {
     const start = b.start + step;
     const day = localParts(tz, start).date;
-    if (day < today) {
-      refuse(PAST_SAID);
-      return;
-    }
-    if (!dates.includes(day)) {
-      refuse("Fuera de la semana que se ve");
-      return;
-    }
-    if (start <= now) {
-      refuse(PAST_SAID);
+    const out = outOfView(day, start);
+    if (out) {
+      refuse(out);
       return;
     }
     const minutes = (b.end - b.start) / MINUTE;
@@ -865,28 +841,10 @@ export function Week({
       (m) => !mealOverPin(data, now, b, zonedInstant(tz, day, m)),
     );
     if (minute === null) {
-      const why = moveRefusal(bounds, target, minutes);
-      if (why) {
-        refuse(why);
-        return;
-      }
-      // The same search without the hour gone, and without the block under way: which one is it?
-      const fits = (taken: typeof busy) =>
-        keyboardLanding(
-          target,
-          minutes,
-          taken,
-          data.settings.slotMinutes,
-          byHour.grid,
-          latest,
-          sameDay,
-          (m) => !mealOverPin(data, now, b, zonedInstant(tz, day, m)),
-        ) !== null;
-      if (!fits(byHour.busy)) {
-        refuse("Ahí hay algo fijo o una comida y no queda un hueco libre");
-        return;
-      }
-      refuse(fits(busy) ? PAST_SAID : UNDERWAY_SAID);
+      refuse(
+        moveRefusal(bounds, target, minutes) ??
+          noSlotSaid(b, day, { target, minutes, latest, sameDay }, busy, byHour),
+      );
       return;
     }
     const at = zonedInstant(tz, day, minute);
@@ -1156,7 +1114,9 @@ export function Week({
             className="icon-btn"
             aria-label="Semana anterior"
             aria-disabled={inRange(offset - 1) ? undefined : true}
-            onClick={() => inRange(offset - 1) && setOffset(offset - 1)}
+            onClick={() => {
+              if (inRange(offset - 1)) setOffset(offset - 1);
+            }}
           >
             <ChevronLeft />
           </button>
@@ -1192,7 +1152,9 @@ export function Week({
             className="icon-btn"
             aria-label="Semana siguiente"
             aria-disabled={inRange(offset + 1) ? undefined : true}
-            onClick={() => inRange(offset + 1) && setOffset(offset + 1)}
+            onClick={() => {
+              if (inRange(offset + 1)) setOffset(offset + 1);
+            }}
           >
             <ChevronRight />
           </button>
@@ -1881,556 +1843,10 @@ function yearsOf(week: string[], thisYear: string): string {
   return startYear === endYear ? (endYear as string) : `${startYear}–${endYear}`;
 }
 
-/** Minutes shown above and below the dragged block in the loupe. */
-const LOUPE_MARGIN = 90;
-const LOUPE_HEIGHT = 150;
-const LOUPE_WIDTH = 180;
-
-/**
- * A magnified slice of the landing day that floats above the finger, so the
- * target is readable even though the finger covers the block.
- */
-function Loupe(props: {
-  x: number;
-  y: number;
-  date: string;
-  minute: number;
-  minutes: number;
-  color: string;
-  items: Item[];
-  meals: MealBubble["meal"][];
-  colorOf: (b: PlanBlock) => string;
-}) {
-  const { data } = useStore();
-  const tz = data.settings.timezone;
-  const { date, minute, minutes } = props;
-  const from = minute - LOUPE_MARGIN;
-  const to = minute + minutes + LOUPE_MARGIN;
-  const midnight = zonedInstant(tz, date, 0);
-  const y = (m: number) => ((m - from) / (to - from)) * LOUPE_HEIGHT;
-  const box = (start: number, end: number) => {
-    const s = Math.max(start, from);
-    const e = Math.min(end, to);
-    return e > s ? { top: y(s), height: y(e) - y(s) } : null;
-  };
-  const hoursIn = [];
-  for (let h = Math.ceil(from / 60); h * 60 < to; h++) hoursIn.push(h * 60);
-  const left = Math.min(
-    Math.max(props.x - LOUPE_WIDTH / 2, 8),
-    window.innerWidth - LOUPE_WIDTH - 8,
-  );
-  const above = props.y - LOUPE_HEIGHT - 70;
-  const start = midnight + minute * MINUTE;
-  return (
-    <div
-      className="loupe"
-      role="status"
-      style={{ left, top: above > 8 ? above : props.y + 40, width: LOUPE_WIDTH }}
-    >
-      <div className="loupe-head">
-        {weekdayShort(tz, start)} {Number(date.slice(8))} · {time(tz, start)}–
-        {time(tz, start + minutes * MINUTE)}
-      </div>
-      <div className="loupe-body" style={{ height: LOUPE_HEIGHT }}>
-        {hoursIn.map((m) => (
-          <div key={m} className="loupe-hour" style={{ top: y(m) }}>
-            <span>{clock(m)}</span>
-          </div>
-        ))}
-        {props.meals.map((m) => {
-          const b = box((m.at.start - midnight) / MINUTE, (m.at.end - midnight) / MINUTE);
-          return (
-            b && (
-              <div key={mealKey(m)} className="loupe-item meal" style={b}>
-                {mealName(m)}
-              </div>
-            )
-          );
-        })}
-        {props.items.map((i) => {
-          const b = box((i.start - midnight) / MINUTE, (i.end - midnight) / MINUTE);
-          if (!b) return null;
-          return i.kind === "event" ? (
-            <div key={i.id} className={`loupe-item fixed${i.event.busy ? "" : " free"}`} style={b}>
-              {i.event.title}
-            </div>
-          ) : (
-            <div
-              key={i.id}
-              className="loupe-item planned"
-              style={{ ...b, ["--c" as string]: props.colorOf(i.block) }}
-            />
-          );
-        })}
-        <div
-          className="loupe-item target"
-          style={{ ...box(minute, minute + minutes), ["--c" as string]: props.color }}
-        />
-      </div>
-    </div>
-  );
-}
-
-function BubbleCard({
-  bubble,
-  onOpen,
-  onRelease,
-  onPin,
-  onPinRun,
-  onClose,
-}: {
-  bubble: Bubble;
-  onClose: () => void;
-  onOpen: () => void;
-  onRelease: (blockId: string) => void;
-  onPin: (block: PlanBlock) => void;
-  /** «Fijar acá» on a run: every block of it, where it is. */
-  onPinRun: (run: PlanBlock[]) => void;
-}) {
-  const { data, now, routineWeek } = useStore();
-  const tz = data.settings.timezone;
-  const { item } = bubble;
-  const left = Math.min(Math.max(16, bubble.x - 130), window.innerWidth - 276);
-  const top = cardTop(bubble.y, 150);
-
-  if (item.kind === "event") {
-    return (
-      <BubbleDialog
-        label={item.event.title}
-        onClose={onClose}
-        style={{ left, top, ["--c" as string]: "var(--ink-soft)" }}
-      >
-        <button type="button" className="bubble" onClick={onOpen}>
-          <h3>{item.event.title}</h3>
-          <p>
-            {dayAndTime(tz, item.start)} – {time(tz, item.end)}
-          </p>
-          {item.event.location && <p>{item.event.location}</p>}
-          <p className="more">Abrir evento ›</p>
-        </button>
-        <PlaceClash event={item.event} />
-        <EventMeals event={item.event} />
-        <EventTrip event={item.event} />
-      </BubbleDialog>
-    );
-  }
-  const b = item.block;
-  const task = data.tasks.find((t) => t.id === b.taskId);
-  const activity = data.activities.find((a) => a.id === b.activityId);
-  const p = progress(data, now).find((x) => x.task.id === b.taskId);
-  // A routine says what its week holds, the same as the Bandeja and Ajustes.
-  const routine = routineWeek(b.taskId, b.start);
-  // A run of blocks may mix tasks of the activity: all their names, the progress of a single one.
-  const titles = [
-    ...new Set(
-      (item.run ?? [b]).map((x) => data.tasks.find((t) => t.id === x.taskId)?.title ?? "Bloque"),
-    ),
-  ].join(" · ");
-  // Spaced review before an exam: the heading says so.
-  const heading = b.review ? `Repaso · ${titles}` : titles;
-  // Already registered: the sheet offers to correct it, not to mark how it went.
-  const answeredIds = new Set(standingCheckIns(data).map((c) => c.blockId));
-  const unanswered = (item.run ?? [b]).some((x) => !answeredIds.has(x.id));
-  return (
-    <BubbleDialog
-      label={heading}
-      onClose={onClose}
-      style={{ left, top, ["--c" as string]: activity?.color }}
-    >
-      <button type="button" className="bubble" onClick={onOpen}>
-        <h3>{heading}</h3>
-        <p>
-          {activity?.name} · {dayAndTime(tz, item.start)} – {time(tz, item.end)}
-          {item.run && ` · ${item.run.length} bloques seguidos`}
-        </p>
-        {p && titles === task?.title && (
-          <p>
-            {routine
-              ? routineWeekText(routine)
-              : `Faltan ${hours(p.remainingMinutes)} de ${hours(shownTotal(p))}`}
-            {b.level === "critical" && (
-              <>
-                {" "}
-                <span className="tag critical">crítico</span>
-              </>
-            )}
-            {b.level === "warn" && (
-              <>
-                {" "}
-                <span className="tag warn">justo</span>
-              </>
-            )}
-          </p>
-        )}
-        {(item.run ?? [b]).every((x) => sleptBlockIds(data).has(x.id)) && <p>No hecho · dormías</p>}
-        {isPinned(b) && item.start <= now && (
-          <p>
-            <Marks.pinned /> Fijado por vos
-          </p>
-        )}
-        <p className="more">
-          {item.end <= now && unanswered ? "Marcar cómo te fue ›" : "Ver detalle ›"}
-        </p>
-      </button>
-      {isPinned(b) && item.start > now && !item.run && (
-        <div className="bubble-pin">
-          <span>
-            <Marks.pinned /> Fijado por vos
-          </span>
-          <button
-            type="button"
-            className="btn small"
-            onClick={() => {
-              onRelease(b.id);
-            }}
-          >
-            Soltar
-          </button>
-        </div>
-      )}
-      {!isPinned(b) && item.start > now && !item.run && (
-        <div className="bubble-pin">
-          <span>Lo puso el plan</span>
-          <button
-            type="button"
-            className="btn small"
-            onClick={() => {
-              onPin(b);
-            }}
-          >
-            Fijar acá
-          </button>
-        </div>
-      )}
-      {item.run && item.start > now && !item.run.some(isPinned) && (
-        <div className="bubble-pin">
-          <span>Los puso el plan</span>
-          <button
-            type="button"
-            className="btn small"
-            onClick={() => {
-              if (item.run) onPinRun(item.run);
-            }}
-          >
-            Fijar acá
-          </button>
-        </div>
-      )}
-    </BubbleDialog>
-  );
-}
-
-/** Meal names by kind, read without a computed key. */
-const MEAL_LABELS = new Map(Object.entries(MEAL_NAMES));
-
-/**
- * The meals eaten during this event (not drawn while an event is at their time), each
- * with a way to show it again.
- */
-function EventMeals({ event }: { event: AppEvent }) {
-  const { data, now, dispatch } = useStore();
-  const meals = mealsDuring(data, event).filter((m) => m.at.end > now);
-  if (meals.length === 0) return null;
-  return (
-    <div>
-      {meals.map((m) => {
-        const name = MEAL_LABELS.get(m.kind) ?? "Comida";
-        const her = m.kind === "cena" || m.kind === "merienda";
-        return (
-          <div key={`${m.date}-${m.kind}`} className="bubble-pin">
-            <span>{name} durante este evento</span>
-            <button
-              type="button"
-              className="btn small"
-              aria-label={`Volver a mostrar ${name.toLowerCase()}`}
-              onClick={() => {
-                dispatch({
-                  type: "mealChoice",
-                  date: m.date,
-                  kind: m.kind,
-                  ...(m.start !== undefined ? { start: m.start } : {}),
-                  label: `volver a mostrar ${name.toLowerCase()}`,
-                });
-              }}
-            >
-              {her ? "Mostrarla" : "Mostrarlo"}
-            </button>
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
 /** The blocks of a day by start time, so a screen reader reads them in the order of the day. */
 function inReadingOrder(groups: (React.ReactElement | null)[][]) {
   return groups
     .flat()
     .filter((el): el is React.ReactElement<{ "data-at": number }> => el !== null)
     .sort((a, b) => a.props["data-at"] - b.props["data-at"]);
-}
-
-/** Where a bubble opened by a tap at `y` goes: below it, or above when it would reach the tab bar. */
-function cardTop(y: number, height: number) {
-  const room = window.innerHeight - 80 - height;
-  return Math.max(8, Math.min(y > window.innerHeight * 0.6 ? y - height : y + 14, room));
-}
-
-/**
- * The small window of a block, event or meal: a dialog. Focus goes into it, Escape closes it
- * and gives the focus back to what was tapped, and the rest of the screen is inert meanwhile.
- */
-function BubbleDialog({
-  label,
-  onClose,
-  style,
-  children,
-}: {
-  label: string;
-  onClose: () => void;
-  style: CSSProperties;
-  children: React.ReactNode;
-}) {
-  const ref = useRef<HTMLDivElement>(null);
-  useModal(ref, onClose);
-  return (
-    <div
-      ref={ref}
-      role="dialog"
-      aria-modal="true"
-      aria-label={label}
-      className="bubble-card"
-      // Where it sits is clamped in CSS, so a resize (a rotation) never pushes it off screen;
-      // the room left under it, minus the tab bar, is never below 10rem: a tall card scrolls inside.
-      style={
-        {
-          ...style,
-          "--bubble-top": `min(${Number(style.top ?? 0)}px, max(8px, calc(100dvh - 80px - 10rem)))`,
-          top: "var(--bubble-top)",
-          maxHeight: "calc(100dvh - var(--bubble-top) - 80px)",
-        } as CSSProperties
-      }
-    >
-      {children}
-    </div>
-  );
-}
-
-/**
- * A meal's time and why it is there; move it that day to any time, skip it that day
- * («Hoy no»), or go to where its usual time is set.
- */
-function MealCard({
-  bubble,
-  onClose,
-  onSettings,
-  onSaid,
-  onRestore,
-}: {
-  bubble: MealBubble;
-  /** Brings back a meal skipped for that day. */
-  onRestore: (meal: MealBubble["meal"]) => void;
-  onClose: () => void;
-  onSettings: () => void;
-  /** Tells what was done (the app offers its «Deshacer»); `at` is where the meal was. */
-  onSaid: (said: string, at?: number) => void;
-}) {
-  const { data, now, dispatch } = useStore();
-  const tz = data.settings.timezone;
-  const { meal } = bubble;
-  const past = meal.at.end <= now;
-  const kind = meal.kind;
-  const name = mealName(meal);
-  const [at, setAt] = useState(time(tz, meal.at.start));
-  const left = Math.min(Math.max(16, bubble.x - 130), window.innerWidth - 276);
-  const top = cardTop(bubble.y, 260);
-  // Within that day's waking hours, whole: a meal at 00:30 or one at 23:59 that runs
-  // past bedtime would fall off the calendar.
-  // As the planner sees that day: a holiday's routine, a late night's wake-up.
-  const { wake, bed } = wakingDay(data, now, meal.date);
-  const length = (meal.at.end - meal.at.start) / MINUTE;
-  // Minutes since that day's midnight: a time before waking up that still fits before
-  // bedtime is after midnight (00:30 in a day awake until 02:00 is 24:30).
-  const minuteOf = (hhmm: string) => {
-    const m = hhmmToMinutes(hhmm);
-    return m < wake && m + 1440 + length <= bed ? m + 1440 : m;
-  };
-  const [moveError, setMoveError] = useState<string | null>(null);
-  // The events at its time: it can be eaten during them, and then it is not drawn.
-  const under = eventsUnder(data, meal.at);
-  const underName =
-    under.length === 1 ? `«${clipName(under.at(0)?.title ?? "", 24)}»` : "esos eventos";
-  const today = meal.date === localParts(tz, now).date;
-  const dayWord = today ? "Hoy" : `El ${weekdayShort(tz, meal.at.start)}`;
-  const choose = (
-    choice: { start?: number; skip?: boolean; during?: { start: number; end: number } },
-    said: string,
-  ) => {
-    if (!kind) return;
-    const before = data.mealChoices?.find((c) => c.date === meal.date && c.kind === kind);
-    // Skipping a meal that was moved, or eating it during an event, keeps its time, to
-    // come back to it.
-    const kept = choice.skip || choice.during ? before?.start : undefined;
-    dispatch({
-      type: "mealChoice",
-      date: meal.date,
-      kind,
-      ...(kept !== undefined ? { start: kept } : {}),
-      ...choice,
-    });
-    onClose();
-    onSaid(said, meal.at.start);
-  };
-  if (bubble.skipped)
-    return (
-      <BubbleDialog
-        label={name}
-        onClose={onClose}
-        style={{ left, top, ["--c" as string]: "var(--meal)" }}
-      >
-        <div className="bubble">
-          <h3>{name}</h3>
-          <p>
-            {dayWord} no {name.toLowerCase()}
-          </p>
-          <div className="row">
-            <button
-              type="button"
-              className="btn small"
-              onClick={() => {
-                onClose();
-                onRestore(meal);
-              }}
-            >
-              Volver a ponerlo
-            </button>
-          </div>
-        </div>
-      </BubbleDialog>
-    );
-  return (
-    <BubbleDialog
-      label={name}
-      onClose={onClose}
-      style={{ left, top, ["--c" as string]: "var(--meal)" }}
-    >
-      <div className="bubble">
-        <h3>{name}</h3>
-        <p>
-          {dayAndTime(tz, meal.at.start)} – {time(tz, meal.at.end)}
-        </p>
-        {meal.chosen ? (
-          <p>La pusiste vos a esta hora, solo este día.</p>
-        ) : meal.overlapping ? (
-          <p>
-            No hay un rato libre cerca de las {time(tz, meal.preferred.start)}: quedó encima de lo
-            fijo. Dejala ahí o movela a cualquier hora.
-          </p>
-        ) : (
-          meal.at.start !== meal.preferred.start && (
-            <p>
-              Se corrió de las {time(tz, meal.preferred.start)}: a esa hora hay algo fijo o un
-              bloque fijado.
-            </p>
-          )
-        )}
-        {past && <p className="meta">Ya pasó: no se puede mover ni sacar.</p>}
-        {kind && !past && (
-          <>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (!at) return;
-                const start = minuteOf(at);
-                // The same time is no move.
-                if (zonedInstant(tz, meal.date, start) === meal.at.start) {
-                  onClose();
-                  return;
-                }
-                if (start < wake || start + length > bed) {
-                  setMoveError(awakeSaid({ wake, bed }, length));
-                  return;
-                }
-                if (mealOutOfOrder(data, now, meal.date, kind, start, length)) {
-                  setMoveError(MEAL_ORDER_SAID);
-                  return;
-                }
-                choose({ start }, `${name} a las ${at}, solo ese día`);
-              }}
-            >
-              <FieldRow>
-                <TextField
-                  label="Mover a"
-                  name={`Mover ${name.toLowerCase()} a`}
-                  type="time"
-                  className="time-field"
-                  value={at}
-                  invalid={!!moveError}
-                  onChange={(e) => {
-                    setAt(e.target.value);
-                    setMoveError(null);
-                  }}
-                />
-                <button type="submit" className="btn small" disabled={!at}>
-                  Mover
-                </button>
-              </FieldRow>
-            </form>
-            {moveError && (
-              <p className="meta" role="alert">
-                {moveError}
-              </p>
-            )}
-            <div className="row">
-              <button
-                type="button"
-                className="btn small"
-                onClick={() => {
-                  choose(
-                    { skip: true },
-                    `${dayWord} no ${name.toLowerCase()} · ${
-                      today ? "reacomodá hoy para usar ese rato" : "el plan usa ese rato"
-                    }`,
-                  );
-                }}
-              >
-                {dayWord} no {name.toLowerCase()}
-              </button>
-              {under.length > 0 && (
-                <button
-                  type="button"
-                  className="btn small"
-                  aria-label={`${name} durante ${underName}`}
-                  onClick={() => {
-                    const midnight = zonedInstant(tz, meal.date, 0);
-                    const minute = (t: number) => Math.round((t - midnight) / MINUTE);
-                    choose(
-                      { during: { start: minute(meal.at.start), end: minute(meal.at.end) } },
-                      `${name} durante ${underName} · vuelve si ese rato queda libre`,
-                    );
-                  }}
-                >
-                  Durante {underName}
-                </button>
-              )}
-              {meal.chosen && (
-                <button
-                  type="button"
-                  className="btn small"
-                  onClick={() => {
-                    choose({}, `${name} vuelve a su hora de siempre`);
-                  }}
-                >
-                  A su hora
-                </button>
-              )}
-            </div>
-          </>
-        )}
-        <button type="button" className="more link-btn" onClick={onSettings}>
-          Cambiar hora y duración de siempre ›
-        </button>
-      </div>
-    </BubbleDialog>
-  );
 }

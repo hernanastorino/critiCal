@@ -43,30 +43,47 @@ export async function accessToken(env: Env, refreshToken: string): Promise<strin
   return (await res.json()).access_token as string;
 }
 
+function send(token: string, path: string, init: RequestInit): Promise<Response> {
+  return fetch(`${GOOGLE}${path}`, {
+    ...init,
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+      ...init.headers,
+    },
+  });
+}
+
+/** Google's reason for a refusal, when the body names one. */
+const errorReason = (res: Response) =>
+  res
+    .json()
+    .then((b) => b?.error?.errors?.[0]?.reason as string | undefined)
+    .catch(() => undefined);
+
+/**
+ * A rate limit was refused before doing anything, so any call can go again; a 5xx
+ * may have done the work, so only calls safe to repeat (not a POST that creates).
+ */
+function retryable(status: number, reason: string | undefined, method: string | undefined) {
+  const rateLimited =
+    status === 429 ||
+    (status === 403 && /rateLimitExceeded|userRateLimitExceeded/.test(reason ?? ""));
+  return rateLimited || (status >= 500 && method !== "POST");
+}
+
+/** Deleting what is already gone is done. */
+const alreadyGone = (status: number, method: string | undefined) =>
+  status === 410 || (status === 404 && method === "DELETE");
+
 export async function google<T>(token: string, path: string, init: RequestInit = {}): Promise<T> {
   for (let attempt = 1; ; attempt++) {
-    const res = await fetch(`${GOOGLE}${path}`, {
-      ...init,
-      headers: {
-        Authorization: `Bearer ${token}`,
-        "Content-Type": "application/json",
-        ...init.headers,
-      },
-    });
-    // Deleting what is already gone is done.
-    const gone = res.status === 410 || (res.status === 404 && init.method === "DELETE");
+    const res = await send(token, path, init);
+    const gone = alreadyGone(res.status, init.method);
     if (res.ok || gone) return (res.status === 204 || gone ? {} : await res.json()) as T;
-    const reason = await res
-      .json()
-      .then((b) => b?.error?.errors?.[0]?.reason as string | undefined)
-      .catch(() => undefined);
-    // A rate limit was refused before doing anything, so any call can go again; a 5xx
-    // may have done the work, so only calls safe to repeat (not a POST that creates).
-    const rateLimited =
-      res.status === 429 ||
-      (res.status === 403 && /rateLimitExceeded|userRateLimitExceeded/.test(reason ?? ""));
-    const limited = rateLimited || (res.status >= 500 && init.method !== "POST");
-    if (!limited || attempt >= TRIES) throw new SyncError("google_api_error", res.status, reason);
+    const reason = await errorReason(res);
+    if (!retryable(res.status, reason, init.method) || attempt >= TRIES)
+      throw new SyncError("google_api_error", res.status, reason);
     await sleep(retryDelay.ms * 2 ** (attempt - 1));
   }
 }
@@ -89,7 +106,7 @@ export async function listEvents(
     });
     const page = await google<{ items: GoogleEvent[]; nextPageToken?: string }>(
       token,
-      `/calendars/${encodeURIComponent(calendarId)}/events?${q}`,
+      `/calendars/${encodeURIComponent(calendarId)}/events?${q.toString()}`,
     );
     out.push(...(page.items ?? []));
     pageToken = page.nextPageToken;
@@ -105,7 +122,7 @@ export async function listCalendars(token: string): Promise<CalendarListItem[]> 
     const q = new URLSearchParams({ maxResults: "250", ...(pageToken ? { pageToken } : {}) });
     const page = await google<{ items?: CalendarListItem[]; nextPageToken?: string }>(
       token,
-      `/users/me/calendarList?${q}`,
+      `/users/me/calendarList?${q.toString()}`,
     );
     out.push(...(page.items ?? []));
     pageToken = page.nextPageToken;

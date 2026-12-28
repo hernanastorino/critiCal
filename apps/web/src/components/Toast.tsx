@@ -56,7 +56,8 @@ export const UNDO_MS = 4000;
 const Ctx = createContext<ToastApi | null>(null);
 
 /** Outside a provider (a screen tested alone) notices go nowhere. */
-const quiet: ToastApi = { show: () => {}, clear: () => {}, current: null, setPinned: () => {} };
+const nothing = () => undefined;
+const quiet: ToastApi = { show: nothing, clear: nothing, current: null, setPinned: nothing };
 
 export const useToast = () => useContext(Ctx) ?? quiet;
 

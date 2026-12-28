@@ -31,6 +31,19 @@ const stack: Open[] = [];
 /** The inert value each element had before any sheet covered it. */
 const original = new Map<HTMLElement, boolean>();
 
+/** Whether a sibling on the way up stays reachable while `top` is open. */
+function staysReachable(c: Element, top: HTMLElement | undefined) {
+  if (c.classList.contains("scrim") && c.nextElementSibling === top) return true;
+  // The app's notices stay readable and tappable over a sheet (its «Deshacer», the «Entendido»
+  // of a save the database refused).
+  return ["snacks", "toasts", "notices"].some((k) => c.classList.contains(k));
+}
+
+function siblingsOf(n: Element): HTMLElement[] {
+  const all = n.parentElement ? [...n.parentElement.children] : [];
+  return all.filter((c): c is HTMLElement => c instanceof HTMLElement && c !== n);
+}
+
 /**
  * Everything but the top sheet is inert, and the rest is put back. The sheet may sit
  * inside another one (a silo's detail inside Ajustes), so this walks up from it to the
@@ -40,12 +53,8 @@ function cover() {
   const top = stack[stack.length - 1]?.sheet;
   const want = new Set<HTMLElement>();
   for (let n: Element | null = top ?? null; n && n !== document.body; n = n.parentElement) {
-    for (const c of n.parentElement ? [...n.parentElement.children] : []) {
-      if (!(c instanceof HTMLElement) || c === n) continue;
-      if (c.classList.contains("scrim") && c.nextElementSibling === top) continue;
-      // The app's notices stay readable and tappable over a sheet (its «Deshacer», the «Entendido»
-      // of a save the database refused).
-      if (["snacks", "toasts", "notices"].some((k) => c.classList.contains(k))) continue;
+    for (const c of siblingsOf(n)) {
+      if (staysReachable(c, top)) continue;
       want.add(c);
     }
   }
@@ -261,6 +270,63 @@ function pullToClose(el: HTMLElement, close: () => void): () => void {
   };
 }
 
+/** Puts a sheet on the stack; returns where the one already inside it was, or -1. */
+function place(me: Open) {
+  // A sheet that opens with another already inside it (Ajustes, straight on a routine) goes
+  // under that one: React runs the effects of what is inside first.
+  const inside = stack.findIndex((o) => me.sheet.contains(o.sheet));
+  if (inside < 0) stack.push(me);
+  else stack.splice(inside, 0, me);
+  return inside;
+}
+
+/** What opened a sheet: the control with focus, else the one just tapped. */
+function openingControl() {
+  const focused = document.activeElement as HTMLElement | null;
+  const tapped = lastTapped && Date.now() - lastTapped.at < TAP_OPENS_MS ? lastTapped.el : null;
+  return focused && focused !== document.body ? focused : tapped;
+}
+
+const isNamed = (el: HTMLElement) =>
+  el.hasAttribute("aria-label") || el.hasAttribute("aria-labelledby");
+
+function nameAndFocus(el: HTMLElement, focusIt: boolean) {
+  // A sheet without a name of its own is named by its heading for VoiceOver, before
+  // focus moves in, so it is announced with it.
+  const heading = el.querySelector<HTMLElement>("h2");
+  if (heading && !isNamed(el)) {
+    heading.id ||= `sheet-title-${Math.random().toString(36).slice(2)}`;
+    el.setAttribute("aria-labelledby", heading.id);
+  }
+  if (!el.hasAttribute("tabindex")) el.tabIndex = -1;
+  if (!focusIt) return;
+  // Where it asks to start ([data-autofocus]); else the sheet itself, which the reader
+  // announces by its name (the title) as a dialog; a sheet with no name starts at its
+  // first control (SPEC §18 punto 26).
+  const first =
+    el.querySelector<HTMLElement>("[data-autofocus]") ??
+    (isNamed(el) ? el : el.querySelector<HTMLElement>("button"));
+  first?.focus({ preventScroll: true });
+}
+
+/** Takes a sheet off the stack and hands the focus back. */
+function drop(me: Open) {
+  const at = stack.indexOf(me);
+  const above = stack.at(at + 1);
+  stack.splice(at, 1);
+  noteClosed();
+  cover();
+  if (stack.length === 0) document.removeEventListener("keydown", onKey);
+  // A sheet closing under another one leaves the focus where it is, and what opened it to
+  // the one above: they may be closing together («Descartar»).
+  if (above) {
+    above.returns.push(...me.returns);
+    above.opener = me.opener ?? above.opener;
+    return;
+  }
+  focusAfter(me)?.focus({ preventScroll: true });
+}
+
 /**
  * Makes a sheet a real modal: everything else is inert while it is the top one (even
  * what mounts later, like a tab a notification switches to), focus moves into it (to its
@@ -301,39 +367,18 @@ export function useModal(
     if (stack.length === 0) document.addEventListener("keydown", onKey);
     // A sheet that opens with another already inside it (Ajustes, straight on a routine) goes
     // under that one: React runs the effects of what is inside first.
-    const inside = stack.findIndex((o) => el.contains(o.sheet));
-    if (inside < 0) stack.push(me);
-    else stack.splice(inside, 0, me);
+    const inside = place(me);
     clearToast.current();
     cover();
     // Whatever mounts later around it (a tab a notification switches to) is covered too.
     const observer = new MutationObserver(cover);
     observer.observe(document.body, { childList: true, subtree: true });
-    const focused = document.activeElement as HTMLElement | null;
-    const tapped = lastTapped && Date.now() - lastTapped.at < TAP_OPENS_MS ? lastTapped.el : null;
-    const opener = focused && focused !== document.body ? focused : tapped;
+    const opener = openingControl();
     const fallTo = () => back.current?.() ?? null;
     // The one inside already took the focus from what opened both.
     me.opener = inside < 0 ? opener : (stack.at(inside + 1)?.opener ?? null);
     me.returns = preferFallback ? [fallTo, () => me.opener] : [() => me.opener, fallTo];
-    // A sheet without a name of its own is named by its heading for VoiceOver, before
-    // focus moves in, so it is announced with it.
-    const heading = el.querySelector<HTMLElement>("h2");
-    if (heading && !el.hasAttribute("aria-label") && !el.hasAttribute("aria-labelledby")) {
-      heading.id ||= `sheet-title-${Math.random().toString(36).slice(2)}`;
-      el.setAttribute("aria-labelledby", heading.id);
-    }
-    if (!el.hasAttribute("tabindex")) el.tabIndex = -1;
-    if (focusFirst && inside < 0) {
-      // Where it asks to start ([data-autofocus]); else the sheet itself, which the reader
-      // announces by its name (the title) as a dialog; a sheet with no name starts at its
-      // first control (SPEC §18 punto 26).
-      const named = el.hasAttribute("aria-label") || el.hasAttribute("aria-labelledby");
-      const first =
-        el.querySelector<HTMLElement>("[data-autofocus]") ??
-        (named ? el : el.querySelector<HTMLElement>("button"));
-      first?.focus({ preventScroll: true });
-    }
+    nameAndFocus(el, focusFirst && inside < 0);
     const release = el.classList.contains("sheet")
       ? pullToClose(el, () => {
           onEsc.current();
@@ -342,20 +387,7 @@ export function useModal(
     return () => {
       release?.();
       observer.disconnect();
-      const at = stack.indexOf(me);
-      const above = stack.at(at + 1);
-      stack.splice(at, 1);
-      noteClosed();
-      cover();
-      if (stack.length === 0) document.removeEventListener("keydown", onKey);
-      // A sheet closing under another one leaves the focus where it is, and what opened it to
-      // the one above: they may be closing together («Descartar»).
-      if (above) {
-        above.returns.push(...me.returns);
-        above.opener = me.opener ?? above.opener;
-        return;
-      }
-      focusAfter(me)?.focus({ preventScroll: true });
+      drop(me);
     };
   }, [sheet, focusFirst, preferFallback]);
 

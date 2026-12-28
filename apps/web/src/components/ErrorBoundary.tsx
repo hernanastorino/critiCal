@@ -41,11 +41,14 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { failed: 
         <button
           type="button"
           className="btn"
-          onClick={async () => {
+          onClick={() => {
             // What is only on this device is lost; your account's data loads again.
-            await clearLocal().catch(() => undefined);
-            resetDemo();
-            window.location.reload();
+            void clearLocal()
+              .catch(() => undefined)
+              .then(() => {
+                resetDemo();
+                window.location.reload();
+              });
           }}
         >
           Descartar lo de este dispositivo y recargar

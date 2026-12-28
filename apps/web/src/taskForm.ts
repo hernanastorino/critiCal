@@ -162,7 +162,14 @@ export function parseUnit(
   if (title.length > TITLE_MAX) {
     return { error: `El nombre de la parte tiene como máximo ${TITLE_MAX} caracteres.` };
   }
-  if (!timed) return { title, minutes: 60 };
+  return timed ? timedUnit(title, inner) : { title, minutes: 60 };
+}
+
+/** The part with the minutes its parentheses say, or what is wrong with them. */
+function timedUnit(
+  title: string,
+  inner: string,
+): { title: string; minutes: number } | { error: string } {
   const minutes = typedMinutes(inner);
   // «(-30)» or «(1,5)» are minutes typed wrong, not a name.
   if (!Number.isInteger(minutes) || minutes < UNIT_MINUTES_MIN || minutes > UNIT_MINUTES_MAX) {

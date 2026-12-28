@@ -44,45 +44,60 @@ async function readAll(req: IncomingMessage): Promise<Buffer> {
   return Buffer.concat(chunks);
 }
 
+/** The function's name for a request path; only plain names: no "_lib", no paths out. */
+function functionName(url: string | undefined): string | undefined {
+  const path = (url ?? "").split("?")[0] ?? "";
+  const name = path.replace(/^\/api\//, "").replace(/^\//, "");
+  return /^[a-z][a-z-]*$/.test(name) ? name : undefined;
+}
+
+async function toRequest(req: IncomingMessage): Promise<Request> {
+  const body = ["GET", "HEAD"].includes(req.method ?? "GET") ? undefined : await readAll(req);
+  const headers = new Headers();
+  for (const [k, v] of Object.entries(req.headers)) {
+    if (typeof v === "string") headers.set(k, v);
+  }
+  return new Request(`http://${req.headers.host ?? "localhost"}${req.url}`, {
+    method: req.method,
+    headers,
+    body: body?.length ? new Uint8Array(body) : undefined,
+  });
+}
+
+async function writeResponse(out: Response, res: ServerResponse): Promise<void> {
+  res.statusCode = out.status;
+  out.headers.forEach((v, k) => {
+    res.setHeader(k, v);
+  });
+  res.end(Buffer.from(await out.arrayBuffer()));
+}
+
+/** Loads the function's module and calls the export named like the request's method. */
+async function serve(load: Load, file: string, req: IncomingMessage, res: ServerResponse) {
+  try {
+    const mod = await load(file);
+    const fn = mod[req.method ?? "GET"] as Handler | undefined;
+    if (typeof fn !== "function") {
+      res.statusCode = 405;
+      res.end();
+      return;
+    }
+    await writeResponse(await fn(await toRequest(req)), res);
+  } catch (e) {
+    console.error(e);
+    res.statusCode = 500;
+    res.end(JSON.stringify({ error: "dev_api_failed" }));
+  }
+}
+
 /** Connect middleware for `/api`: loads the function's module and calls its method export. */
 export function apiMiddleware(dir: string, load: Load) {
   return async (req: IncomingMessage, res: ServerResponse, next: () => void) => {
-    const path = (req.url ?? "").split("?")[0] ?? "";
-    const name = path.replace(/^\/api\//, "").replace(/^\//, "");
-    // Only plain function names: no "_lib", no paths out of the folder.
-    if (!/^[a-z][a-z-]*$/.test(name) || !existsSync(join(dir, `${name}.ts`))) {
+    const name = functionName(req.url);
+    if (name === undefined || !existsSync(join(dir, `${name}.ts`))) {
       next();
       return;
     }
-    try {
-      const mod = await load(join(dir, `${name}.ts`));
-      const fn = mod[req.method ?? "GET"] as Handler | undefined;
-      if (typeof fn !== "function") {
-        res.statusCode = 405;
-        res.end();
-        return;
-      }
-      const body = ["GET", "HEAD"].includes(req.method ?? "GET") ? undefined : await readAll(req);
-      const headers = new Headers();
-      for (const [k, v] of Object.entries(req.headers)) {
-        if (typeof v === "string") headers.set(k, v);
-      }
-      const out = await fn(
-        new Request(`http://${req.headers.host ?? "localhost"}${req.url}`, {
-          method: req.method,
-          headers,
-          body: body?.length ? new Uint8Array(body) : undefined,
-        }),
-      );
-      res.statusCode = out.status;
-      out.headers.forEach((v, k) => {
-        res.setHeader(k, v);
-      });
-      res.end(Buffer.from(await out.arrayBuffer()));
-    } catch (e) {
-      console.error(e);
-      res.statusCode = 500;
-      res.end(JSON.stringify({ error: "dev_api_failed" }));
-    }
+    await serve(load, join(dir, `${name}.ts`), req, res);
   };
 }

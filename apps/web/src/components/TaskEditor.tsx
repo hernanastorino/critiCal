@@ -688,7 +688,7 @@ export function TaskEditor({
     commit(buildTask(parts, due, actId), activity);
   };
 
-  const save = useFreshSave<void>(false, saveNow, existed);
+  const save = useFreshSave<undefined>(false, saveNow, existed);
 
   return (
     <>
@@ -753,7 +753,7 @@ export function TaskEditor({
                 // Enter saves, unless it only confirms an IME character.
                 if (e.key !== "Enter" || e.nativeEvent.isComposing || e.keyCode === 229) return;
                 e.preventDefault();
-                save();
+                save(undefined);
               }}
               placeholder={kind === "habit" ? "Leer 30 min" : "Parcial Física I"}
             />
@@ -1144,7 +1144,7 @@ export function TaskEditor({
                   aria-disabled={startBlocked || hoursBlocked ? true : undefined}
                   aria-busy={save.busy || undefined}
                   onClick={() => {
-                    save();
+                    save(undefined);
                   }}
                 >
                   {save.busy ? "Guardando…" : "Guardar"}

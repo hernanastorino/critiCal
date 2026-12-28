@@ -52,7 +52,7 @@ export async function read(req: Request, env: Env, now = Date.now()): Promise<Re
     await report(env, e, "widget");
     return json({ error: "widget_failed" }, 500);
   } finally {
-    await caller?.release?.().catch(() => {});
+    await caller?.release?.().catch(() => undefined);
   }
 }
 

@@ -31,7 +31,7 @@ function db(): Promise<IDBDatabase> {
     };
     req.onerror = () => {
       opening = null;
-      reject(req.error);
+      reject(req.error ?? new Error("IndexedDB open failed"));
     };
   });
   return opening;
@@ -48,7 +48,7 @@ function run<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<
           resolve(req.result);
         };
         tx.onerror = () => {
-          reject(tx.error ?? req.error);
+          reject(tx.error ?? req.error ?? new Error("IndexedDB transaction failed"));
         };
         tx.onabort = () => {
           reject(tx.error ?? new Error("IndexedDB transaction aborted"));

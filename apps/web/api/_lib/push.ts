@@ -14,6 +14,17 @@ interface SubscriptionRow {
   keys: { p256dh: string; auth: string };
 }
 
+type UserSettings = { data: unknown; state: unknown } | null;
+
+/** The time zone and notification preferences kept in the user's settings. */
+function notifySettings(settings: UserSettings) {
+  const timeZone =
+    (settings?.data as { timezone?: string } | null)?.timezone ?? "America/Montevideo";
+  const prefs = (settings?.state as { preferences?: Preferences } | null)?.preferences
+    ?.notifications;
+  return { timeZone, prefs };
+}
+
 /** Sends what is due; returns the keys sent. Each key goes out at most once. */
 export async function notifyUser(
   env: Env,
@@ -42,10 +53,7 @@ export async function notifyUser(
     await report(env, settingsError, "push");
     return [];
   }
-  const timeZone =
-    (settings?.data as { timezone?: string } | null)?.timezone ?? "America/Montevideo";
-  const prefs = (settings?.state as { preferences?: Preferences } | null)?.preferences
-    ?.notifications;
+  const { timeZone, prefs } = notifySettings(settings);
   const { data: blocks, error: blocksError } = await admin
     .from("plan_blocks")
     .select("id, start_at, tasks(title)")

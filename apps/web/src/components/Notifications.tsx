@@ -14,6 +14,31 @@ const STATE_TEXT: Record<Exclude<PushState, "on" | "off">, string> = {
   denied: "Las notificaciones están bloqueadas. Activalas en Ajustes → Notificaciones → critiCal.",
 };
 
+/** The button that turns this device on or off, or why there is none. */
+function deviceToggle(
+  signedIn: boolean,
+  state: PushState | null,
+  busy: boolean,
+  toggle: () => Promise<void>,
+) {
+  if (!signedIn)
+    return <p className="meta">Entrá con Google para recibir avisos en este dispositivo.</p>;
+  if (state && state !== "on" && state !== "off")
+    return <p className="meta">{STATE_TEXT[state]}</p>;
+  return (
+    <Actions>
+      <button
+        type="button"
+        className={`btn${state === "on" ? "" : " primary"}`}
+        disabled={busy || state === null}
+        onClick={() => void toggle()}
+      >
+        {state === "on" ? "Desactivar en este dispositivo" : "Activar en este dispositivo"}
+      </button>
+    </Actions>
+  );
+}
+
 /** Push notifications: this device's subscription and which ones to send. */
 export function Notifications() {
   const sync = useSync();
@@ -58,22 +83,7 @@ export function Notifications() {
 
   return (
     <Section>
-      {!sync ? (
-        <p className="meta">Entrá con Google para recibir avisos en este dispositivo.</p>
-      ) : state && state !== "on" && state !== "off" ? (
-        <p className="meta">{STATE_TEXT[state]}</p>
-      ) : (
-        <Actions>
-          <button
-            type="button"
-            className={`btn${state === "on" ? "" : " primary"}`}
-            disabled={busy || state === null}
-            onClick={() => void toggle()}
-          >
-            {state === "on" ? "Desactivar en este dispositivo" : "Activar en este dispositivo"}
-          </button>
-        </Actions>
-      )}
+      {deviceToggle(!!sync, state, busy, toggle)}
       {error && <p className="meta problem">{error}</p>}
       <div className="check flush">
         {/* The whole line is the label: its box is the 44 px touch target of the checkbox. */}

@@ -100,37 +100,27 @@ const tooMany = () => {
   return res;
 };
 
-export async function handle(req: Request, env: Env, now = Date.now()): Promise<Response> {
-  const caller = await authenticate(req, env, []);
-  if (caller instanceof Response) return caller;
-  const body = await readBody(req);
-  if (body.action === "set_key" || body.action === "clear_key" || body.action === "key_status") {
-    try {
-      return await manageKey(caller, env, body, now);
-    } catch (e) {
-      await report(env, e, "gemini-key");
-      return json({ ok: false, error: "key_failed" }, 500);
-    }
-  }
-  let key: string | undefined;
-  try {
-    ({ key } = await keyFor(caller, env));
-  } catch (e) {
-    await report(env, e, "gemini-key");
-    return json({ ok: false, error: "key_failed" }, 500);
-  }
-  // Names only, never values: tells the operator which variable to set.
-  if (!key) return json({ error: "server_not_configured", missing: ["geminiKey"] }, 503);
-  const pdf = typeof body.pdf === "string" ? body.pdf : "";
+const isKeyAction = (action: unknown) =>
+  action === "set_key" || action === "clear_key" || action === "key_status";
+
+const keyFailed = async (env: Env, e: unknown) => {
+  await report(env, e, "gemini-key");
+  return json({ ok: false, error: "key_failed" }, 500);
+};
+
+/** Why the PDF cannot be read, or null when it can. */
+function pdfProblem(pdf: string): Response | null {
   if (!pdf) return json({ ok: false, error: "missing_pdf" }, 400);
   if ((pdf.length * 3) / 4 > MAX_PDF_BYTES) return json({ ok: false, error: "too_large" }, 413);
   // Checked before the budget: «%PDF» is "JVBE" in base64, and junk is no reading.
   if (!/^[A-Za-z0-9+/]+={0,2}$/.test(pdf) || !pdf.startsWith("JVBE")) {
     return json({ ok: false, error: "invalid_pdf" }, 400);
   }
-  if (!reads.take(caller.uid, now)) return tooMany();
-  const year = new Date(now).getUTCFullYear();
-  const request = JSON.stringify({
+  return null;
+}
+
+function geminiRequest(pdf: string, year: number): string {
+  return JSON.stringify({
     contents: [
       {
         parts: [
@@ -145,48 +135,71 @@ export async function handle(req: Request, env: Env, now = Date.now()): Promise<
       temperature: 0.2,
     },
   });
+}
+
+/** The answer for a model that did reply. */
+async function syllabusFrom(res: Response, model: string): Promise<Response> {
+  // Upstream failure: a bad gateway for the app, with Gemini's own status in the body.
+  if (!res.ok) return json({ ok: false, error: "gemini_error", status: res.status }, 502);
+  const out = (await res.json()) as {
+    candidates?: { content?: { parts?: { text?: string }[] } }[];
+  };
+  const raw = out.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("") ?? "";
+  let parsed: unknown = null;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    // Unreadable answer: same as no answer.
+  }
+  const syllabus = clean(parsed);
+  if (!syllabus) return json({ ok: false, error: "unreadable" });
+  return json({ ok: true, model, syllabus });
+}
+
+/** Retired model, quota or overload: the next model is worth trying. */
+const TRY_NEXT = [404, 429, 500, 503];
+
+/** Sends the PDF to each model until one replies. */
+async function askGemini(env: Env, key: string, uid: string, request: string): Promise<Response> {
   // A forced model is the only one tried: the PDF never goes to another model.
   const models = env.geminiModel ? [env.geminiModel] : MODELS;
   // True once Gemini may have worked on the PDF (a 429, an overload, a timeout): that
   // spends quota and time, so the budget is not given back however it ended.
   let spent = false;
-  try {
-    for (const model of models) {
-      const res = await fetch(`${API}/${model}:generateContent`, {
-        method: "POST",
-        headers: { "x-goog-api-key": key, "Content-Type": "application/json" },
-        body: request,
-        signal: AbortSignal.timeout(GEMINI_TIMEOUT_MS),
-      });
-      // Retired model, quota or overload: try the next one.
-      // A forced model that does not exist will not start working by retrying.
-      if (res.status === 404 && env.geminiModel) {
-        reads.refund(caller.uid);
-        return json({ ok: false, error: "model_unavailable" }, 503);
-      }
-      if ([404, 429, 500, 503].includes(res.status)) {
-        if (res.status !== 404) spent = true;
-        continue;
-      }
-      // Upstream failure: a bad gateway for the app, with Gemini's own status in the body.
-      if (!res.ok) return json({ ok: false, error: "gemini_error", status: res.status }, 502);
-      const out = (await res.json()) as {
-        candidates?: { content?: { parts?: { text?: string }[] } }[];
-      };
-      const raw = out.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("") ?? "";
-      let parsed: unknown = null;
-      try {
-        parsed = JSON.parse(raw);
-      } catch {
-        // Unreadable answer: same as no answer.
-      }
-      const syllabus = clean(parsed);
-      if (!syllabus) return json({ ok: false, error: "unreadable" });
-      return json({ ok: true, model, syllabus });
+  for (const model of models) {
+    const res = await fetch(`${API}/${model}:generateContent`, {
+      method: "POST",
+      headers: { "x-goog-api-key": key, "Content-Type": "application/json" },
+      body: request,
+      signal: AbortSignal.timeout(GEMINI_TIMEOUT_MS),
+    });
+    // A forced model that does not exist will not start working by retrying.
+    if (res.status === 404 && env.geminiModel) {
+      reads.refund(uid);
+      return json({ ok: false, error: "model_unavailable" }, 503);
     }
-    // Only models that do not exist cost nothing: any other failure used Gemini.
-    if (!spent) reads.refund(caller.uid);
-    return json({ ok: false, error: "gemini_busy" }, 503);
+    if (!TRY_NEXT.includes(res.status)) return syllabusFrom(res, model);
+    if (res.status !== 404) spent = true;
+  }
+  // Only models that do not exist cost nothing: any other failure used Gemini.
+  if (!spent) reads.refund(uid);
+  return json({ ok: false, error: "gemini_busy" }, 503);
+}
+
+async function readSyllabus(
+  env: Env,
+  key: string,
+  uid: string,
+  body: Record<string, unknown>,
+  now: number,
+): Promise<Response> {
+  const pdf = typeof body.pdf === "string" ? body.pdf : "";
+  const problem = pdfProblem(pdf);
+  if (problem) return problem;
+  if (!reads.take(uid, now)) return tooMany();
+  const request = geminiRequest(pdf, new Date(now).getUTCFullYear());
+  try {
+    return await askGemini(env, key, uid, request);
   } catch (e) {
     // Gemini that does not answer in time is busy, not a failure of ours (and it spent).
     if (e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError")) {
@@ -196,4 +209,26 @@ export async function handle(req: Request, env: Env, now = Date.now()): Promise<
     await report(env, e, "syllabus");
     return json({ ok: false, error: "syllabus_failed" }, 500);
   }
+}
+
+export async function handle(req: Request, env: Env, now = Date.now()): Promise<Response> {
+  const caller = await authenticate(req, env, []);
+  if (caller instanceof Response) return caller;
+  const body = await readBody(req);
+  if (isKeyAction(body.action)) {
+    try {
+      return await manageKey(caller, env, body, now);
+    } catch (e) {
+      return keyFailed(env, e);
+    }
+  }
+  let key: string | undefined;
+  try {
+    ({ key } = await keyFor(caller, env));
+  } catch (e) {
+    return keyFailed(env, e);
+  }
+  // Names only, never values: tells the operator which variable to set.
+  if (!key) return json({ error: "server_not_configured", missing: ["geminiKey"] }, 503);
+  return readSyllabus(env, key, caller.uid, body, now);
 }

@@ -19,10 +19,10 @@ export default defineConfig({
         if (enableFakeProviders(process.env)) {
           server.config.logger.info("critiCal: Google, iCloud, mapas y Gemini simulados");
         }
-        server.middlewares.use(
-          "/api",
-          apiMiddleware(join(root, "api"), (file) => server.ssrLoadModule(file)),
-        );
+        const api = apiMiddleware(join(root, "api"), (file) => server.ssrLoadModule(file));
+        server.middlewares.use("/api", (req, res, next) => {
+          void api(req, res, next);
+        });
       },
     },
     VitePWA({

@@ -39,6 +39,15 @@ interface Row {
   variant: number;
 }
 
+const isTrip = (day: number, frecuencia: number) =>
+  day >= 1 && day <= 3 && Number.isFinite(frecuencia);
+
+/** A trip's start in minutes of its service day. */
+function startOf(frecuencia: number): number {
+  const base = clock(Math.floor(frecuencia / 10));
+  return base < DAY_START ? base + 1440 : base;
+}
+
 /** Walks `text` line by line without splitting the whole file into an array. */
 function* lines(text: string): Generator<string> {
   let at = text.indexOf("\n") + 1; // skips the header
@@ -86,15 +95,22 @@ export function parseStm(files: StmFiles): { feed: Feed; stats: StmStats } {
     rows.sort((a, c) => a.part - c.part || a.ordinal - c.ordinal);
     const first = rows[0];
     const last = rows[rows.length - 1];
-    if (!first || !last || !(day >= 1 && day <= 3) || !Number.isFinite(frecuencia))
-      return void skipped++;
+    if (!first || !last || !isTrip(day, frecuencia)) return void skipped++;
     const route = resolve(first.variant);
     if (!route) {
       unresolved.add(first.variant);
       return void skipped++;
     }
-    let base = clock(Math.floor(frecuencia / 10));
-    if (base < DAY_START) base += 1440;
+    const base = startOf(frecuencia);
+    const { seq, off } = passes(rows, base);
+    if (seq.length < 2) return void skipped++;
+    const head = resolve(last.variant)?.head || route.head;
+    trips++;
+    b.trip(b.route({ line: route.line, head, company: null }), seq, off, day as DayType, base);
+  };
+
+  /** A trip's stops and their minutes from its start `base`. */
+  const passes = (rows: Row[], base: number) => {
     const seq: number[] = [];
     const off: number[] = [];
     let previous = base - WRAP_SLACK;
@@ -110,10 +126,7 @@ export function parseStm(files: StmFiles): { feed: Feed; stats: StmStats } {
       );
       off.push(pass - base);
     }
-    if (seq.length < 2) return void skipped++;
-    const head = resolve(last.variant)?.head || route.head;
-    trips++;
-    b.trip(b.route({ line: route.line, head, company: null }), seq, off, day as DayType, base);
+    return { seq, off };
   };
 
   // The rows of one trip are not together in the files (day types interleave), so they

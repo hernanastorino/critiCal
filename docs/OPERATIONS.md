@@ -2,7 +2,7 @@
 
 ## Instalar en un celular nuevo
 
-1. Abrí https://critical-cal.vercel.app en **Safari**.
+1. Abrí <https://critical-cal.vercel.app> en **Safari**.
 2. Compartir → **Agregar a inicio**.
 3. Entrá con Google. Todo lo demás está en Supabase, no hay nada que migrar.
 
@@ -10,12 +10,12 @@ En la Mac: Safari → Archivo → **Agregar al Dock**.
 
 ## Entornos
 
-|            | Web                                   | Base                             | Deploy                            |
-| ---------- | ------------------------------------- | -------------------------------- | --------------------------------- |
-| Local      | `bun run dev` (http://localhost:5173) | `supabase start` (puertos 553xx) | —                                 |
-| Preview PR | preview de Vercel (protegida)         | `critical-staging`               | cada push a un PR (sin migrar)    |
-| Staging    | preview de Vercel (protegida)         | `critical-staging`               | cada merge a `main`               |
-| Producción | https://critical-cal.vercel.app       | `critical-prod`                  | automático si staging + E2E pasan |
+|            | Web                                     | Base                             | Deploy                            |
+| ---------- | --------------------------------------- | -------------------------------- | --------------------------------- |
+| Local      | `bun run dev` (<http://localhost:5173>) | `supabase start` (puertos 553xx) | —                                 |
+| Preview PR | preview de Vercel (protegida)           | `critical-staging`               | cada push a un PR (sin migrar)    |
+| Staging    | preview de Vercel (protegida)           | `critical-staging`               | cada merge a `main`               |
+| Producción | <https://critical-cal.vercel.app>       | `critical-prod`                  | automático si staging + E2E pasan |
 
 Pipeline: PR → preview protegida contra staging (`preview.yml`: URL comentada en el PR, E2E; no corre las migraciones del PR) y CI (Biome, tsc, Vitest con cobertura, E2E iPhone/Safari, gitleaks, pgTAP/RLS, CodeQL, Codacy) → merge → staging (migraciones + build en Vercel + E2E contra el deploy) → producción.
 

@@ -114,6 +114,32 @@ function readField(
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
+/** The per-day hours of the form, into `days`, and what is wrong with them. */
+function readDays(
+  form: HoursForm,
+  sessionMinutes: number | undefined,
+  slot: number,
+  days: Partial<Record<number, MinuteRange | null>>,
+  problems: HoursProblem[],
+): void {
+  for (const d of HOURS_DAYS) {
+    const f = form.days[d.weekday] ?? EMPTY;
+    if (f.off) {
+      days[d.weekday] = null;
+      continue;
+    }
+    const read = readField(f, `day-${d.weekday}`, `El ${d.name}: `, sessionMinutes, slot);
+    problems.push(...read.problems.map((p) => ({ ...p, text: cap(p.text) })));
+    if (read.range) days[d.weekday] = read.range;
+  }
+  // Every day «No»: the routine would never go.
+  if (HOURS_DAYS.every((d) => form.days[d.weekday]?.off))
+    problems.push({
+      field: "days-off",
+      text: "Marcaste «No» todos los días: la rutina no iría nunca. Dejá al menos un día.",
+    });
+}
+
 /**
  * The valid hours a form says (undefined: no limit) and what is wrong with it, field by
  * field. `sessionMinutes` is the routine's session, when known: a franja that, cut to the
@@ -127,24 +153,7 @@ export function readHours(
   const all = readField(form.all, "all", "", sessionMinutes, slot);
   const problems = [...all.problems.map((p) => ({ ...p, text: cap(p.text) }))];
   const days: Partial<Record<number, MinuteRange | null>> = {};
-  if (form.perDay) {
-    for (const d of HOURS_DAYS) {
-      const f = form.days[d.weekday] ?? EMPTY;
-      if (f.off) {
-        days[d.weekday] = null;
-        continue;
-      }
-      const read = readField(f, `day-${d.weekday}`, `El ${d.name}: `, sessionMinutes, slot);
-      problems.push(...read.problems.map((p) => ({ ...p, text: cap(p.text) })));
-      if (read.range) days[d.weekday] = read.range;
-    }
-  }
-  // Every day «No»: the routine would never go.
-  if (form.perDay && HOURS_DAYS.every((d) => form.days[d.weekday]?.off))
-    problems.push({
-      field: "days-off",
-      text: "Marcaste «No» todos los días: la rutina no iría nunca. Dejá al menos un día.",
-    });
+  if (form.perDay) readDays(form, sessionMinutes, slot, days, problems);
   if (problems.length) return { hours: undefined, problems };
   const hasDays = Object.keys(days).length > 0;
   if (!all.range && !hasDays) return { hours: undefined, problems };

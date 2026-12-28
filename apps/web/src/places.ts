@@ -168,33 +168,44 @@ const legacyKey = (text: string) => normalize(text) || text.trim().toLowerCase()
  */
 export function rekeySpots(data: AppData): AppData {
   const spots = data.spots ?? [];
-  let changed = false;
+  const byKey = rekeyedByKey(spots);
+  const eventTravel = rekeyedTravel(data);
+  const changed =
+    eventTravel !== data.eventTravel ||
+    byKey.size !== spots.length ||
+    spots.some((s) => spotKey(s.text) !== s.key);
+  const rekeyed = changed ? { ...data, spots: [...byKey.values()], eventTravel } : data;
+  return dropClaimedSpots(rekeyed);
+}
+
+/** The spots by their current key; of two that collide, the manual one stays. */
+function rekeyedByKey(spots: readonly Spot[]): Map<string, Spot> {
   const byKey = new Map<string, Spot>();
   for (const s of spots) {
     const key = spotKey(s.text);
-    if (key !== s.key) changed = true;
     const next = key === s.key ? s : { ...s, key };
     const old = byKey.get(key);
-    if (old) changed = true;
     if (!old || (next.manual && !old.manual)) byKey.set(key, next);
   }
+  return byKey;
+}
+
+/** Kept travel with the legacy keys replaced; the same object when none was. */
+function rekeyedTravel(data: AppData): AppData["eventTravel"] {
   let eventTravel = data.eventTravel;
-  if (eventTravel) {
-    for (const e of data.events) {
-      const kept: { key: string; minutes: number } | undefined = eventTravel[e.id];
-      const key = eventSpotKey(e);
-      if (
-        kept &&
-        kept.key !== key &&
-        kept.key === legacyKey(e.location?.trim() ? e.location : e.title)
-      ) {
-        eventTravel = { ...eventTravel, [e.id]: { ...kept, key } };
-        changed = true;
-      }
+  if (!eventTravel) return eventTravel;
+  for (const e of data.events) {
+    const kept: { key: string; minutes: number } | undefined = eventTravel[e.id];
+    const key = eventSpotKey(e);
+    if (
+      kept &&
+      kept.key !== key &&
+      kept.key === legacyKey(e.location?.trim() ? e.location : e.title)
+    ) {
+      eventTravel = { ...eventTravel, [e.id]: { ...kept, key } };
     }
   }
-  const rekeyed = changed ? { ...data, spots: [...byKey.values()], eventTravel } : data;
-  return dropClaimedSpots(rekeyed);
+  return eventTravel;
 }
 
 /**
@@ -343,24 +354,33 @@ export function withPlaces<T extends CalendarEvent & { title: string; pin?: Pin 
 ): T[] {
   const places = data.places ?? [];
   if (!home(data)) return events;
-  return events.map((raw) => {
-    // Its address was deleted but its minutes kept: the trip is counted all the same.
-    if (keptTravel(data, raw) !== undefined) return { ...raw, location: EVENT + raw.id };
-    // An address of blanks is no address, here, in the inbox and in search.
-    const e = raw.location && !addressOf(raw) ? { ...raw, location: undefined } : raw;
-    // A title answer only counts for events without a location of their own.
-    if (skipped(data, e.location || e.title)) return { ...e, location: undefined };
-    if (e.location) {
-      // Written another way than the place, but at its door: the trip is the place's.
-      if (placeFor(places, e.location)) return e;
-      const near = placeNear(places, raw.pin);
-      return near ? { ...e, location: near.name } : e;
-    }
-    const place = placeFor(places, e.title, true);
-    if (place) return { ...e, location: place.name };
-    // Minutes typed for an event without an address are kept under its title.
-    return timed(data, e.title) ? { ...e, location: e.title } : e;
-  });
+  return events.map((raw) => placedEvent(data, places, raw));
+}
+
+/** One event with the place its trip goes to. */
+function placedEvent<T extends CalendarEvent & { title: string; pin?: Pin }>(
+  data: AppData,
+  places: Place[],
+  raw: T,
+): T {
+  // Its address was deleted but its minutes kept: the trip is counted all the same.
+  if (keptTravel(data, raw) !== undefined) return { ...raw, location: EVENT + raw.id };
+  // An address of blanks is no address, here, in the inbox and in search.
+  const e = raw.location && !addressOf(raw) ? { ...raw, location: undefined } : raw;
+  // A title answer only counts for events without a location of their own.
+  if (skipped(data, e.location || e.title)) return { ...e, location: undefined };
+  if (e.location) return atDoor(places, e, raw.pin);
+  const place = placeFor(places, e.title, true);
+  if (place) return { ...e, location: place.name };
+  // Minutes typed for an event without an address are kept under its title.
+  return timed(data, e.title) ? { ...e, location: e.title } : e;
+}
+
+// Written another way than the place, but at its door: the trip is the place's.
+function atDoor<T extends { location?: string }>(places: Place[], e: T, pin: Pin | undefined): T {
+  if (placeFor(places, e.location as string)) return e;
+  const near = placeNear(places, pin);
+  return near ? { ...e, location: near.name } : e;
 }
 
 /** Whether the trip to this event is by bus: its own choice, else its saved place's. */
@@ -426,6 +446,26 @@ export function travelOptions(data: AppData): TravelOptions | undefined {
   };
 }
 
+const busyThisWeek = (e: AppEvent, now: number): boolean =>
+  e.busy && !e.allDay && e.end > now && e.start <= now + 7 * DAY;
+
+/** The key to ask about an upcoming event's place, when that place is unknown. */
+function unknownPlaceKey(
+  data: AppData,
+  places: Place[],
+  e: AppEvent,
+  now: number,
+): string | undefined {
+  if (!busyThisWeek(e, now)) return undefined;
+  if (keptTravel(data, e) !== undefined) return undefined;
+  // An address of blanks is no address.
+  const location = addressOf(e);
+  const text = location?.trim() || e.title;
+  if (!text || skipped(data, text)) return undefined;
+  if (placeAt(places, e) || timed(data, text)) return undefined;
+  return spotKey(text);
+}
+
 /**
  * Upcoming busy events (next 7 days) whose place is unknown: a location no saved
  * place matches, or no location and no place in the title. Grouped by what the
@@ -436,16 +476,8 @@ export function unlocated(data: AppData, events: readonly AppEvent[], now: numbe
   const places = data.places ?? [];
   const seen = new Map<string, AppEvent>();
   for (const e of events) {
-    if (!e.busy || e.allDay || e.end <= now || e.start > now + 7 * DAY) continue;
-    if (keptTravel(data, e) !== undefined) continue;
-    // An address of blanks is no address.
-    const location = addressOf(e);
-    const text = location?.trim() || e.title;
-    if (!text || skipped(data, text)) continue;
-    if (placeAt(places, e)) continue;
-    if (timed(data, text)) continue;
-    const key = spotKey(text);
-    if (!seen.has(key)) seen.set(key, e);
+    const key = unknownPlaceKey(data, places, e, now);
+    if (key !== undefined && !seen.has(key)) seen.set(key, e);
   }
   return [...seen.entries()].map(([key, event]) => {
     const spot = spotFor(data, event.location);

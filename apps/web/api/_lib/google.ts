@@ -37,6 +37,11 @@ export interface EventRow {
   link: string | null;
 }
 
+/** A start or end as an ISO instant; a date alone is its local midnight. */
+function instant(at: GoogleEvent["start"], timeZone: string): string | undefined {
+  return at?.dateTime ?? (at?.date ? midnight(at.date, timeZone) : undefined);
+}
+
 /** Converts a Google event into a calendar_events row, or null to skip it. */
 export function toRow(
   userId: string,
@@ -46,8 +51,8 @@ export function toRow(
 ): EventRow | null {
   if (e.status === "cancelled") return null;
   const allDay = !!e.start?.date && !e.start?.dateTime;
-  const start = e.start?.dateTime ?? (e.start?.date ? midnight(e.start.date, timeZone) : undefined);
-  const end = e.end?.dateTime ?? (e.end?.date ? midnight(e.end.date, timeZone) : undefined);
+  const start = instant(e.start, timeZone);
+  const end = instant(e.end, timeZone);
   if (!start || !end) return null;
   const externalId = `${calendarId}|${e.id}`;
   if (externalId.length > SYNC_KEY_MAX || calendarId.length > SYNC_KEY_MAX) return null;

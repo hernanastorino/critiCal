@@ -480,25 +480,43 @@ function freeSpot(
     );
     return own.every((t) => t.start >= input.now && !taken.some((b) => overlaps(b, t)));
   };
+  return closestSpot(slots, event, length, tripsFit);
+}
+
+type FreeSlot = ReturnType<typeof buildSlots>[number];
+
+/** The end of the contiguous slots of one day from `i`, long enough for `length` if it can. */
+function stretchEnd(slots: readonly FreeSlot[], i: number, length: number): number {
+  const first = slots[i] as FreeSlot;
+  let end = first.end;
+  let j = i;
+  while (
+    end - first.start < length &&
+    slots[j + 1]?.start === end &&
+    slots[j + 1]?.date === first.date
+  ) {
+    j++;
+    end = (slots[j] as FreeSlot).end;
+  }
+  return end;
+}
+
+/** The spot that fits closest to the event's time, other than its own. */
+function closestSpot(
+  slots: readonly FreeSlot[],
+  event: CalendarEvent,
+  length: number,
+  fits: (spot: Interval) => boolean,
+): Interval | null {
+  const distance = (spot: Interval) => Math.abs(spot.start - event.start);
   let best: Interval | null = null;
   for (let i = 0; i < slots.length; i++) {
-    const first = slots[i] as (typeof slots)[number];
-    let end = first.end;
-    let j = i;
-    // Contiguous slots of one day, long enough for the event.
-    while (
-      end - first.start < length &&
-      slots[j + 1]?.start === end &&
-      slots[j + 1]?.date === first.date
-    ) {
-      j++;
-      end = (slots[j] as (typeof slots)[number]).end;
-    }
-    if (end - first.start < length) continue;
-    const spot = { start: first.start, end: first.start + length };
+    const { start } = slots[i] as FreeSlot;
+    if (stretchEnd(slots, i, length) - start < length) continue;
+    const spot = { start, end: start + length };
     if (spot.start === event.start) continue;
-    if (best && Math.abs(spot.start - event.start) >= Math.abs(best.start - event.start)) continue;
-    if (tripsFit(spot)) best = spot;
+    if (best && distance(spot) >= distance(best)) continue;
+    if (fits(spot)) best = spot;
   }
   return best;
 }

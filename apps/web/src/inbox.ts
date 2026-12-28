@@ -122,6 +122,10 @@ function subjectCards(data: AppData): InboxCard[] {
 
 /** Cards about the plan: pins, meals and what does not fit. */
 function planCards(i: InboxInputs): InboxCard[] {
+  return [...pinCards(i), ...mealCards(i), ...askedCards(i)];
+}
+
+function pinCards(i: InboxInputs): InboxCard[] {
   const { data } = i;
   const tz = data.settings.timezone;
   const cards: InboxCard[] = [];
@@ -135,6 +139,13 @@ function planCards(i: InboxInputs): InboxCard[] {
   if (i.pinShort.short.length > 0) {
     cards.push({ title: "Lo que fijaste no te deja llegar", detail: "Movelos o soltá alguno" });
   }
+  return cards;
+}
+
+function mealCards(i: InboxInputs): InboxCard[] {
+  const { data } = i;
+  const tz = data.settings.timezone;
+  const cards: InboxCard[] = [];
   for (const m of i.missedMeals) {
     const eat = m.kind ? EAT[m.kind] : "comer";
     cards.push({
@@ -149,6 +160,14 @@ function planCards(i: InboxInputs): InboxCard[] {
       color: "var(--meal)",
     });
   }
+  return cards;
+}
+
+/** Routines that do not fit, early trips and what the planner asks. */
+function askedCards(i: InboxInputs): InboxCard[] {
+  const { data } = i;
+  const tz = data.settings.timezone;
+  const cards: InboxCard[] = [];
   for (const r of i.routineShort) {
     cards.push({
       title: r.name,

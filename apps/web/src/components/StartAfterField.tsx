@@ -23,6 +23,74 @@ const count = (s: string) => {
   return Number.isInteger(n) && n >= 0 && n <= 365 ? n : undefined;
 };
 
+type Typed = { mode: Mode; date: string; days: string; inDays: string };
+
+/** The rule what was typed stands for; `null` when it is not valid yet. */
+function ruleOf(t: Typed, inherits: boolean, today: string): StartAfter | undefined | null {
+  if (t.mode === "inherit") return undefined;
+  // «Ya» against a materia rule has to be said explicitly.
+  if (t.mode === "now") return inherits ? { now: true } : undefined;
+  if (t.mode === "date") return t.date ? { date: t.date } : null;
+  const before = t.mode === "before";
+  const n = count(before ? t.days : t.inDays);
+  if (n === undefined) return null;
+  return before ? { daysBefore: n } : { date: addDays(today, n) };
+}
+
+function isBad({ mode, date, days, inDays }: Typed) {
+  if (mode === "in") return count(inDays) === undefined;
+  if (mode === "before") return count(days) === undefined;
+  return mode === "date" && !date;
+}
+
+const initialDate = (v: StartAfter | undefined | null, today: string) =>
+  v && "date" in v ? v.date : addDays(today, 7);
+
+const initialDays = (v: StartAfter | undefined | null) =>
+  v && "daysBefore" in v ? String(v.daysBefore) : "4";
+
+/** «Dentro de N días», with the day it lands on. */
+function inDaysInput(tz: string, today: string, value: string, type: (v: string) => void) {
+  const n = count(value);
+  return (
+    <span className="inline">
+      <span>Dentro de</span>
+      <input
+        inputMode="numeric"
+        aria-label="Dentro de cuántos días"
+        aria-invalid={n === undefined ? true : undefined}
+        value={value}
+        onChange={(e) => {
+          type(e.target.value);
+        }}
+      />
+      <span>
+        días
+        {n === undefined
+          ? ""
+          : ` (desde el ${dayDate(tz, zonedInstant(tz, addDays(today, n), 720))})`}
+      </span>
+    </span>
+  );
+}
+
+function daysBeforeInput(value: string, type: (v: string) => void) {
+  return (
+    <span className="inline">
+      <input
+        inputMode="numeric"
+        aria-label="Cuántos días antes de la entrega"
+        aria-invalid={count(value) === undefined ? true : undefined}
+        value={value}
+        onChange={(e) => {
+          type(e.target.value);
+        }}
+      />
+      <span>días antes de la entrega</span>
+    </span>
+  );
+}
+
 /**
  * «Puedo empezar» (SPEC §18.7): right away, from a date, in N days (saved as that date,
  * so it does not move each day) or N days before the deadline (moves with it).
@@ -54,35 +122,13 @@ export function StartAfterField({
 }) {
   const today = localParts(tz, now).date;
   const [mode, setMode] = useState<Mode>(modeOf(value, inherited !== undefined));
-  const [date, setDate] = useState(value && "date" in value ? value.date : addDays(today, 7));
-  const [days, setDays] = useState(value && "daysBefore" in value ? String(value.daysBefore) : "4");
+  const [date, setDate] = useState(() => initialDate(value, today));
+  const [days, setDays] = useState(() => initialDays(value));
   const [inDays, setInDays] = useState("10");
   const emit = (m: Mode, d = date, b = days, i = inDays) => {
-    if (m === "inherit") {
-      onChange(undefined);
-      return;
-    }
-    // «Ya» against a materia rule has to be said explicitly.
-    if (m === "now") {
-      onChange(inherited !== undefined ? { now: true } : undefined);
-      return;
-    }
-    if (m === "date") {
-      onChange(d ? { date: d } : null);
-      return;
-    }
-    const n = count(m === "before" ? b : i);
-    if (n === undefined) {
-      onChange(null);
-      return;
-    }
-    onChange(m === "before" ? { daysBefore: n } : { date: addDays(today, n) });
+    onChange(ruleOf({ mode: m, date: d, days: b, inDays: i }, inherited !== undefined, today));
   };
-  const inDate = count(inDays);
-  const bad =
-    (mode === "in" && inDate === undefined) ||
-    (mode === "before" && count(days) === undefined) ||
-    (mode === "date" && !date);
+  const bad = isBad({ mode, date, days, inDays });
   return (
     <div className="start-after">
       <FieldRow>
@@ -120,42 +166,16 @@ export function StartAfterField({
           />
         )}
       </FieldRow>
-      {mode === "in" && (
-        <span className="inline">
-          <span>Dentro de</span>
-          <input
-            inputMode="numeric"
-            aria-label="Dentro de cuántos días"
-            aria-invalid={mode === "in" && inDate === undefined ? true : undefined}
-            value={inDays}
-            onChange={(e) => {
-              setInDays(e.target.value);
-              emit("in", date, days, e.target.value);
-            }}
-          />
-          <span>
-            días
-            {inDate === undefined
-              ? ""
-              : ` (desde el ${dayDate(tz, zonedInstant(tz, addDays(today, inDate), 720))})`}
-          </span>
-        </span>
-      )}
-      {mode === "before" && (
-        <span className="inline">
-          <input
-            inputMode="numeric"
-            aria-label="Cuántos días antes de la entrega"
-            aria-invalid={count(days) === undefined ? true : undefined}
-            value={days}
-            onChange={(e) => {
-              setDays(e.target.value);
-              emit("before", date, e.target.value);
-            }}
-          />
-          <span>días antes de la entrega</span>
-        </span>
-      )}
+      {mode === "in" &&
+        inDaysInput(tz, today, inDays, (v) => {
+          setInDays(v);
+          emit("in", date, days, v);
+        })}
+      {mode === "before" &&
+        daysBeforeInput(days, (v) => {
+          setDays(v);
+          emit("before", date, v);
+        })}
       {bad && (
         <p className="meta flush" role={summary ? undefined : "alert"}>
           {mode === "date" ? "Elegí un día." : "Poné un número entero de días, de 0 a 365."}
