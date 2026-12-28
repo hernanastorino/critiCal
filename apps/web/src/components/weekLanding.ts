@@ -16,7 +16,10 @@ export interface Board extends Frame {
   trips: { start: number; end: number }[];
 }
 
-type Spot = { date: string; minute: number };
+interface Spot {
+  date: string;
+  minute: number;
+}
 
 /** The day columns as drawn now, to find the day and time under a finger. */
 const columns = () =>

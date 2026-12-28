@@ -12,8 +12,14 @@ interface Store {
   toast: ReturnType<typeof useToast>;
 }
 
-type Kept = { event: AppEvent; minutes: number };
-type Skipped = { key: string; text: string };
+interface Kept {
+  event: AppEvent;
+  minutes: number;
+}
+interface Skipped {
+  key: string;
+  text: string;
+}
 
 function keptRow({ event, minutes }: Kept, { data, dispatch, toast }: Store) {
   const day = dayDate(data.settings.timezone, event.start);

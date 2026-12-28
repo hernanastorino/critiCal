@@ -2,6 +2,7 @@
   /* Sheets and notices come in with a small overshoot (SPEC §14, «transiciones con resorte»);
      with «reduce motion» they only fade in. */
   --spring: cubic-bezier(0.2, 0.9, 0.3, 1.12);
+
   /* How long a spring takes (SPEC §14: 200–300 ms) and the short fade used instead of it. */
   --dur-spring: 0.3s;
   --dur-fade: 0.15s;
@@ -29,6 +30,7 @@
   /* Focus ring: ≥3:1 on both the page and the colored blocks (WCAG 1.4.11), plus a halo. */
   --focus: rgb(10 79 196);
   --focus-halo: rgb(255 255 255);
+
   /* Design scale (SPEC §14). Spacing: multiples of 4 (plus one half-step for hairline gaps).
      Radii and text sizes: a few fixed steps; text is in rem so it follows the system font size.
      Valid exceptions (left literal on purpose): week-grid and Roy measures, 44px touch targets,
@@ -162,6 +164,7 @@ input,
 select,
 textarea {
   font: inherit;
+
   /* iOS zooms into any field under 16px, and with a small system text size 1rem is less. */
   font-size: max(16px, var(--text-l));
   color: var(--ink);
@@ -227,7 +230,7 @@ textarea[aria-invalid="true"] {
   background: var(--surface);
   color: var(--ink);
   font-weight: 600;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 20%);
   transform: translateY(-300%);
 }
 
@@ -296,6 +299,7 @@ textarea[aria-invalid="true"] {
   display: flex;
   align-items: center;
   flex: none;
+
   /* Room for the arrow's focus ring, so it does not touch the title (large text). */
   gap: var(--space-1);
 }
@@ -438,16 +442,19 @@ textarea[aria-invalid="true"] {
   display: grid;
 
   /* Wide enough for a "14:30" drag mark, so the days never shift mid-drag. */
+
   /* With large text the hours column gives way (9vw) and the days may shrink, so the last
      one never runs off the screen. */
   grid-template-columns: min(2rem, 9vw) repeat(7, minmax(0, 1fr));
   grid-template-rows: auto 1fr;
+
   /* Room for the round button: it floats over the corner, and Sunday's last hours were under it. */
   padding-bottom: 62px;
 }
 
 .day-head {
   text-align: center;
+
   /* Grows with the system text, up to 175 % (SPEC §18.12): the column is a seventh of
      the screen, and past that «mié 18» no longer fits. */
   font-size: min(0.6875rem, 19px);
@@ -482,6 +489,7 @@ textarea[aria-invalid="true"] {
   position: absolute;
   right: 4px;
   transform: translateY(-50%);
+
   /* Grows with the system text up to 175 %, like the day names. */
   font-size: min(0.5625rem, 16px);
   color: var(--ink-soft);
@@ -667,6 +675,7 @@ textarea[aria-invalid="true"] {
 }
 
 /* Above the tab bar and left of the round button; touches go through to the week. */
+
 /* Not display: contents: Safari has dropped the live-region role of such elements. */
 .snacks > [role="status"] {
   display: flex;
@@ -685,6 +694,7 @@ textarea[aria-invalid="true"] {
   align-items: flex-start;
   gap: var(--space-2);
   pointer-events: none;
+
   /* Above sheets (41) and action sheets (51): a notice from Ajustes shows over it. */
   z-index: 60;
 }
@@ -714,6 +724,7 @@ textarea[aria-invalid="true"] {
 .toasts.low {
   position: static;
   align-self: stretch;
+
   /* Keeps clear of the round button, whose place the notice would cover. */
   padding-right: 56px;
 }
@@ -752,6 +763,7 @@ textarea[aria-invalid="true"] {
 .snack > span {
   min-width: 0;
   overflow-wrap: anywhere;
+
   /* Whatever slips past the cut names stops at four lines. */
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -769,6 +781,7 @@ textarea[aria-invalid="true"] {
   background: var(--surface);
   border-radius: var(--radius-l);
   box-shadow: 0 10px 34px rgb(0 0 0 / 20%);
+
   /* With large system text a tall card scrolls instead of leaving its buttons below the screen. */
   max-height: calc(100dvh - 16px);
   overflow-x: hidden;
@@ -910,12 +923,14 @@ textarea[aria-invalid="true"] {
   right: 0;
   bottom: 0;
   z-index: 41;
+
   /* Leaves the top free for the notice, so it never covers the grabber and the close button. */
   max-height: min(88vh, calc(100dvh - var(--safe-t) - 84px));
   background: var(--surface);
   border-radius: var(--radius-xl) var(--radius-xl) 0 0;
   padding: 0 var(--space-4) calc(var(--space-4) + var(--safe-b));
   animation: up var(--dur-spring) var(--spring);
+
   /* The spring overshoots upwards: this keeps what shows under the sheet the sheet's own colour
      instead of a gap, so it does not look out of place while it settles. */
   box-shadow: 0 48px 0 0 var(--surface);
@@ -926,7 +941,9 @@ textarea[aria-invalid="true"] {
   position: sticky;
   top: 8px;
   z-index: 4;
+
   /* Out of the flow: it sits over the grabber bar, at the right. */
+
   /* A real 44 px box (SPEC §14) with the 32 px circle drawn inside it by its padding: the
      margins take the 6 px of padding back, so it sits where the circle did. */
   margin: -44px calc(var(--space-2) * -1 - 6px) calc(var(--space-2) - 6px) auto;
@@ -939,6 +956,7 @@ textarea[aria-invalid="true"] {
   place-items: center;
   background-color: color-mix(in srgb, var(--ink) 12%, var(--surface));
   color: var(--ink-soft);
+
   /* The circle is 32 px whatever the text size: a larger ✕ would run out of it, to the edge. */
   font-size: min(var(--text-xl), 20px);
   line-height: 1;
@@ -956,7 +974,9 @@ textarea[aria-invalid="true"] {
   margin: 0 calc(var(--space-4) * -1);
   border-radius: var(--radius-xl) var(--radius-xl) 0 0;
   cursor: grab;
+
   --grab: color-mix(in srgb, var(--ink) 24%, var(--surface));
+
   background:
     radial-gradient(circle, var(--grab) 2.5px, transparent 3px) calc(50% - 17px) 10px / 6px 6px
     no-repeat,
@@ -1021,6 +1041,7 @@ textarea[aria-invalid="true"] {
 
 .btn {
   flex: 1;
+
   /* 44 pt to touch (SPEC §14), every variant. */
   min-height: 44px;
   padding: var(--space-3);
@@ -1028,6 +1049,7 @@ textarea[aria-invalid="true"] {
   font-weight: 600;
   background: var(--glass);
   text-align: center;
+
   /* Sheets and cards break long names anywhere; a button's words stay whole unless one
      alone is wider than the line («Parcial», not «Parci/al», with large text). */
   overflow-wrap: break-word;
@@ -1111,6 +1133,7 @@ textarea[aria-invalid="true"] {
 
 .btn.small {
   flex: none;
+
   /* Small to look at, 44 pt to touch (SPEC §14). */
   min-height: 44px;
   padding: var(--space-2) var(--space-3);
@@ -1230,6 +1253,7 @@ input[type="radio"]:disabled {
 
 .scroll {
   flex: 1;
+
   /* The sr-only texts inside (a card's status) anchor here, not to the page: otherwise they stretch
      the document and the page scrolls under the list. */
   position: relative;
@@ -1239,6 +1263,7 @@ input[type="radio"]:disabled {
 
 .silos {
   display: grid;
+
   /* The column grows with the letter size, so a name's words keep fitting in it. */
   grid-template-columns: repeat(auto-fill, minmax(max(96px, 6rem), 1fr));
   gap: var(--space-4) var(--space-3);
@@ -1300,7 +1325,7 @@ input[type="radio"]:disabled {
   max-width: 100%;
   padding: var(--space-0) var(--space-2);
   border-radius: var(--radius-s);
-  background: rgba(0, 0, 0, 0.62);
+  background: rgb(0 0 0 / 62%);
 }
 
 .tank .total {

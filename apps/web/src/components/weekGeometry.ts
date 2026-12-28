@@ -16,8 +16,14 @@ export interface Drawn extends Frame {
   items: Item[];
 }
 
-type Lane = { col: number; cols: number };
-type Gap = { up: number; down: number };
+interface Lane {
+  col: number;
+  cols: number;
+}
+interface Gap {
+  up: number;
+  down: number;
+}
 interface Span {
   key: string;
   start: number;

@@ -4,7 +4,10 @@ import type { ScheduleInput } from "./scheduler.js";
 import { weekdayOf } from "./time.js";
 import type { Task } from "./types.js";
 
-export type Range = { lo: number; hi: number };
+export interface Range {
+  lo: number;
+  hi: number;
+}
 
 /** Which slots each task may use, and how much of them is still free. */
 export interface Eligibility {

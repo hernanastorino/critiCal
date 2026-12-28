@@ -436,7 +436,9 @@ function Demo({
 
 /** The app of a signed-in account. */
 function AccountApp({ client, session }: { client: SupabaseClient; session: Session }) {
-  const signOut = () => signOutOf(client);
+  const signOut = () => {
+    signOutOf(client);
+  };
   return (
     // Another account signing in starts from scratch: nothing of the previous one
     // (its data, its invitation list) stays on screen.

@@ -23,7 +23,12 @@ const count = (s: string) => {
   return Number.isInteger(n) && n >= 0 && n <= 365 ? n : undefined;
 };
 
-type Typed = { mode: Mode; date: string; days: string; inDays: string };
+interface Typed {
+  mode: Mode;
+  date: string;
+  days: string;
+  inDays: string;
+}
 
 /** The rule what was typed stands for; `null` when it is not valid yet. */
 function ruleOf(t: Typed, inherits: boolean, today: string): StartAfter | undefined | null {

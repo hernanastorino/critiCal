@@ -11,7 +11,11 @@ import { FieldRow, TextField } from "./ui/field.js";
 
 type Toast = ReturnType<typeof useToast>;
 type Data = ReturnType<typeof useStore>["data"];
-type Store = { data: Data; dispatch: ReturnType<typeof useStore>["dispatch"]; toast: Toast };
+interface Store {
+  data: Data;
+  dispatch: ReturnType<typeof useStore>["dispatch"];
+  toast: Toast;
+}
 
 /** The minutes each event of this address has today, to put them back. */
 const travelOfSpot = (data: Data, key: string) =>

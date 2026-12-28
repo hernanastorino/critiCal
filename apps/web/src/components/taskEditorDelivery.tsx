@@ -9,7 +9,9 @@ import { AFTER_DUE } from "./taskEditorModel.js";
 import { FieldRow, QuantityInput, TextField } from "./ui/field.js";
 import type { TaskEditorState } from "./useTaskEditor.js";
 
-type Props = { editor: TaskEditorState };
+interface Props {
+  editor: TaskEditorState;
+}
 
 function DeadlineField({ editor }: Props) {
   const { deadline, setDeadline, deadlineError, setDeadlineError, setDeadlineUnreal, now } = editor;

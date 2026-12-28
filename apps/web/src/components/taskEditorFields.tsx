@@ -7,7 +7,9 @@ import { Actions, FieldRow, SelectField, TextField } from "./ui/field.js";
 import type { TaskEditorState } from "./useTaskEditor.js";
 import { PLAN_KEYS } from "./useUndoable.js";
 
-type Props = { editor: TaskEditorState };
+interface Props {
+  editor: TaskEditorState;
+}
 
 /** What is wrong with a field, read with it (nothing when it is fine). */
 export function FieldError({

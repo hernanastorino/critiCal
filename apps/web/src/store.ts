@@ -229,8 +229,12 @@ export function useNow(intervalMs = 60_000, fixed?: number): number {
   const [now, setNow] = useState(() => fixed ?? Date.now());
   useEffect(() => {
     if (fixed !== undefined) return;
-    const id = setInterval(() => setNow(Date.now()), intervalMs);
-    return () => clearInterval(id);
+    const id = setInterval(() => {
+      setNow(Date.now());
+    }, intervalMs);
+    return () => {
+      clearInterval(id);
+    };
   }, [intervalMs, fixed]);
   return now;
 }
@@ -271,7 +275,12 @@ export function StoreProvider({
     previous.current = data;
   }, [data, persist, onChange]);
   // Leaving the demo (signing in instead) discards it, and with it what it was holding.
-  useEffect(() => () => hold("demo", false), []);
+  useEffect(
+    () => () => {
+      hold("demo", false);
+    },
+    [],
+  );
 
   // The decisions replan once per option (~35 ms each in the demo): they are worked out
   // when something asks (the Bandeja) or, for the counter, right after the paint, never
@@ -301,7 +310,9 @@ export function StoreProvider({
       plan.get();
       setSettled(plan);
     }, 0);
-    return () => clearTimeout(id);
+    return () => {
+      clearTimeout(id);
+    };
   }, [plan]);
 
   const store = useMemo<Store>(() => {

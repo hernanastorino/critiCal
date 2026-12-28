@@ -11,7 +11,11 @@ import { overloadOf } from "./taskEditorChecks.js";
 import { fromLocalInput, unrealLocalInput } from "./taskEditorModel.js";
 import type { TaskEditorState } from "./useTaskEditor.js";
 
-type Parts = { allUnits: Unit[]; allMinutes: number; pendingError: string | null };
+interface Parts {
+  allUnits: Unit[];
+  allMinutes: number;
+  pendingError: string | null;
+}
 
 /** A part typed but not added is not lost: it is added now, or its error is said. */
 function readParts({ unitTitle, units, setUnitError }: TaskEditorState): Parts {
