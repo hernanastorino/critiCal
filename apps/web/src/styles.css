@@ -24,6 +24,7 @@
   --critical-ink: rgb(192 23 31);
   --warn-ink: rgb(122 77 0);
   --ok-ink: rgb(11 114 54);
+
   /* Blue text (action-sheet options): 5.9:1 on white. */
   --link-ink: #0b5fd1;
 
@@ -1359,11 +1360,13 @@ input[type="radio"]:disabled {
   font-weight: 600;
   text-align: center;
   line-height: 1.2;
+
   /* A very long name stops at three lines instead of stretching the row. */
   display: -webkit-box;
   -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
+
   /* Between words; a word is cut only when it is longer than the line. */
   overflow-wrap: break-word;
 }
@@ -1405,6 +1408,7 @@ input[type="radio"]:disabled {
   border-radius: var(--radius-l);
   padding: var(--space-3) var(--space-4);
   margin-bottom: var(--space-2);
+
   /* A name with no spaces wraps inside the card instead of coming out of it. */
   overflow-wrap: anywhere;
 }
@@ -1453,6 +1457,7 @@ input[type="radio"]:disabled {
 /* «Primeros pasos» on the week (SPEC §14): the steps and how far along they are. */
 .card.first-steps {
   margin: 0 0 var(--space-3);
+
   /* With the biggest text the guide would eat the week's grid: it stops growing at 16 px. */
   font-size: min(1rem, 16px);
 }
@@ -1560,6 +1565,7 @@ input[type="radio"]:disabled {
 .badge {
   position: absolute;
   top: 3px;
+
   /* Beside the icon (12 px from the middle), not over it, whatever the text size. */
   left: calc(50% + 12px);
   min-width: 18px;
@@ -1760,6 +1766,7 @@ input[type="radio"]:disabled {
   flex: 1 1 auto;
   min-width: 0;
   max-width: 100%;
+
   /* Whole words; only a word wider than the row breaks, so nothing ever leaves the screen. */
   overflow-wrap: break-word;
 }
@@ -1935,6 +1942,7 @@ input[type="radio"]:disabled {
 
 .grid2 {
   display: grid;
+
   /* Two columns, or one when two do not hold «12:00 a.m.» (large text): the hour is not cut. */
   grid-template-columns: repeat(auto-fit, minmax(max(9.5em, 40%), 1fr));
   gap: 0 var(--space-3);
@@ -1989,6 +1997,7 @@ input[type="datetime-local"] {
 
 .chip {
   flex: 1;
+
   /* The seven days always fit the row: none is pushed out (and clipped) at the right. */
   min-width: 0;
   min-height: 44px;
@@ -2352,6 +2361,7 @@ input[type="datetime-local"] {
   align-items: center;
   gap: var(--space-0);
   font-size: var(--text-xs);
+
   /* Short labels («feriado») stay whole: the sheet's anywhere-wrapping is for long names. */
   overflow-wrap: normal;
 }
@@ -2406,6 +2416,7 @@ input[type="datetime-local"] {
 .week-bar .fill {
   width: 100%;
   background: var(--ok);
+
   /* Rounded like the bar it fills, top and bottom. */
   border-radius: var(--radius-s);
 }
@@ -2441,6 +2452,7 @@ input[type="datetime-local"] {
 /* After .btn, so it is not stretched like the full-width buttons. */
 .snack-btn {
   flex: none;
+
   /* A tap area of 44 px that can be measured, not only drawn around it. */
   min-height: 44px;
   pointer-events: auto;
@@ -2533,6 +2545,7 @@ input[type="datetime-local"] {
 }
 
 /* A block sits in a clipped grid: ring inside, so the neighbour does not hide it. */
+
 /* Above every state a block can be in (past, meal over a fixed event, pinned, critical mode). */
 .pill:focus-visible,
 .pill.meal:focus-visible,
@@ -2574,6 +2587,7 @@ textarea:focus-visible {
   position: absolute;
   left: -3px;
   right: -3px;
+
   /* Up to 44 px tall, but each side stops halfway to the neighbour (--gap-up/--gap-down,
      in block heights, set by Week's position): two 30-min blocks one after the other
      each keep their own half of the gap and the tap lands on the one under the finger. */
@@ -2775,6 +2789,7 @@ label.check {
   width: 0;
   height: 0;
   transform-style: preserve-3d;
+
   /* The shape's own centre goes to the middle of the box (Roy.tsx, `fit`). */
   transform: scale(var(--roy-s, 0.35)) rotateX(-16deg) rotateY(-30deg)
     translate3d(var(--roy-x, 0), var(--roy-y, 0), 0);
@@ -3062,6 +3077,7 @@ label.check {
   font-size: var(--text-s);
   white-space: nowrap;
   overflow: hidden;
+
   /* A long address ends in «…», not cut in the middle of a letter. */
   text-overflow: ellipsis;
 }
@@ -3250,6 +3266,7 @@ label.check {
 
 [data-slot="input-group"] > input {
   flex: 1;
+
   /* What is typed always shows: in a narrow box the unit gives way first («por se…»). */
   min-width: 2.5em;
   border: 0;
