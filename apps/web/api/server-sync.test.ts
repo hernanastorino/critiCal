@@ -304,10 +304,10 @@ describe("cron", () => {
     expect(finished).toEqual(["u1", "u3"]);
   });
   it("stops for this run when Supabase does not let anyone sign in", async () => {
-    rpc.mockImplementation(async (name: string) => {
-      if (name === "check_cron_key") return { data: true, error: null };
-      if (name === "connected_users") return { data: ["u1", "u2", "u3"], error: null };
-      return { data: true, error: null };
+    rpc.mockImplementation((name: string) => {
+      if (name === "connected_users")
+        return Promise.resolve({ data: ["u1", "u2", "u3"], error: null });
+      return Promise.resolve({ data: true, error: null });
     });
     serverSync.mockRejectedValue(new SignInUnavailable(new Error("429 de /auth/v1/verify")));
     vi.spyOn(console, "error").mockImplementationOnce(() => {});
@@ -616,12 +616,13 @@ describe("database errors in the Google steps", () => {
 
 describe("answers that are web pages", () => {
   const page = (status: number, headers: Record<string, string> = {}) =>
-    readableFetch(
-      async () =>
+    readableFetch(() =>
+      Promise.resolve(
         new Response(
           "<!doctype html><html><head><title>Too  Many\n Requests</title></head></html>",
           { status, headers: { "content-type": "text/html; charset=utf-8", ...headers } },
         ),
+      ),
     );
 
   it("become JSON with the status, the path and the page's title", async () => {
@@ -639,17 +640,20 @@ describe("answers that are web pages", () => {
   });
 
   it("leave JSON answers and successes as they are", async () => {
-    const api = readableFetch(
-      async () =>
+    const api = readableFetch(() =>
+      Promise.resolve(
         new Response('{"code":"otp_expired"}', {
           status: 403,
           headers: { "content-type": "application/json" },
         }),
+      ),
     );
     expect(await (await api("https://x.supabase.co/auth/v1/verify")).json()).toEqual({
       code: "otp_expired",
     });
-    const ok = readableFetch(async () => new Response("<!doctype html>", { status: 200 }));
+    const ok = readableFetch(() =>
+      Promise.resolve(new Response("<!doctype html>", { status: 200 })),
+    );
     expect(await (await ok(new URL("https://x.supabase.co/"))).text()).toBe("<!doctype html>");
   });
 });

@@ -186,10 +186,7 @@ export async function actAs(env: Env, uid: string, wait = pause): Promise<Caller
 /** The sign-in service did not answer as it should; the same goes for every user now. */
 export class SignInUnavailable extends Error {
   override name = "SignInUnavailable";
-  constructor(
-    cause: unknown,
-    readonly status?: number,
-  ) {
+  constructor(cause: unknown) {
     const why = (cause as { message?: unknown } | null)?.message;
     super(`Supabase no deja iniciar sesión: ${typeof why === "string" ? why : String(cause)}`, {
       cause,
@@ -217,7 +214,7 @@ async function signIn(
   });
   if (error && serviceDown(error)) {
     if (downs + 1 >= DOWN_ATTEMPTS || attempt >= SIGN_IN_ATTEMPTS) {
-      throw new SignInUnavailable(error, (error as { status?: number }).status);
+      throw new SignInUnavailable(error);
     }
     await wait(retryAfter(error) ?? DOWN_WAIT);
     return signIn(admin, anon, email, wait, attempt + 1, downs + 1);
