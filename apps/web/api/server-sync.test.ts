@@ -81,7 +81,15 @@ vi.mock("./_lib/report.js", async (original) => ({
 
 const { handle: webhook, byChannel, byIp } = await import("./google-webhook.js");
 const { handle: cron } = await import("./cron.js");
-const { actAs, readEnv, SIGN_IN_ATTEMPTS } = await import("./_lib/server.js");
+const {
+  actAs,
+  readEnv,
+  readableFetch,
+  SignInUnavailable,
+  SIGN_IN_ATTEMPTS,
+  DOWN_ATTEMPTS,
+  DOWN_WAIT,
+} = await import("./_lib/server.js");
 const { newProposal } = await import("./_lib/replan.js");
 const { watchCalendars, openGoogle, mirrorPlan } = await import("./_lib/google-run.js");
 
@@ -295,6 +303,29 @@ describe("cron", () => {
     const finished = rpc.mock.calls.filter((c) => c[0] === "finish_sync").map((c) => c[1].p_user);
     expect(finished).toEqual(["u1", "u3"]);
   });
+  it("stops for this run when Supabase does not let anyone sign in", async () => {
+    rpc.mockImplementation(async (name: string) => {
+      if (name === "check_cron_key") return { data: true, error: null };
+      if (name === "connected_users") return { data: ["u1", "u2", "u3"], error: null };
+      return { data: true, error: null };
+    });
+    serverSync.mockRejectedValue(new SignInUnavailable(new Error("429 de /auth/v1/verify")));
+    vi.spyOn(console, "error").mockImplementationOnce(() => {});
+    const res = await cron(tick("k"), env);
+    expect(await res.json()).toEqual({
+      ok: false,
+      error: "sign_in_unavailable",
+      synced: 0,
+      notified: 0,
+    });
+    // One try and one report: the others would fail the same way.
+    expect(serverSync.mock.calls.map((c) => c[1])).toEqual(["u1"]);
+    expect(reported.mock.calls.filter((c) => c[2] === "cron")).toHaveLength(1);
+    const claimed = rpc.mock.calls.filter((c) => c[0] === "claim_sync").map((c) => c[1].p_user);
+    expect(claimed).toEqual(["u1"]);
+    const finished = rpc.mock.calls.filter((c) => c[0] === "finish_sync").map((c) => c[1].p_user);
+    expect(finished).toEqual(["u1"]);
+  });
 });
 
 describe("acting as a user", () => {
@@ -367,6 +398,58 @@ describe("acting as a user", () => {
     auth.verifyOtp.mockResolvedValue({ data: { session: null }, error: banned });
     await expect(actAs(env, "u1", noWait)).rejects.toThrow("banned");
     expect(auth.verifyOtp).toHaveBeenCalledTimes(1);
+  });
+
+  it("tries a sign-in service that is down once more after a longer wait, then says so", async () => {
+    auth.verifyOtp.mockReset();
+    auth.admin.getUserById.mockResolvedValue({ data: { user: { email: "a@b.c" } }, error: null });
+    auth.admin.generateLink.mockResolvedValue({
+      data: { properties: { hashed_token: "h" } },
+      error: null,
+    });
+    // What supabase-js says when a web page answers in place of the API.
+    const page = Object.assign(
+      new Error(`Unexpected token '<', "<!doctype "... is not valid JSON`),
+      {
+        name: "AuthUnknownError",
+      },
+    );
+    auth.verifyOtp.mockResolvedValue({ data: { session: null }, error: page });
+    const waits: number[] = [];
+    const wait = (ms: number) => {
+      waits.push(ms);
+      return Promise.resolve();
+    };
+    const failed = await actAs(env, "u1", wait).catch((e: unknown) => e);
+    expect(failed).toBeInstanceOf(SignInUnavailable);
+    expect((failed as Error).message).toContain("not valid JSON");
+    expect(auth.verifyOtp).toHaveBeenCalledTimes(DOWN_ATTEMPTS);
+    expect(waits).toEqual([DOWN_WAIT]);
+
+    // A 429 that says how long to wait is waited for, up to a few seconds.
+    auth.verifyOtp.mockReset();
+    waits.length = 0;
+    const limited = Object.assign(
+      new Error("429 de /auth/v1/verify (text/html): Too Many Requests, reintentar en 3 s"),
+      { name: "AuthApiError", status: 429, code: "non_json_response" },
+    );
+    auth.verifyOtp
+      .mockResolvedValueOnce({ data: { session: null }, error: limited })
+      .mockResolvedValueOnce({ data: { session: { access_token: "jwt" } }, error: null });
+    expect((await actAs(env, "u1", wait)).uid).toBe("u1");
+    expect(waits).toEqual([3000]);
+  });
+
+  it("says when the link cannot even be minted because the service is down", async () => {
+    auth.admin.getUserById.mockResolvedValue({ data: { user: { email: "a@b.c" } }, error: null });
+    const down = Object.assign(new Error("HTTP 503"), {
+      name: "AuthRetryableFetchError",
+      status: 503,
+    });
+    auth.admin.generateLink.mockResolvedValue({ data: null, error: down });
+    await expect(actAs(env, "u1", () => Promise.resolve())).rejects.toBeInstanceOf(
+      SignInUnavailable,
+    );
   });
 
   it("only knows the public origin in production", () => {
@@ -528,5 +611,45 @@ describe("database errors in the Google steps", () => {
     expect(ok.planCreated).toBe(1);
     failUpdates.add("plan_blocks");
     await expect(mirrorPlan(s, now, plan)).rejects.toThrow("db");
+  });
+});
+
+describe("answers that are web pages", () => {
+  const page = (status: number, headers: Record<string, string> = {}) =>
+    readableFetch(
+      async () =>
+        new Response(
+          "<!doctype html><html><head><title>Too  Many\n Requests</title></head></html>",
+          { status, headers: { "content-type": "text/html; charset=utf-8", ...headers } },
+        ),
+    );
+
+  it("become JSON with the status, the path and the page's title", async () => {
+    const res = await page(429, { "retry-after": "30" })(
+      "https://x.supabase.co/auth/v1/verify?x=1",
+      { method: "POST" },
+    );
+    expect(res.status).toBe(429);
+    expect(res.headers.get("retry-after")).toBe("30");
+    expect(await res.json()).toEqual({
+      error_code: "non_json_response",
+      code: "non_json_response",
+      message: "429 de /auth/v1/verify (text/html): Too Many Requests, reintentar en 30 s",
+    });
+  });
+
+  it("leave JSON answers and successes as they are", async () => {
+    const api = readableFetch(
+      async () =>
+        new Response('{"code":"otp_expired"}', {
+          status: 403,
+          headers: { "content-type": "application/json" },
+        }),
+    );
+    expect(await (await api("https://x.supabase.co/auth/v1/verify")).json()).toEqual({
+      code: "otp_expired",
+    });
+    const ok = readableFetch(async () => new Response("<!doctype html>", { status: 200 }));
+    expect(await (await ok(new URL("https://x.supabase.co/"))).text()).toBe("<!doctype html>");
   });
 });
