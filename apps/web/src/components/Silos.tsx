@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { clipName, dayDate, dueDate, hours } from "../format.js";
 import { routineWeekText, siloWeekText } from "../friendly.js";
 import type { AppTask } from "../model.js";
@@ -21,6 +21,121 @@ import { editorDraft, TaskEditor } from "./TaskEditor.js";
 import { useToast } from "./Toast.js";
 
 let pastOpen = false;
+
+/** Once next week is planned, a routine's silo counts that one. */
+function dueText(data: Parameters<typeof focusWeekAt>[0], p: TaskProgress, now: number) {
+  if (p.task.kind !== "habit") return dueDate(data.settings.timezone, p.deadline, now);
+  return focusWeekAt(data, now) === now ? "esta semana" : "la semana próxima";
+}
+
+function siloLabel(p: TaskProgress, due: string, overdue: boolean) {
+  const when = p.task.kind === "habit" ? due : `${overdue ? "venció el" : "entrega"} ${due}`;
+  return `${p.task.title}: faltan ${hours(p.remainingMinutes)}, ${when}`;
+}
+
+function fillOf(p: TaskProgress) {
+  // A closed delivery shows what is left (0h), not the hours it once had.
+  const total = p.remainingMinutes <= 0 ? 0 : shownTotal(p);
+  const ratio = total > 0 ? Math.min(1, p.remainingMinutes / total) : 0;
+  return { total, ratio };
+}
+
+/** A weekly silo switched off, shown faded. */
+function offSilo(
+  t: AppTask,
+  data: ReturnType<typeof useStore>["data"],
+  now: number,
+  onOpen: () => void,
+) {
+  const color = data.activities.find((a) => a.id === t.activityId)?.color ?? "#888";
+  return (
+    <button
+      type="button"
+      key={t.id}
+      data-task={t.id}
+      className="silo off"
+      aria-label={`${t.title}: desactivado`}
+      onClick={onOpen}
+    >
+      <div className="tank" style={{ ["--c" as string]: color }} />
+      <span className="name">{t.title}</span>
+      <span className="due">
+        {t.paused ? "pausado" : `vuelve el ${dayDate(data.settings.timezone, t.skipUntil ?? now)}`}
+      </span>
+    </button>
+  );
+}
+
+function pastSection(
+  total: number,
+  open: boolean,
+  setOpen: (v: boolean) => void,
+  groups: () => ReactNode,
+) {
+  return (
+    <>
+      <button
+        type="button"
+        className="btn past-toggle"
+        aria-expanded={open}
+        onClick={() => {
+          setOpen(!open);
+        }}
+      >
+        {open ? "Ocultar anteriores" : `Ver anteriores (${total})`}
+      </button>
+      {open && groups()}
+    </>
+  );
+}
+
+function SiloButton({
+  p,
+  color,
+  level,
+  due,
+  fit,
+  overdue,
+  onOpen,
+}: {
+  p: TaskProgress;
+  color: string;
+  level: string;
+  due: string;
+  fit: ReturnType<typeof siloWeekFit>;
+  overdue: boolean;
+  onOpen: () => void;
+}) {
+  const { total, ratio } = fillOf(p);
+  return (
+    <button
+      type="button"
+      data-task={p.task.id}
+      className="silo"
+      aria-label={siloLabel(p, due, overdue)}
+      onClick={onOpen}
+    >
+      <div className={`tank ${level}`} style={{ ["--c" as string]: color }}>
+        <span className={`total${ratio > 0.85 ? " on-fill" : ""}`}>
+          <CountUp value={total} />
+        </span>
+        <div className="fill" style={{ height: `${ratio * 100}%` }} />
+        {p.remainingMinutes > 0 && (
+          <span className="left">
+            <CountUp value={p.remainingMinutes} />
+          </span>
+        )}
+      </div>
+      <span className="name">{p.task.title}</span>
+      {/* The amount in large type beside the capsule: drawn only by Liquid Glass (glass.css). */}
+      <span className="silo-left" aria-hidden="true">
+        {hours(p.remainingMinutes)}
+      </span>
+      <span className={`due${overdue ? " overdue" : ""}`}>{overdue ? `Venció · ${due}` : due}</span>
+      {fit && <span className="due fit">{siloWeekText(fit.placed, fit.of)}</span>}
+    </button>
+  );
+}
 
 export function Silos() {
   const store = useStore();
@@ -73,52 +188,22 @@ export function Silos() {
 
   const silo = (p: TaskProgress) => {
     const color = data.activities.find((a) => a.id === p.task.activityId)?.color ?? "#888";
-    // A closed delivery shows what is left (0h), not the hours it once had.
-    const total = p.remainingMinutes <= 0 ? 0 : shownTotal(p);
-    const ratio = total > 0 ? Math.min(1, p.remainingMinutes / total) : 0;
-    const level = levels.get(p.task.id) ?? "ok";
-    // Once next week is planned, a routine's silo counts that one.
-    const due =
-      p.task.kind === "habit"
-        ? focusWeekAt(data, now) === now
-          ? "esta semana"
-          : "la semana próxima"
-        : dueDate(tz, p.deadline, now);
     // Said only while the Bandeja still asks about the plan: the same plan, the same verdict.
     const raw = siloWeekFit(data, now, p, planned);
     const asks = !!raw && store.planAsks;
-    const fit = asks ? raw : undefined;
-    const overdue = p.task.kind !== "habit" && p.deadline <= now && p.remainingMinutes > 0;
     return (
-      <button
-        type="button"
+      <SiloButton
         key={p.task.id}
-        data-task={p.task.id}
-        className="silo"
-        aria-label={`${p.task.title}: faltan ${hours(p.remainingMinutes)}, ${p.task.kind === "habit" ? due : `${overdue ? "venció el" : "entrega"} ${due}`}`}
-        onClick={() => setDetail(p.task)}
-      >
-        <div className={`tank ${level}`} style={{ ["--c" as string]: color }}>
-          <span className={`total${ratio > 0.85 ? " on-fill" : ""}`}>
-            <CountUp value={total} />
-          </span>
-          <div className="fill" style={{ height: `${ratio * 100}%` }} />
-          {p.remainingMinutes > 0 && (
-            <span className="left">
-              <CountUp value={p.remainingMinutes} />
-            </span>
-          )}
-        </div>
-        <span className="name">{p.task.title}</span>
-        {/* The amount in large type beside the capsule: drawn only by Liquid Glass (glass.css). */}
-        <span className="silo-left" aria-hidden="true">
-          {hours(p.remainingMinutes)}
-        </span>
-        <span className={`due${overdue ? " overdue" : ""}`}>
-          {overdue ? `Venció · ${due}` : due}
-        </span>
-        {fit && <span className="due fit">{siloWeekText(fit.placed, fit.of)}</span>}
-      </button>
+        p={p}
+        color={color}
+        level={levels.get(p.task.id) ?? "ok"}
+        due={dueText(data, p, now)}
+        fit={asks ? raw : undefined}
+        overdue={p.task.kind !== "habit" && p.deadline <= now && p.remainingMinutes > 0}
+        onOpen={() => {
+          setDetail(p.task);
+        }}
+      />
     );
   };
   // Weekly silos switched off (this week or until resumed), shown faded.
@@ -147,57 +232,32 @@ export function Silos() {
         )}
         <div className="silos">
           {items.map(silo)}
-          {off.map((t) => (
-            <button
-              type="button"
-              key={t.id}
-              data-task={t.id}
-              className="silo off"
-              aria-label={`${t.title}: desactivado`}
-              onClick={() => setDetail(t)}
-            >
-              <div
-                className="tank"
-                style={{
-                  ["--c" as string]:
-                    data.activities.find((a) => a.id === t.activityId)?.color ?? "#888",
-                }}
-              />
-              <span className="name">{t.title}</span>
-              <span className="due">
-                {t.paused ? "pausado" : `vuelve el ${dayDate(tz, t.skipUntil ?? now)}`}
-              </span>
-            </button>
-          ))}
+          {off.map((t) =>
+            offSilo(t, data, now, () => {
+              setDetail(t);
+            }),
+          )}
           <button
             type="button"
             className="silo"
-            onClick={() => setEditing("new")}
+            onClick={() => {
+              setEditing("new");
+            }}
             aria-label="Nueva actividad"
           >
             <div className="add-tank">+</div>
             <span className="name">Nueva</span>
           </button>
         </div>
-        {past.length > 0 && (
-          <>
-            <button
-              type="button"
-              className="btn past-toggle"
-              aria-expanded={showPast}
-              onClick={() => setShowPast(!showPast)}
-            >
-              {showPast ? "Ocultar anteriores" : `Ver anteriores (${past.length})`}
-            </button>
-            {showPast &&
-              [...pastGroups].map(([label, group]) => (
-                <section key={label} className="past-silos" aria-label={label}>
-                  <h2>{label}</h2>
-                  <div className="silos">{group.map(silo)}</div>
-                </section>
-              ))}
-          </>
-        )}
+        {past.length > 0 &&
+          pastSection(past.length, showPast, setShowPast, () =>
+            [...pastGroups].map(([label, group]) => (
+              <section key={label} className="past-silos" aria-label={label}>
+                <h2>{label}</h2>
+                <div className="silos">{group.map(silo)}</div>
+              </section>
+            )),
+          )}
         {week.length > 0 && (
           <div className="card">
             <div className="title">Esta semana: falta / asignado</div>
@@ -232,7 +292,9 @@ export function Silos() {
       {detail && (
         <TaskDetail
           task={detail}
-          onClose={() => setDetail(null)}
+          onClose={() => {
+            setDetail(null);
+          }}
           onGone={() => titleRef.current?.focus()}
           onEdit={() => {
             setEditing(detail);

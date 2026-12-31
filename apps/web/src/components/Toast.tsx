@@ -56,7 +56,8 @@ export const UNDO_MS = 4000;
 const Ctx = createContext<ToastApi | null>(null);
 
 /** Outside a provider (a screen tested alone) notices go nowhere. */
-const quiet: ToastApi = { show: () => {}, clear: () => {}, current: null, setPinned: () => {} };
+const nothing = () => undefined;
+const quiet: ToastApi = { show: nothing, clear: nothing, current: null, setPinned: nothing };
 
 export const useToast = () => useContext(Ctx) ?? quiet;
 
@@ -128,7 +129,9 @@ function Snack({
     hover.current = !!el && hovers() && el.matches(":hover");
     focus.current = !!el && el.contains(document.activeElement);
     if (!(hover.current || focus.current)) startTimer();
-    return () => clearTimeout(timer.current);
+    return () => {
+      clearTimeout(timer.current);
+    };
   }, [startTimer]);
   const release = (which: { current: boolean }) => {
     which.current = false;
@@ -149,9 +152,13 @@ function Snack({
       onPointerEnter={(e) => {
         hover.current = e.pointerType !== "touch";
       }}
-      onPointerLeave={() => release(hover)}
+      onPointerLeave={() => {
+        release(hover);
+      }}
       onFocus={takeFocus}
-      onBlur={() => release(focus)}
+      onBlur={() => {
+        release(focus);
+      }}
     >
       {toast.roy && <Roy anim={toast.roy} size={56} maxWidth={72} once />}
       <span className="snack-text" title={toast.full}>
@@ -161,7 +168,9 @@ function Snack({
         <button
           type="button"
           className="btn small snack-btn"
-          onClick={() => onUndo(toast, cameFrom.current)}
+          onClick={() => {
+            onUndo(toast, cameFrom.current);
+          }}
         >
           Deshacer
         </button>

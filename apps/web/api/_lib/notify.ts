@@ -18,6 +18,41 @@ export interface CriticalBlock {
   title: string;
 }
 
+/** A warning for each critical block about to start. */
+function criticalNotes(
+  critical: readonly CriticalBlock[],
+  now: number,
+  leadMinutes: number,
+): Note[] {
+  return critical.flatMap((b) => {
+    const minutes = Math.round((b.start - now) / MINUTE);
+    if (b.start <= now || minutes > leadMinutes) return [];
+    return [
+      {
+        key: `critical:${b.id}`,
+        title: `🔴 En ${minutes} min: ${b.title}`,
+        body: "Bloque crítico: si lo salteás, no llegás al mínimo.",
+        url: "/",
+      },
+    ];
+  });
+}
+
+/** The weekly planning reminder, on Sunday from `sundayAt`. */
+function sundayNotes(timeZone: string, now: number, sundayAt: number): Note[] {
+  const { date, weekday, minuteOfDay: minutes } = localParts(timeZone, now);
+  // A late cron still reminds the same evening, never the next day.
+  if (weekday !== 0 || minutes < sundayAt || minutes >= sundayAt + 180) return [];
+  return [
+    {
+      key: `sunday:${date}`,
+      title: "Planificación semanal",
+      body: "5 minutos para mirar la semana, los críticos y las decisiones.",
+      url: "/?plan=week",
+    },
+  ];
+}
+
 export function dueNotes(input: {
   now: number;
   timeZone: string;
@@ -27,19 +62,7 @@ export function dueNotes(input: {
 }): Note[] {
   const prefs = { ...NOTIFY_DEFAULTS, ...input.prefs };
   const { now } = input;
-  const notes: Note[] = [];
-  if (prefs.critical) {
-    for (const b of input.critical) {
-      const minutes = Math.round((b.start - now) / MINUTE);
-      if (b.start <= now || minutes > prefs.leadMinutes) continue;
-      notes.push({
-        key: `critical:${b.id}`,
-        title: `🔴 En ${minutes} min: ${b.title}`,
-        body: "Bloque crítico: si lo salteás, no llegás al mínimo.",
-        url: "/",
-      });
-    }
-  }
+  const notes: Note[] = prefs.critical ? criticalNotes(input.critical, now, prefs.leadMinutes) : [];
   if (prefs.proposals && input.proposal) {
     notes.push({
       key: `proposal:${[...input.proposal.conflicts].sort().join(",")}`,
@@ -48,17 +71,6 @@ export function dueNotes(input: {
       url: "/?tab=inbox",
     });
   }
-  if (prefs.sunday) {
-    const { date, weekday, minuteOfDay: minutes } = localParts(input.timeZone, now);
-    // A late cron still reminds the same evening, never the next day.
-    if (weekday === 0 && minutes >= prefs.sundayAt && minutes < prefs.sundayAt + 180) {
-      notes.push({
-        key: `sunday:${date}`,
-        title: "Planificación semanal",
-        body: "5 minutos para mirar la semana, los críticos y las decisiones.",
-        url: "/?plan=week",
-      });
-    }
-  }
+  if (prefs.sunday) notes.push(...sundayNotes(input.timeZone, now, prefs.sundayAt));
   return notes;
 }

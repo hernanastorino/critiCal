@@ -99,77 +99,124 @@ function googleSeed(now: number): { calendars: Json[]; events: Map<string, FakeE
 const startOf = (e: FakeEvent) => Date.parse(e.start.dateTime ?? `${e.start.date}T00:00:00Z`);
 const endOf = (e: FakeEvent) => Date.parse(e.end.dateTime ?? `${e.end.date}T00:00:00Z`);
 
+/** One request to the fake API, already parsed. */
+interface GoogleCall {
+  url: URL;
+  method: string;
+  /** The path under /calendar/v3, split: ["", "calendars", id?, "events"?, eventId?]. */
+  path: string[];
+  body: Json;
+}
+
+interface GoogleState {
+  calendars: Json[];
+  events: Map<string, FakeEvent[]>;
+  next: number;
+  now: () => number;
+}
+
+const notFound = () => reply({ error: { code: 404 } }, 404);
+
+function fakeToken(init: RequestInit): Response {
+  const form = new URLSearchParams(String(init.body ?? ""));
+  return form.get("refresh_token") === FAKE_GOOGLE_REFRESH
+    ? reply({ access_token: ACCESS, expires_in: 3600 })
+    : reply({ error: "invalid_grant" }, 400);
+}
+
+/** ["", "users", "me", "calendarList", id?] */
+function calendarList(state: GoogleState, { method, path, body }: GoogleCall): Response {
+  if (method === "GET") return reply({ items: state.calendars });
+  const cal = state.calendars.find((c) => c.id === path[4]);
+  if (!cal) return notFound();
+  Object.assign(cal, body);
+  return reply(cal);
+}
+
+function createCalendar(state: GoogleState, body: Json): Response {
+  const cal = { id: `plan-${state.next++}@fake`, summary: String(body.summary ?? "") };
+  state.calendars.push(cal);
+  state.events.set(cal.id, []);
+  return reply(cal);
+}
+
+function deleteCalendar(state: GoogleState, calId: string): Response {
+  state.calendars.splice(
+    state.calendars.findIndex((c) => c.id === calId),
+    1,
+  );
+  state.events.delete(calId);
+  return reply(null, 204);
+}
+
+/** Listing and creating events. */
+function eventList(state: GoogleState, call: GoogleCall, list: FakeEvent[]): Response | null {
+  if (call.method === "GET") {
+    const from = Date.parse(call.url.searchParams.get("timeMin") ?? "");
+    const to = Date.parse(call.url.searchParams.get("timeMax") ?? "");
+    return reply({ items: list.filter((e) => endOf(e) > from && startOf(e) < to) });
+  }
+  if (call.method !== "POST") return null;
+  const ev = { ...call.body, id: `ev${state.next++}` } as FakeEvent;
+  list.push(ev);
+  return reply(ev);
+}
+
+/** Reading, changing and deleting one event. */
+function oneEvent({ method, path, body }: GoogleCall, list: FakeEvent[]): Response {
+  const i = list.findIndex((e) => e.id === path[4]);
+  if (i < 0) return notFound();
+  if (method === "DELETE") {
+    list.splice(i, 1);
+    return reply(null, 204);
+  }
+  if (method === "PATCH") Object.assign(list[i] as FakeEvent, body);
+  return reply(list[i]);
+}
+
+/** Everything under /calendars. */
+function calendarCall(state: GoogleState, call: GoogleCall): Response {
+  const [, , calId, sub, eventId] = call.path;
+  if (calId === undefined) return createCalendar(state, call.body);
+  const list = state.events.get(calId);
+  if (!list) return notFound();
+  if (sub === undefined && call.method === "DELETE") return deleteCalendar(state, calId);
+  if (eventId === "watch") {
+    const expiration = `${state.now() + 7 * DAY}`;
+    return reply({ id: call.body.id, resourceId: "fake-resource", expiration });
+  }
+  const listed = eventId === undefined ? eventList(state, call, list) : null;
+  return listed ?? oneEvent(call, list);
+}
+
+function googleCall(url: URL, init: RequestInit): GoogleCall {
+  return {
+    url,
+    method: (init.method ?? "GET").toUpperCase(),
+    path: url.pathname.replace("/calendar/v3", "").split("/").map(decodeURIComponent),
+    body: init.body ? (JSON.parse(String(init.body)) as Json) : {},
+  };
+}
+
 /** Google Calendar's REST API, kept in memory: invented calendars plus whatever the app writes. */
 function fakeGoogle(now: () => number) {
   const seeded = googleSeed(now());
-  const calendars: Json[] = [...seeded.calendars];
-  const events = seeded.events;
-  let next = 1;
+  const state: GoogleState = {
+    calendars: [...seeded.calendars],
+    events: seeded.events,
+    next: 1,
+    now,
+  };
 
-  return async (url: URL, init: RequestInit): Promise<Response> => {
-    if (url.hostname === "oauth2.googleapis.com") {
-      const form = new URLSearchParams(String(init.body ?? ""));
-      return form.get("refresh_token") === FAKE_GOOGLE_REFRESH
-        ? reply({ access_token: ACCESS, expires_in: 3600 })
-        : reply({ error: "invalid_grant" }, 400);
-    }
+  return (url: URL, init: RequestInit): Response => {
+    if (url.hostname === "oauth2.googleapis.com") return fakeToken(init);
     const auth = new Headers(init.headers).get("authorization");
     if (auth !== `Bearer ${ACCESS}`) return reply({ error: { code: 401 } }, 401);
-    const method = (init.method ?? "GET").toUpperCase();
-    const path = url.pathname.replace("/calendar/v3", "").split("/").map(decodeURIComponent);
-    const body = init.body ? (JSON.parse(String(init.body)) as Json) : {};
-    // ["", "users", "me", "calendarList", id?]
-    if (path[1] === "users" && path[3] === "calendarList") {
-      if (method === "GET") return reply({ items: calendars });
-      const cal = calendars.find((c) => c.id === path[4]);
-      if (!cal) return reply({ error: { code: 404 } }, 404);
-      Object.assign(cal, body);
-      return reply(cal);
-    }
-    if (path[1] === "channels") return reply(null, 204);
-    if (path[1] !== "calendars") return reply({ error: { code: 404 } }, 404);
-    const calId = path[2];
-    if (calId === undefined) {
-      const cal = { id: `plan-${next++}@fake`, summary: String(body.summary ?? "") };
-      calendars.push(cal);
-      events.set(cal.id, []);
-      return reply(cal);
-    }
-    const list = events.get(calId);
-    if (!list) return reply({ error: { code: 404 } }, 404);
-    if (path[3] === undefined && method === "DELETE") {
-      calendars.splice(
-        calendars.findIndex((c) => c.id === calId),
-        1,
-      );
-      events.delete(calId);
-      return reply(null, 204);
-    }
-    if (path[4] === "watch") {
-      return reply({ id: body.id, resourceId: "fake-resource", expiration: `${now() + 7 * DAY}` });
-    }
-    const eventId = path[4];
-    if (eventId === undefined && method === "GET") {
-      const from = Date.parse(url.searchParams.get("timeMin") ?? "");
-      const to = Date.parse(url.searchParams.get("timeMax") ?? "");
-      return reply({ items: list.filter((e) => endOf(e) > from && startOf(e) < to) });
-    }
-    if (eventId === undefined && method === "POST") {
-      const ev = { ...body, id: `ev${next++}` } as FakeEvent;
-      list.push(ev);
-      return reply(ev);
-    }
-    const i = list.findIndex((e) => e.id === eventId);
-    if (i < 0) return reply({ error: { code: 404 } }, 404);
-    if (method === "DELETE") {
-      list.splice(i, 1);
-      return reply(null, 204);
-    }
-    if (method === "PATCH") {
-      Object.assign(list[i] as FakeEvent, body);
-      return reply(list[i]);
-    }
-    return reply(list[i]);
+    const call = googleCall(url, init);
+    if (call.path[1] === "users" && call.path[3] === "calendarList")
+      return calendarList(state, call);
+    if (call.path[1] === "channels") return reply(null, 204);
+    return call.path[1] === "calendars" ? calendarCall(state, call) : notFound();
   };
 }
 
@@ -446,6 +493,16 @@ function fakeGemini(url: URL, init: RequestInit, now: () => number): Response {
   return reply({ candidates: [{ content: { parts: [{ text: JSON.stringify(syllabus) }] } }] });
 }
 
+/** The answer of the invented services that keep no state, or null for any other host. */
+function fakeService(url: URL, init: RequestInit, now: () => number): Response | null {
+  if (url.hostname === "nominatim.openstreetmap.org") return fakeGeocode(url);
+  if (url.hostname === "api.heigit.org") return fakeMatrix(url, init);
+  if (url.hostname === "photon.komoot.io") return reply({ features: [] });
+  if (/(^|\.)(montevideo|catalogodatos)\.gub\.uy$/.test(url.hostname)) return fakeTransit(url);
+  if (url.hostname === "generativelanguage.googleapis.com") return fakeGemini(url, init, now);
+  return null;
+}
+
 /** `fetch` that answers for the providers above and passes everything else to `real`. */
 export function fakeFetch(real: typeof fetch, now: () => number = Date.now): typeof fetch {
   const google = fakeGoogle(now);
@@ -456,11 +513,6 @@ export function fakeFetch(real: typeof fetch, now: () => number = Date.now): typ
       return google(url, init);
     }
     if (/(^|\.)icloud\.com$/.test(url.hostname)) return icloud(url, init);
-    if (url.hostname === "nominatim.openstreetmap.org") return fakeGeocode(url);
-    if (url.hostname === "api.heigit.org") return fakeMatrix(url, init);
-    if (url.hostname === "photon.komoot.io") return reply({ features: [] });
-    if (/(^|\.)(montevideo|catalogodatos)\.gub\.uy$/.test(url.hostname)) return fakeTransit(url);
-    if (url.hostname === "generativelanguage.googleapis.com") return fakeGemini(url, init, now);
-    return real(input, init);
+    return fakeService(url, init, now) ?? real(input, init);
   };
 }

@@ -1,259 +1,12 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { defaultSettings } from "./demo.js";
-import type { Activity, DayOverride, PlanBlock, Settings } from "./engine.js";
-import type {
-  AppCalendar,
-  AppData,
-  AppEvent,
-  AppliedDecision,
-  AppTask,
-  CalendarRole,
-  CheckIn,
-  MealRun,
-  Place,
-  Preferences,
-  Proposal,
-  Spot,
-  TravelTime,
-} from "./model.js";
+import { diffData, type Writes } from "./dataDiff.js";
+import { blockOf, eventOf, iso, ms, overrideOf, type Row, rowsToData } from "./dataRows.js";
+import type { DayOverride, PlanBlock } from "./engine.js";
+import type { AppData, AppEvent } from "./model.js";
 import { writeSettings } from "./settingsRow.js";
-import { habitsAsRoutines } from "./subjects.js";
 
-// Database rows <-> AppData. No browser globals: the server functions use it too.
-
-interface State {
-  pins?: PlanBlock[];
-  applied?: AppliedDecision[];
-  preferences?: Preferences;
-  proposals?: Proposal[];
-  freeTimeUntil?: number;
-  relaxContextUntil?: number;
-  noTravel?: string[];
-  spots?: Spot[];
-  eventTravel?: AppData["eventTravel"];
-  tripModes?: AppData["tripModes"];
-  tripMinutes?: AppData["tripMinutes"];
-  mealChoices?: AppData["mealChoices"];
-  mealsFrozenThrough?: string;
-  notSubjects?: string[];
-  removedSubjects?: string[];
-  subjectChoices?: AppData["subjectChoices"];
-  routineSplits?: AppData["routineSplits"];
-  movedEvents?: AppData["movedEvents"];
-  tentativeSeen?: AppData["tentativeSeen"];
-  tentativeHoldUntil?: number;
-  planHistory?: AppData["planHistory"];
-}
-
-const ms = (iso: string) => Date.parse(iso);
-const iso = (t: number) => new Date(t).toISOString();
-
-type Row = Record<string, unknown>;
-
-/** A row's map pin, when it has a whole one. */
-function pinOf(lat: unknown, lon: unknown): AppEvent["pin"] {
-  return typeof lat === "number" && typeof lon === "number" ? { lat, lon } : undefined;
-}
-
-export const eventOf = (e: Row): AppEvent => ({
-  id: `${e.source}:${e.external_id}`,
-  title: e.title as string,
-  start: ms(e.start_at as string),
-  end: ms(e.end_at as string),
-  location: (e.location as string) ?? undefined,
-  busy: e.busy as boolean,
-  tentative: (e.tentative as boolean) || undefined,
-  allDay: e.all_day as boolean,
-  source: e.source as AppEvent["source"],
-  link: (e.link as string) ?? undefined,
-  calendarId: e.calendar_id ? `${e.source}:${e.calendar_id}` : undefined,
-  pin: pinOf(e.lat, e.lon),
-});
-
-export const overrideOf = (o: Row): DayOverride => ({
-  date: o.date as string,
-  wake: (o.wake as number) ?? undefined,
-  bed: (o.bed as number) ?? undefined,
-  asWeekday: (o.as_weekday as number | null) ?? undefined,
-});
-
-export const blockOf = (b: Row, activityId: string): PlanBlock => ({
-  id: b.id as string,
-  taskId: b.task_id as string,
-  activityId,
-  start: ms(b.start_at as string),
-  end: ms(b.end_at as string),
-  level: b.level as PlanBlock["level"],
-  soft: b.soft as boolean,
-  review: b.review === true ? true : undefined,
-});
-
-export function rowsToData(r: {
-  settings: Row | null;
-  activities: Row[];
-  tasks: Row[];
-  units: Row[];
-  checkIns: Row[];
-  events: Row[];
-  overrides: Row[];
-  blocks: Row[];
-  calendars?: Row[];
-  places?: Row[];
-  travelTimes?: Row[];
-  mealRuns?: Row[];
-}): AppData {
-  const state = (r.settings?.state ?? {}) as State;
-  const loaded: AppData = {
-    owner: (r.settings?.user_id as string) ?? undefined,
-    settings: { ...defaultSettings, ...((r.settings?.data as Partial<Settings>) ?? {}) },
-    activities: r.activities.map(
-      (a): Activity => ({
-        id: a.id as string,
-        name: a.name as string,
-        color: a.color as string,
-        academic: a.academic as boolean,
-        maxSessionMinutes: a.max_session_minutes as number,
-        minBlockMinutes: a.min_block_minutes as number,
-        preferred:
-          a.preferred_start != null && a.preferred_end != null
-            ? { start: a.preferred_start as number, end: a.preferred_end as number }
-            : undefined,
-        kind: (a.kind as Activity["kind"]) ?? undefined,
-        aliases: (a.aliases as string[] | null)?.length ? (a.aliases as string[]) : undefined,
-        studyMinutes: (a.study_minutes as number | null) ?? undefined,
-        breakMinutes: (a.break_minutes as number | null) ?? undefined,
-        startAfter: (a.start_after as Activity["startAfter"] | null) ?? undefined,
-        validHours: (a.valid_hours as Activity["validHours"] | null) ?? undefined,
-      }),
-    ),
-    tasks: r.tasks.map(
-      (t): AppTask => ({
-        id: t.id as string,
-        activityId: t.activity_id as string,
-        title: t.title as string,
-        kind: t.kind as AppTask["kind"],
-        deadline: t.deadline ? ms(t.deadline as string) : undefined,
-        estimateMinutes: (t.estimate_minutes as number) ?? 0,
-        minMinutes: t.min_minutes as number,
-        sessionsPerWeek: (t.sessions_per_week as number) ?? undefined,
-        sessionMinutes: (t.session_minutes as number) ?? undefined,
-        maxPerDayMinutes: (t.max_per_day_minutes as number) ?? undefined,
-        priority: t.priority as number,
-        status: t.status as AppTask["status"],
-        sourceEventId: (t.source_event_id as string) ?? undefined,
-        needsReview: (t.needs_review as boolean) || undefined,
-        exam: (t.exam as boolean) || undefined,
-        dayBeforeOnly: (t.day_before_only as boolean) || undefined,
-        sourceRole: (t.source_role as AppTask["sourceRole"] | null) ?? undefined,
-        study: (t.study as boolean) || undefined,
-        skipUntil: t.skip_until ? ms(t.skip_until as string) : undefined,
-        paused: (t.paused as boolean) || undefined,
-        endedAt: t.ended_at ? ms(t.ended_at as string) : undefined,
-        autoDroppedAt: t.auto_dropped_at ? ms(t.auto_dropped_at as string) : undefined,
-        startAfter: (t.start_after as AppTask["startAfter"] | null) ?? undefined,
-        createdAt: t.created_at ? ms(t.created_at as string) : undefined,
-        deadlineSyncedFrom: t.deadline_synced_from
-          ? ms(t.deadline_synced_from as string)
-          : undefined,
-        units: r.units
-          .filter((u) => u.task_id === t.id)
-          .sort((a, b) => (a.position as number) - (b.position as number))
-          .map((u) => ({
-            id: u.id as string,
-            title: u.title as string,
-            estimateMinutes: u.estimate_minutes as number,
-            doneAt: u.done_at ? ms(u.done_at as string) : undefined,
-            // Rows from before the column read as unset: the migration rule applies.
-            doneByHand: u.done_by_hand === undefined || !u.done_at ? undefined : !!u.done_by_hand,
-            weight: (u.weight as number | null) ?? undefined,
-            skipped: (u.skipped as boolean) || undefined,
-          })),
-      }),
-    ),
-    checkIns: r.checkIns.map(
-      (c): CheckIn => ({
-        id: c.id as string,
-        blockId: c.block_id as string,
-        taskId: c.task_id as string,
-        status: c.status as CheckIn["status"],
-        minutesDone: c.minutes_done as number,
-        unitIds: (c.unit_ids as string[]) ?? [],
-        createdAt: ms(c.created_at as string),
-        origin: c.origin === "undo" || c.origin === "slept" ? c.origin : undefined,
-        factor: (c.block_factor as number | null) ?? undefined,
-      }),
-    ),
-    events: r.events.map(eventOf),
-    overrides: r.overrides.map(overrideOf),
-    plan: r.blocks.map((b) =>
-      blockOf(b, (r.tasks.find((t) => t.id === b.task_id)?.activity_id as string) ?? ""),
-    ),
-    calendars: (r.calendars ?? []).map(
-      (c): AppCalendar => ({
-        id: `${c.source}:${c.external_id}`,
-        source: c.source as AppCalendar["source"],
-        externalId: c.external_id as string,
-        name: c.name as string,
-        color: (c.color as string) ?? undefined,
-        role: (c.role as CalendarRole) ?? undefined,
-      }),
-    ),
-    places: (r.places ?? []).map(
-      (p): Place => ({
-        id: p.id as string,
-        name: p.name as string,
-        aliases: (p.aliases as string[]) ?? [],
-        address: (p.address as string) ?? undefined,
-        lat: (p.lat as number) ?? undefined,
-        lon: (p.lon as number) ?? undefined,
-        isHome: (p.is_home as boolean) || undefined,
-        travelMode: p.travel_mode === "bus" ? "bus" : undefined,
-      }),
-    ),
-    travelTimes: (r.travelTimes ?? []).map(
-      (t): TravelTime => ({
-        from: t.from_place as string,
-        to: t.to_place as string,
-        minutes: t.minutes as number,
-        manual: t.manual as boolean,
-      }),
-    ),
-    noTravel: state.noTravel,
-    spots: state.spots,
-    eventTravel: state.eventTravel,
-    tripModes: state.tripModes,
-    tripMinutes: state.tripMinutes,
-    mealChoices: state.mealChoices,
-    mealsFrozenThrough: state.mealsFrozenThrough,
-    mealRuns: (r.mealRuns ?? []).map(
-      (m): MealRun => ({
-        meal: m.meal as MealRun["meal"],
-        weekday: m.weekday as number,
-        from: m.from_date as string,
-        to: (m.to_date as string) ?? undefined,
-        start: m.start_minutes as number,
-        end: m.end_minutes as number,
-        placeId: (m.place_id as string) ?? undefined,
-      }),
-    ),
-    notSubjects: state.notSubjects,
-    removedSubjects: state.removedSubjects,
-    subjectChoices: state.subjectChoices,
-    routineSplits: state.routineSplits,
-    movedEvents: state.movedEvents,
-    tentativeSeen: state.tentativeSeen,
-    tentativeHoldUntil: state.tentativeHoldUntil,
-    planHistory: state.planHistory,
-    proposals: state.proposals ?? [],
-    preferences: state.preferences,
-    applied: state.applied,
-    pins: state.pins,
-    freeTimeUntil: state.freeTimeUntil,
-    relaxContextUntil: state.relaxContextUntil,
-  };
-  // A habit made the old way (its own kind-less activity) is read as the routine it is.
-  return habitsAsRoutines(loaded);
-}
+export { diffData, stateOf, type Writes } from "./dataDiff.js";
+export { blockOf, eventOf, overrideOf, rowsToData } from "./dataRows.js";
 
 /** Rows the server returns per request (`max_rows` in supabase/config.toml). */
 const PAGE = 1000;
@@ -275,6 +28,7 @@ export interface Chunk {
 }
 
 type Narrow = (q: Filterable) => Filterable;
+
 // The query builder is thenable and chainable; only what is used here is typed.
 interface Filterable {
   order: (col: string) => Filterable;
@@ -294,7 +48,7 @@ async function allRows(
 ): Promise<Row[]> {
   const query = () =>
     narrow(
-      order.reduce(
+      order.reduce<Filterable>(
         (q, col) => q.order(col),
         client.from(table).select("*") as unknown as Filterable,
       ),
@@ -315,8 +69,11 @@ const overlapping =
     q.lt("start_at", iso(span.to)).gt("end_at", iso(span.from));
 
 const EVENT_ORDER = ["source", "external_id"];
+
 const BLOCK_ORDER = ["id"];
+
 const OVERRIDE_ORDER = ["date"];
+
 const onDates =
   (span: Span): Narrow =>
   (q) =>
@@ -447,6 +204,7 @@ export function loadData(client: SupabaseClient): Promise<AppData> {
 
 /** Before this long without a sync the tombstones may be gone: everything is loaded instead. */
 export const TOMBSTONES_MS = 14 * 86_400_000;
+
 /** Changes are asked for from a little before the last sync: a slow write may land after it. */
 export const OVERLAP_MS = 2 * 60_000;
 
@@ -561,18 +319,6 @@ export function mergeChunk(data: AppData, chunk: Chunk): AppData {
   };
 }
 
-const changed = <T extends { id: string }>(before: T[], after: T[]) => {
-  const old = new Map(before.map((x) => [x.id, JSON.stringify(x)]));
-  return after.filter((x) => old.get(x.id) !== JSON.stringify(x));
-};
-
-export interface Writes {
-  /** `base`: for `settings`, the row as this copy knew it, to write only what it changed. */
-  upserts: { table: string; rows: Row[]; base?: Row }[];
-  deletes: { table: string; ids: string[] }[];
-  inserts: { table: string; rows: Row[] }[];
-}
-
 /** Rows to write so the database matches `next`, given it matched `prev`. */
 /**
  * Drops from `local` the subjects and tasks another device deleted (in `before`, this
@@ -627,283 +373,6 @@ export const isPermanent = (e: unknown) =>
   typeof e === "object" &&
   !!e &&
   /^(2[23][0-9A-Z]{3}|42501)$/.test(String((e as { code?: unknown }).code));
-
-/** What the database keeps of the app's data in the one `state` cell of the account. */
-export const stateOf = (d: AppData) =>
-  ({
-    proposals: d.proposals,
-    freeTimeUntil: d.freeTimeUntil,
-    relaxContextUntil: d.relaxContextUntil,
-    preferences: d.preferences,
-    applied: d.applied,
-    pins: d.pins,
-    noTravel: d.noTravel,
-    spots: d.spots,
-    eventTravel: d.eventTravel,
-    tripModes: d.tripModes,
-    tripMinutes: d.tripMinutes,
-    mealChoices: d.mealChoices,
-    mealsFrozenThrough: d.mealsFrozenThrough,
-    notSubjects: d.notSubjects,
-    removedSubjects: d.removedSubjects,
-    subjectChoices: d.subjectChoices,
-    routineSplits: d.routineSplits,
-    movedEvents: d.movedEvents,
-    tentativeSeen: d.tentativeSeen,
-    tentativeHoldUntil: d.tentativeHoldUntil,
-    planHistory: d.planHistory,
-  }) satisfies State;
-
-/** What the `settings` row keeps of the app's data. */
-const settingsOf = (d: AppData): Row => ({ data: d.settings, state: stateOf(d) });
-
-export function diffData(prev: AppData, next: AppData): Writes {
-  const upserts: Writes["upserts"] = [];
-  const inserts: Writes["inserts"] = [];
-  const deletes: Writes["deletes"] = [];
-
-  const [was, is] = [settingsOf(prev), settingsOf(next)];
-  if (JSON.stringify(was) !== JSON.stringify(is))
-    upserts.push({ table: "settings", rows: [is], base: was });
-
-  const acts = changed(prev.activities, next.activities);
-  if (acts.length) {
-    upserts.push({
-      table: "activities",
-      rows: acts.map((a) => ({
-        id: a.id,
-        name: a.name,
-        color: a.color,
-        academic: a.academic,
-        max_session_minutes: a.maxSessionMinutes,
-        min_block_minutes: a.minBlockMinutes,
-        preferred_start: a.preferred?.start ?? null,
-        preferred_end: a.preferred?.end ?? null,
-        kind: a.kind ?? null,
-        aliases: a.aliases ?? [],
-        study_minutes: a.studyMinutes ?? null,
-        break_minutes: a.breakMinutes ?? null,
-        start_after: a.startAfter ?? null,
-        valid_hours: a.validHours ?? null,
-      })),
-    });
-  }
-
-  const tasks = changed(prev.tasks, next.tasks);
-  if (tasks.length) {
-    upserts.push({
-      table: "tasks",
-      rows: tasks.map((t) => ({
-        id: t.id,
-        activity_id: t.activityId,
-        title: t.title,
-        kind: t.kind,
-        deadline: t.deadline ? iso(t.deadline) : null,
-        estimate_minutes: t.estimateMinutes,
-        min_minutes: t.minMinutes,
-        sessions_per_week: t.sessionsPerWeek ?? null,
-        session_minutes: t.sessionMinutes ?? null,
-        max_per_day_minutes: t.maxPerDayMinutes ?? null,
-        priority: t.priority,
-        status: t.status,
-        source_event_id: t.sourceEventId ?? null,
-        needs_review: !!t.needsReview,
-        exam: !!t.exam,
-        day_before_only: !!t.dayBeforeOnly,
-        source_role: t.sourceRole ?? null,
-        study: !!t.study,
-        skip_until: t.skipUntil ? iso(t.skipUntil) : null,
-        paused: !!t.paused,
-        ended_at: t.endedAt ? iso(t.endedAt) : null,
-        auto_dropped_at: t.autoDroppedAt ? iso(t.autoDroppedAt) : null,
-        start_after: t.startAfter ?? null,
-        // Only a date the app knows: the database sets its own for a row it has not seen.
-        ...(t.createdAt !== undefined && { created_at: iso(t.createdAt) }),
-        deadline_synced_from: t.deadlineSyncedFrom ? iso(t.deadlineSyncedFrom) : null,
-      })),
-    });
-    const units = tasks.flatMap((t) =>
-      t.units.map((u, i) => ({
-        id: u.id,
-        task_id: t.id,
-        title: u.title,
-        estimate_minutes: u.estimateMinutes,
-        position: i,
-        done_at: u.doneAt ? iso(u.doneAt) : null,
-        done_by_hand: !!u.doneAt && u.doneByHand === true,
-        weight: u.weight ?? null,
-        skipped: !!u.skipped,
-      })),
-    );
-    if (units.length) upserts.push({ table: "task_units", rows: units });
-    const keptUnits = new Set(next.tasks.flatMap((t) => t.units.map((u) => u.id)));
-    const goneUnits = prev.tasks
-      .flatMap((t) => t.units.map((u) => u.id))
-      .filter((id) => !keptUnits.has(id));
-    if (goneUnits.length) deletes.push({ table: "task_units", ids: goneUnits });
-  }
-
-  // A deleted silo takes its units, blocks and check-ins along (FK cascade).
-  const keptTasks = new Set(next.tasks.map((t) => t.id));
-  const goneTasks = prev.tasks.map((t) => t.id).filter((id) => !keptTasks.has(id));
-  if (goneTasks.length) deletes.push({ table: "tasks", ids: goneTasks });
-  // A subject no longer there (restoring a backup) takes its tasks along (FK cascade).
-  const keptActivities = new Set(next.activities.map((a) => a.id));
-  const goneActivities = prev.activities.map((a) => a.id).filter((id) => !keptActivities.has(id));
-  if (goneActivities.length) deletes.push({ table: "activities", ids: goneActivities });
-
-  const roles = changed(prev.calendars ?? [], next.calendars ?? []);
-  if (roles.length) {
-    upserts.push({
-      table: "calendars",
-      rows: roles.map((c) => ({
-        source: c.source,
-        external_id: c.externalId,
-        name: c.name,
-        color: c.color ?? null,
-        role: c.role ?? null,
-      })),
-    });
-  }
-
-  const seen = new Set(prev.checkIns.map((c) => c.id));
-  // Nothing is written for a task this copy no longer has (its parent row may be gone).
-  const live = new Set(next.tasks.map((t) => t.id));
-  const newCheckIns = next.checkIns.filter((c) => !seen.has(c.id) && live.has(c.taskId));
-  if (newCheckIns.length) {
-    inserts.push({
-      table: "check_ins",
-      rows: newCheckIns.map((c) => ({
-        id: c.id,
-        block_id: c.blockId,
-        task_id: c.taskId,
-        status: c.status,
-        minutes_done: c.minutesDone,
-        unit_ids: c.unitIds,
-        created_at: iso(c.createdAt),
-        block_factor: c.factor ?? null,
-        origin: c.origin ?? null,
-      })),
-    });
-  }
-
-  const overrides = next.overrides.filter(
-    (o) => JSON.stringify(prev.overrides.find((p) => p.date === o.date)) !== JSON.stringify(o),
-  );
-  // «como un domingo»: named only by who uses it (or took it off).
-  const asDay = [...overrides, ...prev.overrides].some((o) => o.asWeekday !== undefined);
-  if (overrides.length) {
-    upserts.push({
-      table: "day_overrides",
-      rows: overrides.map((o) => ({
-        date: o.date,
-        wake: o.wake ?? null,
-        bed: o.bed ?? null,
-        ...(asDay && { as_weekday: o.asWeekday ?? null }),
-      })),
-    });
-  }
-  const keptDays = new Set(next.overrides.map((o) => o.date));
-  const goneDays = prev.overrides.map((o) => o.date).filter((d) => !keptDays.has(d));
-  if (goneDays.length) deletes.push({ table: "day_overrides", ids: goneDays });
-
-  const places = changed(prev.places ?? [], next.places ?? []);
-  if (places.length) {
-    upserts.push({
-      table: "places",
-      rows: places.map((p) => ({
-        id: p.id,
-        name: p.name,
-        aliases: p.aliases,
-        address: p.address ?? null,
-        lat: p.lat ?? null,
-        lon: p.lon ?? null,
-        is_home: !!p.isHome,
-        travel_mode: p.travelMode ?? "car",
-      })),
-    });
-  }
-  // Removing a place removes its travel times too (FK cascade).
-  const keptPlaces = new Set((next.places ?? []).map((p) => p.id));
-  const gonePlaces = (prev.places ?? []).map((p) => p.id).filter((id) => !keptPlaces.has(id));
-  if (gonePlaces.length) deletes.push({ table: "places", ids: gonePlaces });
-
-  const runKey = (m: MealRun) => `${m.meal}|${m.weekday}|${m.from}`;
-  const oldRuns = new Map((prev.mealRuns ?? []).map((m) => [runKey(m), JSON.stringify(m)]));
-  // One row per key (the last one stands), so a copy never differs from itself.
-  const newRuns = new Map((next.mealRuns ?? []).map((m) => [runKey(m), m]));
-  const runs = [...newRuns.values()].filter((m) => oldRuns.get(runKey(m)) !== JSON.stringify(m));
-  if (runs.length) {
-    upserts.push({
-      table: "meal_runs",
-      rows: runs.map((m) => ({
-        meal: m.meal,
-        weekday: m.weekday,
-        from_date: m.from,
-        to_date: m.to ?? null,
-        start_minutes: m.start,
-        end_minutes: m.end,
-        place_id: m.placeId ?? null,
-      })),
-    });
-  }
-
-  // Runs the copy no longer has (loading a backup replaces them): they must not come back
-  // from the database next to the new ones. Only when this copy has the list at all.
-  if (next.mealRuns !== undefined) {
-    const kept = new Set(next.mealRuns.map(runKey));
-    const goneRuns = (prev.mealRuns ?? []).map(runKey).filter((k) => !kept.has(k));
-    if (goneRuns.length) deletes.push({ table: "meal_runs", ids: goneRuns });
-  }
-
-  const pair = (t: TravelTime) => `${t.from}>${t.to}`;
-  const oldTimes = new Map((prev.travelTimes ?? []).map((t) => [pair(t), JSON.stringify(t)]));
-  const times = (next.travelTimes ?? []).filter(
-    (t) =>
-      keptPlaces.has(t.from) && keptPlaces.has(t.to) && oldTimes.get(pair(t)) !== JSON.stringify(t),
-  );
-  if (times.length) {
-    upserts.push({
-      table: "travel_times",
-      rows: times.map((t) => ({
-        from_place: t.from,
-        to_place: t.to,
-        minutes: t.minutes,
-        manual: t.manual,
-      })),
-    });
-  }
-  // Times dropped while both places remain (a moved address); a removed place takes its
-  // own along. Keyed "from>to": travel_times has no single id.
-  const nextPairs = new Set((next.travelTimes ?? []).map(pair));
-  // A computed time is deleted only while it is still computed: a manual time another
-  // device wrote meanwhile survives. Manual ones go only when the user dropped them.
-  const goneTimes = (prev.travelTimes ?? [])
-    .filter((t) => keptPlaces.has(t.from) && keptPlaces.has(t.to) && !nextPairs.has(pair(t)))
-    .map((t) => `${pair(t)}>${t.manual ? "manual" : "computed"}`);
-  if (goneTimes.length) deletes.push({ table: "travel_times", ids: goneTimes });
-
-  const blocks = changed(prev.plan, next.plan).filter((b) => live.has(b.taskId));
-  if (blocks.length) {
-    upserts.push({
-      table: "plan_blocks",
-      rows: blocks.map((b) => ({
-        id: b.id,
-        task_id: b.taskId,
-        start_at: iso(b.start),
-        end_at: iso(b.end),
-        level: b.level ?? "ok",
-        soft: !!b.soft,
-        review: !!b.review,
-      })),
-    });
-  }
-  const keptBlocks = new Set(next.plan.map((b) => b.id));
-  const goneBlocks = prev.plan.map((b) => b.id).filter((id) => !keptBlocks.has(id));
-  if (goneBlocks.length) deletes.push({ table: "plan_blocks", ids: goneBlocks });
-
-  return { upserts, inserts, deletes };
-}
 
 /**
  * Ids per delete. They travel in the URL (`id=in.(â€¦)`), and a long list is refused
@@ -963,36 +432,37 @@ export async function applyWrites(client: SupabaseClient, w: Writes): Promise<vo
       .upsert(i.rows, { onConflict: "id", ignoreDuplicates: true });
     if (error) throw error;
   }
-  for (const d of w.deletes) {
-    if (d.table === "day_overrides") {
-      // Keyed by date, not id.
-      await deleteIn(client, d.table, "date", d.ids);
-      continue;
-    }
-    if (d.table === "meal_runs") {
-      for (const id of d.ids) {
-        const [meal, weekday, from] = id.split("|");
-        const { error } = await client
-          .from(d.table)
-          .delete()
-          .eq("meal", meal)
-          .eq("weekday", Number(weekday))
-          .eq("from_date", from);
-        if (error) throw error;
-      }
-      continue;
-    }
-    if (d.table === "travel_times") {
-      for (const id of d.ids) {
-        const [from, to, kind] = id.split(">");
-        let query = client.from(d.table).delete().eq("from_place", from).eq("to_place", to);
-        if (kind === "computed") query = query.eq("manual", false);
-        const { error } = await query;
-        if (error) throw error;
-      }
-      continue;
-    }
-    await deleteIn(client, d.table, "id", d.ids);
+  for (const d of w.deletes) await deleteRows(client, d);
+}
+
+async function deleteRows(client: SupabaseClient, d: Writes["deletes"][number]): Promise<void> {
+  // Keyed by date, not id.
+  if (d.table === "day_overrides") return deleteIn(client, d.table, "date", d.ids);
+  if (d.table === "meal_runs") return deleteMealRuns(client, d.table, d.ids);
+  if (d.table === "travel_times") return deleteTravelTimes(client, d.table, d.ids);
+  return deleteIn(client, d.table, "id", d.ids);
+}
+
+async function deleteMealRuns(client: SupabaseClient, table: string, ids: string[]) {
+  for (const id of ids) {
+    const [meal, weekday, from] = id.split("|");
+    const { error } = await client
+      .from(table)
+      .delete()
+      .eq("meal", meal)
+      .eq("weekday", Number(weekday))
+      .eq("from_date", from);
+    if (error) throw error;
+  }
+}
+
+async function deleteTravelTimes(client: SupabaseClient, table: string, ids: string[]) {
+  for (const id of ids) {
+    const [from, to, kind] = id.split(">");
+    let query = client.from(table).delete().eq("from_place", from).eq("to_place", to);
+    if (kind === "computed") query = query.eq("manual", false);
+    const { error } = await query;
+    if (error) throw error;
   }
 }
 

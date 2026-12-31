@@ -97,7 +97,7 @@ export const RECORD_UNITS_MAX = 1000;
  * Text without the characters that turn the writing direction (U+202A–U+202E, U+2066–U+2069):
  * pasted into a name they flip the text around it, the list and the notices that quote it.
  */
-export const stripBidi = (s: string) => s.replace(/[‪-‮⁦-⁩]/g, "");
+export const stripBidi = (s: string) => s.replace(/[\u202A-\u202E\u2066-\u2069]/g, "");
 
 /**
  * Text that is safe to quote inside a notice: no direction-changing characters, no zero-width

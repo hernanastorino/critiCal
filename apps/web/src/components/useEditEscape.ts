@@ -18,6 +18,8 @@ export function useEditEscape(editing: boolean, stop: () => void) {
       document.querySelector<HTMLElement>('button[aria-label="Modo edición"]')?.focus();
     };
     document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+    };
   }, [editing, stop]);
 }

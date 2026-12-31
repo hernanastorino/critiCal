@@ -1,23 +1,15 @@
 import { useEffect, useRef, useState } from "react";
-import { DEFAULTS } from "../calendars.js";
 import { useDraft } from "../drafts.js";
 import type { DaySettings, Meal } from "../engine.js";
 import { parseHoursText } from "../format.js";
-import type { AppTask, DetectedKind, Effort } from "../model.js";
+import type { AppTask } from "../model.js";
 import { describeHours } from "../routineHours.js";
 import { useStore } from "../store.js";
-import { detectedProblem, detectedToReset, sessionShown } from "../taskForm.js";
+import { sessionShown } from "../taskForm.js";
 import { clockText, dayOf, formOf, type WeekProblem, weekProblems } from "../weekForm.js";
 import { ConfirmDiscard } from "./ConfirmDiscard.js";
-import {
-  Field,
-  fromHours,
-  isFigure,
-  Problem,
-  toHours,
-  Unsaved,
-  useFocusInvalid,
-} from "./fields.js";
+import { DetectedDefaults } from "./DetectedDefaults.js";
+import { Field, fromHours, isFigure, toHours, Unsaved, useFocusInvalid } from "./fields.js";
 import { emptyRoutineDraft, RoutineForm, useRoutineDraft } from "./RoutineForm.js";
 import { Section } from "./Section.js";
 import { ActivitySettings } from "./Subjects.js";
@@ -25,8 +17,7 @@ import { useScreenEscape } from "./settingsHistory.js";
 import { TaskDetail } from "./TaskDetail.js";
 import { editorDraft, TaskEditor } from "./TaskEditor.js";
 import { useToast } from "./Toast.js";
-import { Actions, TextField, type Unit } from "./ui/field.js";
-import { PLAN_KEYS, useUndoable } from "./useUndoable.js";
+import { Actions, type Unit } from "./ui/field.js";
 
 const DAYS = ["D", "L", "M", "M", "J", "V", "S"];
 /** For VoiceOver: two «M» would read alike. */
@@ -44,7 +35,9 @@ export function WeekSettings() {
     // What was typed for days no longer selected, kept until saved.
     held: {} as Record<number, ReturnType<typeof formOf>>,
   }));
-  const setForm = (f: typeof form) => setDraft({ days, form: f, held });
+  const setForm = (f: typeof form) => {
+    setDraft({ days, form: f, held });
+  };
   const toast = useToast();
   const askFocus = useFocusInvalid();
 
@@ -139,7 +132,9 @@ export function WeekSettings() {
             aria-label={DAY_NAMES[d]}
             aria-describedby={lastDay && days.includes(d) ? "week-last-day" : undefined}
             className={`chip${days.includes(d) ? " on" : ""}`}
-            onClick={() => pick(d)}
+            onClick={() => {
+              pick(d);
+            }}
           >
             {DAYS[d]}
           </button>
@@ -279,7 +274,7 @@ function heldAfterLeaving(draft: WeekDraft, next: number[], week: DaySettings[],
   const held = { ...draft.held };
   for (const d of draft.days.filter((x) => !next.includes(x))) {
     const same = JSON.stringify(draft.form) === JSON.stringify(formOf(week[d] as DaySettings));
-    if (shown || same) delete held[d];
+    if (shown || same) Reflect.deleteProperty(held, d);
     else held[d] = draft.form;
   }
   return held;
@@ -300,12 +295,12 @@ export function switchDays(draft: WeekDraft, next: number[], week: DaySettings[]
   const added = next.filter((d) => !draft.days.includes(d));
   // Typed and kept for the days that stay: the added one takes it (its own values are replaced on save).
   if (!shown && next.some((d) => draft.days.includes(d))) {
-    for (const d of added) delete held[d];
+    for (const d of added) Reflect.deleteProperty(held, d);
     return { days: next, form: draft.form, held };
   }
   const target = (shown ? added.at(0) : undefined) ?? (next[0] as number);
   const form = held[target] ?? formOf(week[target] as DaySettings);
-  delete held[target];
+  Reflect.deleteProperty(held, target);
   return { days: next, form, held };
 }
 
@@ -424,124 +419,6 @@ export function RuleSettings() {
   );
 }
 
-const KINDS: { kind: DetectedKind; label: string }[] = [
-  { kind: "parcial", label: "Parcial / examen" },
-  { kind: "entrega", label: "Entrega" },
-  { kind: "presentacion", label: "Presentación / defensa" },
-];
-
-/** Default effort for tasks created from calendar events. */
-export function DetectedDefaults() {
-  const { data, dispatch } = useStore();
-  const current = (k: DetectedKind): Effort => data.preferences?.importDefaults?.[k] ?? DEFAULTS[k];
-  const [form, setForm, saved, dirty] = useDraft("detected", () =>
-    Object.fromEntries(
-      KINDS.map(({ kind }) => [
-        kind,
-        { estimate: toHours(current(kind).estimate), min: toHours(current(kind).min) },
-      ]),
-    ),
-  );
-  const toast = useToast();
-  const answer = useUndoable();
-  const ask = useFocusInvalid();
-  const problems = Object.fromEntries(
-    KINDS.map(({ kind }) => [
-      kind,
-      detectedProblem(form[kind]?.estimate ?? "0", form[kind]?.min ?? "0"),
-    ]),
-  );
-  const save = (button: HTMLElement) => {
-    if (KINDS.some(({ kind }) => problems[kind])) {
-      ask(button);
-      return;
-    }
-    const importDefaults = Object.fromEntries(
-      KINDS.map(({ kind }) => [
-        kind,
-        {
-          estimate: fromHours(form[kind]?.estimate ?? "0"),
-          min: fromHours(form[kind]?.min ?? "0"),
-          priority: current(kind).priority,
-        },
-      ]),
-    );
-    dispatch({ type: "preferences", preferences: { ...data.preferences, importDefaults } });
-    saved(form);
-    toast.show("Horas guardadas");
-  };
-  const resetDetected = () => {
-    const n = detectedToReset(data);
-    if (n === 0) {
-      dispatch({ type: "resetDetected" });
-      toast.show("No hay nada detectado para cambiar");
-      return;
-    }
-    answer(
-      `${n} ${n === 1 ? "tarea detectada vuelve" : "tareas detectadas vuelven"} a estas horas`,
-      { type: "resetDetected" },
-      PLAN_KEYS,
-      { tasks: data.tasks.filter((t) => t.sourceEventId) },
-    );
-  };
-  const formByKind = new Map(Object.entries(form));
-  return (
-    <Section>
-      <p className="meta">Lo que te planifico para cada evaluación nueva de tus calendarios.</p>
-      {KINDS.map(({ kind, label }) => {
-        const values = formByKind.get(kind);
-        const problem = problems[kind];
-        const set = (key: "estimate" | "min", value: string) =>
-          setForm({ ...form, [kind]: { ...form[kind], [key]: value } as never });
-        const bad = (key: "estimate" | "min") => problem?.fields.includes(key);
-        return (
-          <div key={kind}>
-            <div className="grid3">
-              <span className="grid3-label">{label}</span>
-              <TextField
-                label="Total"
-                name={`Horas de ${label}`}
-                unit="h"
-                inputMode="text"
-                value={values?.estimate}
-                invalid={bad("estimate")}
-                errorId={`detected-${kind}`}
-                onChange={(e) => set("estimate", e.target.value)}
-              />
-              <TextField
-                label="Mínimo"
-                name={`Mínimo de ${label}`}
-                unit="h"
-                inputMode="text"
-                value={values?.min}
-                invalid={bad("min")}
-                errorId={`detected-${kind}`}
-                onChange={(e) => set("min", e.target.value)}
-              />
-            </div>
-            <Problem id={`detected-${kind}`} text={problem?.text ?? null} />
-          </div>
-        );
-      })}
-      <Unsaved show={dirty} />
-      <Actions>
-        <button
-          type="button"
-          className="btn primary"
-          onClick={(e) => {
-            save(e.currentTarget);
-          }}
-        >
-          Guardar horas
-        </button>
-        <button type="button" className="btn" onClick={resetDetected}>
-          Aplicar a las evaluaciones que ya tengo
-        </button>
-      </Actions>
-    </Section>
-  );
-}
-
 /** Routines like the gym: the plan places them N times a week; never a materia. */
 /** `openId`: a routine (its activity) whose sheet opens at once. */
 export function Routines({ openId }: { openId?: string }) {
@@ -598,7 +475,9 @@ export function Routines({ openId }: { openId?: string }) {
             data-task={h.id}
             className="check routine-row"
             aria-label={`${r.name}, ${h.sessionsPerWeek} por semana de ${sessionShown(h.sessionMinutes ?? 0, data.settings.slotMinutes)}${h.paused ? ", pausada" : skipped(h) ? ", salteada esta semana" : ""}: editar, pausar o eliminar`}
-            onClick={() => setDetail(h)}
+            onClick={() => {
+              setDetail(h);
+            }}
           >
             <span className="swatch" style={{ background: r.color }} />
             {/* A long description wraps; the name never shrinks to a letter per line. */}
@@ -634,14 +513,22 @@ export function Routines({ openId }: { openId?: string }) {
   return (
     <Section>
       {creating ? (
-        <RoutineForm state={state} onBack={leave} onAdded={() => setCreating(false)} />
+        <RoutineForm
+          state={state}
+          onBack={leave}
+          onAdded={() => {
+            setCreating(false);
+          }}
+        />
       ) : (
         list
       )}
       {detail && (
         <TaskDetail
           task={detail}
-          onClose={() => setDetail(null)}
+          onClose={() => {
+            setDetail(null);
+          }}
           onGone={() => createButton.current?.focus()}
           onEdit={() => {
             setEditing(detail);
@@ -650,11 +537,19 @@ export function Routines({ openId }: { openId?: string }) {
         />
       )}
       {editing && (
-        <TaskEditor origin="preferences" task={editing} onClose={() => setEditing(null)} />
+        <TaskEditor
+          origin="preferences"
+          task={editing}
+          onClose={() => {
+            setEditing(null);
+          }}
+        />
       )}
       {leaving && (
         <ConfirmDiscard
-          onKeep={() => setLeaving(false)}
+          onKeep={() => {
+            setLeaving(false);
+          }}
           onDiscard={() => {
             state[2](emptyRoutineDraft());
             setLeaving(false);
@@ -666,4 +561,4 @@ export function Routines({ openId }: { openId?: string }) {
   );
 }
 
-export { ActivitySettings, isFigure };
+export { ActivitySettings, DetectedDefaults, isFigure };

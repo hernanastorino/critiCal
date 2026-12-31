@@ -2,30 +2,36 @@
   /* Sheets and notices come in with a small overshoot (SPEC §14, «transiciones con resorte»);
      with «reduce motion» they only fade in. */
   --spring: cubic-bezier(0.2, 0.9, 0.3, 1.12);
+
   /* How long a spring takes (SPEC §14: 200–300 ms) and the short fade used instead of it. */
   --dur-spring: 0.3s;
   --dur-fade: 0.15s;
-  --bg: #f3f3f4;
-  --surface: #ffffff;
-  --glass: rgba(120, 120, 128, 0.18);
-  --glass-strong: rgba(110, 110, 118, 0.42);
-  --line: rgba(60, 60, 67, 0.12);
-  --ink: #1c1c1e;
-  --ink-soft: #595960;
-  --critical: #e0262e;
-  --warn: #f5a524;
-  --ok: #12a150;
+  --bg: rgb(243 243 244);
+  --surface: rgb(255 255 255);
+  --glass: rgb(120 120 128 / 18%);
+  --glass-strong: rgb(110 110 118 / 42%);
+  --line: rgb(60 60 67 / 12%);
+  --ink: rgb(28 28 30);
+  --ink-soft: rgb(89 89 96);
+  --critical: rgb(224 38 46);
+  --warn: rgb(245 165 36);
+  --ok: rgb(18 161 80);
+
   /* Meals: one warm color for breakfast, lunch and dinner. */
-  --meal: #d9822b;
+  --meal: rgb(217 130 43);
+
   /* Text-safe variants (AA on --bg and --surface): the fills above stay for backgrounds and borders. */
-  --critical-ink: #c0171f;
-  --warn-ink: #7a4d00;
-  --ok-ink: #0b7236;
+  --critical-ink: rgb(192 23 31);
+  --warn-ink: rgb(122 77 0);
+  --ok-ink: rgb(11 114 54);
+
   /* Blue text (action-sheet options): 5.9:1 on white. */
   --link-ink: #0b5fd1;
+
   /* Focus ring: ≥3:1 on both the page and the colored blocks (WCAG 1.4.11), plus a halo. */
-  --focus: #0a4fc4;
-  --focus-halo: #ffffff;
+  --focus: rgb(10 79 196);
+  --focus-halo: rgb(255 255 255);
+
   /* Design scale (SPEC §14). Spacing: multiples of 4 (plus one half-step for hairline gaps).
      Radii and text sizes: a few fixed steps; text is in rem so it follows the system font size.
      Valid exceptions (left literal on purpose): week-grid and Roy measures, 44px touch targets,
@@ -57,25 +63,26 @@
   --tab-h: 64px;
   --safe-b: env(safe-area-inset-bottom, 0px);
   --safe-t: env(safe-area-inset-top, 0px);
+
   color-scheme: light dark;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #12141a;
-    --surface: #1c1f27;
-    --glass: rgba(170, 170, 180, 0.16);
-    --glass-strong: rgba(170, 170, 180, 0.32);
-    --line: rgba(235, 235, 245, 0.1);
-    --ink: #f2f2f4;
-    --ink-soft: #9a9aa3;
-    --meal: #f0a35e;
-    --critical-ink: #ff7a80;
-    --warn-ink: #f5b84a;
-    --ok-ink: #4cd98a;
+    --bg: rgb(18 20 26);
+    --surface: rgb(28 31 39);
+    --glass: rgb(170 170 180 / 16%);
+    --glass-strong: rgb(170 170 180 / 32%);
+    --line: rgb(235 235 245 / 10%);
+    --ink: rgb(242 242 244);
+    --ink-soft: rgb(154 154 163);
+    --meal: rgb(240 163 94);
+    --critical-ink: rgb(255 122 128);
+    --warn-ink: rgb(245 184 74);
+    --ok-ink: rgb(76 217 138);
     --link-ink: #6aa8ff;
-    --focus: #8ab8ff;
-    --focus-halo: #12141a;
+    --focus: rgb(138 184 255);
+    --focus-halo: rgb(18 20 26);
   }
 }
 
@@ -140,6 +147,7 @@ body {
 
 html {
   /* Follows the system text size on iOS (Dynamic Type); everything below is in rem. */
+
   /* biome-ignore lint/a11y/useGenericFontNames: a system font keyword, not a family */
   font: -apple-system-body;
 }
@@ -157,6 +165,7 @@ input,
 select,
 textarea {
   font: inherit;
+
   /* iOS zooms into any field under 16px, and with a small system text size 1rem is less. */
   font-size: max(16px, var(--text-l));
   color: var(--ink);
@@ -222,7 +231,7 @@ textarea[aria-invalid="true"] {
   background: var(--surface);
   color: var(--ink);
   font-weight: 600;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 20%);
   transform: translateY(-300%);
 }
 
@@ -253,7 +262,7 @@ textarea[aria-invalid="true"] {
   letter-spacing: -0.02em;
 }
 
-.header h1.range {
+.header .range {
   font-size: clamp(1rem, 5vw, 1.375rem);
   white-space: nowrap;
   text-align: center;
@@ -261,7 +270,7 @@ textarea[aria-invalid="true"] {
 }
 
 /* Focused from code (back to this week) by mouse or touch: no ring; by keyboard, yes. */
-.header h1.range:focus:not(:focus-visible) {
+.header .range:focus:not(:focus-visible) {
   outline: none;
 }
 
@@ -303,6 +312,7 @@ textarea[aria-invalid="true"] {
   display: flex;
   align-items: center;
   flex: none;
+
   /* Room for the arrow's focus ring, so it does not touch the title (large text). */
   gap: var(--space-1);
 }
@@ -332,7 +342,7 @@ textarea[aria-invalid="true"] {
   justify-content: space-evenly;
 }
 
-.header h1.range:focus-visible {
+.header .range:focus-visible {
   outline: 2px solid var(--ink);
   outline-offset: 2px;
   border-radius: var(--radius-s);
@@ -359,7 +369,7 @@ textarea[aria-invalid="true"] {
   visibility: hidden;
 }
 
-@media (max-width: 359px) {
+@media (width <= 359px) {
   /* Four tools and the sync dot fit next to the range at 320 px. */
   .header .week-tools .icon-btn {
     width: 30px;
@@ -371,7 +381,7 @@ textarea[aria-invalid="true"] {
   }
 }
 
-.header h1.range.current {
+.header .range.current {
   color: var(--critical-ink);
 }
 
@@ -443,17 +453,21 @@ textarea[aria-invalid="true"] {
   min-height: 0;
   position: relative;
   display: grid;
+
   /* Wide enough for a "14:30" drag mark, so the days never shift mid-drag. */
+
   /* With large text the hours column gives way (9vw) and the days may shrink, so the last
      one never runs off the screen. */
   grid-template-columns: min(2rem, 9vw) repeat(7, minmax(0, 1fr));
   grid-template-rows: auto 1fr;
+
   /* Room for the round button: it floats over the corner, and Sunday's last hours were under it. */
   padding-bottom: 62px;
 }
 
 .day-head {
   text-align: center;
+
   /* Grows with the system text, up to 175 % (SPEC §18.12): the column is a seventh of
      the screen, and past that «mié 18» no longer fits. */
   font-size: min(0.6875rem, 19px);
@@ -488,6 +502,7 @@ textarea[aria-invalid="true"] {
   position: absolute;
   right: 4px;
   transform: translateY(-50%);
+
   /* Grows with the system text up to 175 %, like the day names. */
   font-size: min(0.5625rem, 16px);
   color: var(--ink-soft);
@@ -495,7 +510,7 @@ textarea[aria-invalid="true"] {
   white-space: nowrap;
 }
 
-.hours span.hot {
+.hours .hot {
   color: var(--critical-ink);
   font-weight: 700;
   right: 2px;
@@ -663,16 +678,17 @@ textarea[aria-invalid="true"] {
   display: grid;
   place-items: center;
   background: var(--surface);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.16);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 16%);
   z-index: 20;
 }
 
 .fab.on {
   background: var(--critical);
-  color: #fff;
+  color: rgb(255 255 255);
 }
 
 /* Above the tab bar and left of the round button; touches go through to the week. */
+
 /* Not display: contents: Safari has dropped the live-region role of such elements. */
 .snacks > [role="status"] {
   display: flex;
@@ -691,6 +707,7 @@ textarea[aria-invalid="true"] {
   align-items: flex-start;
   gap: var(--space-2);
   pointer-events: none;
+
   /* Above sheets (41) and action sheets (51): a notice from Ajustes shows over it. */
   z-index: 60;
 }
@@ -720,6 +737,7 @@ textarea[aria-invalid="true"] {
 .toasts.low {
   position: static;
   align-self: stretch;
+
   /* Keeps clear of the round button, whose place the notice would cover. */
   padding-right: 56px;
 }
@@ -737,7 +755,7 @@ textarea[aria-invalid="true"] {
   border-radius: var(--radius-l);
   font-size: var(--text-m);
   font-weight: 600;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 12%);
 }
 
 .snack.alert {
@@ -758,6 +776,7 @@ textarea[aria-invalid="true"] {
 .snack > span {
   min-width: 0;
   overflow-wrap: anywhere;
+
   /* Whatever slips past the cut names stops at four lines. */
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -774,7 +793,8 @@ textarea[aria-invalid="true"] {
   width: min(260px, calc(100vw - 32px));
   background: var(--surface);
   border-radius: var(--radius-l);
-  box-shadow: 0 10px 34px rgba(0, 0, 0, 0.2);
+  box-shadow: 0 10px 34px rgb(0 0 0 / 20%);
+
   /* With large system text a tall card scrolls instead of leaving its buttons below the screen. */
   max-height: calc(100dvh - 16px);
   overflow-x: hidden;
@@ -901,14 +921,14 @@ textarea[aria-invalid="true"] {
 }
 
 .scrim.dim {
-  background: rgba(0, 0, 0, 0.32);
+  background: rgb(0 0 0 / 32%);
   z-index: 40;
 }
 
 .sheet {
   /* A name of 200 letters with no spaces wraps instead of pushing the sheet sideways. */
   overflow-wrap: anywhere;
-  overflow-x: hidden;
+  overflow: hidden auto;
   touch-action: pan-y;
   overscroll-behavior: contain;
   position: fixed;
@@ -916,13 +936,14 @@ textarea[aria-invalid="true"] {
   right: 0;
   bottom: 0;
   z-index: 41;
+
   /* Leaves the top free for the notice, so it never covers the grabber and the close button. */
   max-height: min(88vh, calc(100dvh - var(--safe-t) - 84px));
-  overflow-y: auto;
   background: var(--surface);
   border-radius: var(--radius-xl) var(--radius-xl) 0 0;
   padding: 0 var(--space-4) calc(var(--space-4) + var(--safe-b));
   animation: up var(--dur-spring) var(--spring);
+
   /* The spring overshoots upwards: this keeps what shows under the sheet the sheet's own colour
      instead of a gap, so it does not look out of place while it settles. */
   box-shadow: 0 48px 0 0 var(--surface);
@@ -933,7 +954,9 @@ textarea[aria-invalid="true"] {
   position: sticky;
   top: 8px;
   z-index: 4;
+
   /* Out of the flow: it sits over the grabber bar, at the right. */
+
   /* A real 44 px box (SPEC §14) with the 32 px circle drawn inside it by its padding: the
      margins take the 6 px of padding back, so it sits where the circle did. */
   margin: -44px calc(var(--space-2) * -1 - 6px) calc(var(--space-2) - 6px) auto;
@@ -946,6 +969,7 @@ textarea[aria-invalid="true"] {
   place-items: center;
   background-color: color-mix(in srgb, var(--ink) 12%, var(--surface));
   color: var(--ink-soft);
+
   /* The circle is 32 px whatever the text size: a larger ✕ would run out of it, to the edge. */
   font-size: min(var(--text-xl), 20px);
   line-height: 1;
@@ -963,7 +987,9 @@ textarea[aria-invalid="true"] {
   margin: 0 calc(var(--space-4) * -1);
   border-radius: var(--radius-xl) var(--radius-xl) 0 0;
   cursor: grab;
+
   --grab: color-mix(in srgb, var(--ink) 24%, var(--surface));
+
   background:
     radial-gradient(circle, var(--grab) 2.5px, transparent 3px) calc(50% - 17px) 10px / 6px 6px
     no-repeat,
@@ -1028,6 +1054,7 @@ textarea[aria-invalid="true"] {
 
 .btn {
   flex: 1;
+
   /* 44 pt to touch (SPEC §14), every variant. */
   min-height: 44px;
   padding: var(--space-3);
@@ -1035,6 +1062,7 @@ textarea[aria-invalid="true"] {
   font-weight: 600;
   background: var(--glass);
   text-align: center;
+
   /* Sheets and cards break long names anywhere; a button's words stay whole unless one
      alone is wider than the line («Parcial», not «Parci/al», with large text). */
   overflow-wrap: break-word;
@@ -1118,6 +1146,7 @@ textarea[aria-invalid="true"] {
 
 .btn.small {
   flex: none;
+
   /* Small to look at, 44 pt to touch (SPEC §14). */
   min-height: 44px;
   padding: var(--space-2) var(--space-3);
@@ -1237,6 +1266,7 @@ input[type="radio"]:disabled {
 
 .scroll {
   flex: 1;
+
   /* The sr-only texts inside (a card's status) anchor here, not to the page: otherwise they stretch
      the document and the page scrolls under the list. */
   position: relative;
@@ -1246,6 +1276,7 @@ input[type="radio"]:disabled {
 
 .silos {
   display: grid;
+
   /* The column grows with the letter size, so a name's words keep fitting in it. */
   grid-template-columns: repeat(auto-fill, minmax(max(96px, 6rem), 1fr));
   gap: var(--space-4) var(--space-3);
@@ -1307,7 +1338,7 @@ input[type="radio"]:disabled {
   max-width: 100%;
   padding: var(--space-0) var(--space-2);
   border-radius: var(--radius-s);
-  background: rgba(0, 0, 0, 0.62);
+  background: rgb(0 0 0 / 62%);
 }
 
 .tank .total {
@@ -1341,11 +1372,13 @@ input[type="radio"]:disabled {
   font-weight: 600;
   text-align: center;
   line-height: 1.2;
+
   /* A very long name stops at three lines instead of stretching the row. */
   display: -webkit-box;
   -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
+
   /* Between words; a word is cut only when it is longer than the line. */
   overflow-wrap: break-word;
 }
@@ -1387,6 +1420,7 @@ input[type="radio"]:disabled {
   border-radius: var(--radius-l);
   padding: var(--space-3) var(--space-4);
   margin-bottom: var(--space-2);
+
   /* A name with no spaces wraps inside the card instead of coming out of it. */
   overflow-wrap: anywhere;
 }
@@ -1435,6 +1469,7 @@ input[type="radio"]:disabled {
 /* «Primeros pasos» on the week (SPEC §14): the steps and how far along they are. */
 .card.first-steps {
   margin: 0 0 var(--space-3);
+
   /* With the biggest text the guide would eat the week's grid: it stops growing at 16 px. */
   font-size: min(1rem, 16px);
 }
@@ -1532,7 +1567,7 @@ input[type="radio"]:disabled {
   position: relative;
 }
 
-.tabs button[aria-current="page"] {
+.tabs [aria-current="page"] {
   color: var(--ink);
   font-weight: 600;
 }
@@ -1542,6 +1577,7 @@ input[type="radio"]:disabled {
 .badge {
   position: absolute;
   top: 3px;
+
   /* Beside the icon (12 px from the middle), not over it, whatever the text size. */
   left: calc(50% + 12px);
   min-width: 18px;
@@ -1702,7 +1738,7 @@ input[type="radio"]:disabled {
 
 .settings-row + .settings-row {
   box-shadow:
-    inset 48px 1px 0 -0px var(--surface),
+    inset 48px 1px 0 0 var(--surface),
     inset 0 1px 0 var(--line);
 }
 
@@ -1742,6 +1778,7 @@ input[type="radio"]:disabled {
   flex: 1 1 auto;
   min-width: 0;
   max-width: 100%;
+
   /* Whole words; only a word wider than the row breaks, so nothing ever leaves the screen. */
   overflow-wrap: break-word;
 }
@@ -1917,6 +1954,7 @@ input[type="radio"]:disabled {
 
 .grid2 {
   display: grid;
+
   /* Two columns, or one when two do not hold «12:00 a.m.» (large text): the hour is not cut. */
   grid-template-columns: repeat(auto-fit, minmax(max(9.5em, 40%), 1fr));
   gap: 0 var(--space-3);
@@ -1924,9 +1962,9 @@ input[type="radio"]:disabled {
 }
 
 /* iOS gives date/time inputs an intrinsic width that overflows narrow columns. */
-input[type="time"],
-input[type="date"],
-input[type="datetime-local"] {
+[type="time"],
+[type="date"],
+[type="datetime-local"] {
   -webkit-appearance: none;
   appearance: none;
   min-width: 0;
@@ -1971,6 +2009,7 @@ input[type="datetime-local"] {
 
 .chip {
   flex: 1;
+
   /* The seven days always fit the row: none is pushed out (and clipped) at the right. */
   min-width: 0;
   min-height: 44px;
@@ -2334,6 +2373,7 @@ input[type="datetime-local"] {
   align-items: center;
   gap: var(--space-0);
   font-size: var(--text-xs);
+
   /* Short labels («feriado») stay whole: the sheet's anywhere-wrapping is for long names. */
   overflow-wrap: normal;
 }
@@ -2388,6 +2428,7 @@ input[type="datetime-local"] {
 .week-bar .fill {
   width: 100%;
   background: var(--ok);
+
   /* Rounded like the bar it fills, top and bottom. */
   border-radius: var(--radius-s);
 }
@@ -2423,6 +2464,7 @@ input[type="datetime-local"] {
 /* After .btn, so it is not stretched like the full-width buttons. */
 .snack-btn {
   flex: none;
+
   /* A tap area of 44 px that can be measured, not only drawn around it. */
   min-height: 44px;
   pointer-events: auto;
@@ -2515,6 +2557,7 @@ input[type="datetime-local"] {
 }
 
 /* A block sits in a clipped grid: ring inside, so the neighbour does not hide it. */
+
 /* Above every state a block can be in (past, meal over a fixed event, pinned, critical mode). */
 .pill:focus-visible,
 .pill.meal:focus-visible,
@@ -2556,6 +2599,7 @@ textarea:focus-visible {
   position: absolute;
   left: -3px;
   right: -3px;
+
   /* Up to 44 px tall, but each side stops halfway to the neighbour (--gap-up/--gap-down,
      in block heights, set by Week's position): two 30-min blocks one after the other
      each keep their own half of the gap and the tap lands on the one under the finger. */
@@ -2757,6 +2801,7 @@ label.check {
   width: 0;
   height: 0;
   transform-style: preserve-3d;
+
   /* The shape's own centre goes to the middle of the box (Roy.tsx, `fit`). */
   transform: scale(var(--roy-s, 0.35)) rotateX(-16deg) rotateY(-30deg)
     translate3d(var(--roy-x, 0), var(--roy-y, 0), 0);
@@ -3044,6 +3089,7 @@ label.check {
   font-size: var(--text-s);
   white-space: nowrap;
   overflow: hidden;
+
   /* A long address ends in «…», not cut in the middle of a letter. */
   text-overflow: ellipsis;
 }
@@ -3232,6 +3278,7 @@ label.check {
 
 [data-slot="input-group"] > input {
   flex: 1;
+
   /* What is typed always shows: in a narrow box the unit gives way first («por se…»). */
   min-width: 2.5em;
   border: 0;

@@ -123,12 +123,13 @@ export function Calendars() {
           </button>
         ) : (
           <form
-            onSubmit={async (e) => {
+            onSubmit={(e) => {
               e.preventDefault();
               setConnecting(true);
-              const r = await sync.connectICloud(appleId, appPassword);
-              setConnecting(false);
-              if (r.connected) setAppPassword("");
+              void sync.connectICloud(appleId, appPassword).then((r) => {
+                setConnecting(false);
+                if (r.connected) setAppPassword("");
+              });
             }}
           >
             <p className="meta">
@@ -143,7 +144,9 @@ export function Calendars() {
               type="email"
               autoComplete="username"
               value={appleId}
-              onChange={(e) => setAppleId(e.target.value)}
+              onChange={(e) => {
+                setAppleId(e.target.value);
+              }}
             />
             <TextField
               label="Contraseña específica de app"
@@ -151,7 +154,9 @@ export function Calendars() {
               autoComplete="off"
               placeholder="xxxx-xxxx-xxxx-xxxx"
               value={appPassword}
-              onChange={(e) => setAppPassword(e.target.value)}
+              onChange={(e) => {
+                setAppPassword(e.target.value);
+              }}
             />
             <Actions>
               <button type="submit" className="btn primary" disabled={connecting}>
@@ -183,13 +188,13 @@ export function Calendars() {
                   aria-label={`Tipo de ${c.name}`}
                   className="auto-width"
                   value={roleOf(c)}
-                  onChange={(e) =>
+                  onChange={(e) => {
                     dispatch({
                       type: "calendarRole",
                       calendarId: c.id,
                       role: e.target.value as CalendarRole,
-                    })
-                  }
+                    });
+                  }}
                 >
                   {ROLES.map((r) => (
                     <option key={r} value={r}>

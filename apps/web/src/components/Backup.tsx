@@ -63,7 +63,12 @@ export function importCandidate(file: AppData, current: AppData, madeAt?: number
     const mine = current.tasks.find((x) => x.id === t.id);
     const added = (mine?.units ?? [])
       .filter((u) => declared.has(u.id) && !t.units.some((x) => x.id === u.id))
-      .map(({ doneAt: _d, doneByHand: _h, ...u }) => u);
+      .map((u) => {
+        const open = { ...u };
+        delete open.doneAt;
+        delete open.doneByHand;
+        return open;
+      });
     return added.length ? { ...t, units: [...t.units, ...added] } : t;
   });
   // A part the file marks as declared by a record that neither the file nor the newer records
@@ -143,11 +148,8 @@ export function Backup() {
     }
     // The file may come from another account: the data is this account's now (and the
     // ids of what the import makes are seeded by its owner).
-    const {
-      owner: _theirs,
-      busRoutes: savedRoutes,
-      ...theirs
-    } = importCandidate(parsed.data, data, madeAt);
+    const { busRoutes: savedRoutes, ...theirs } = importCandidate(parsed.data, data, madeAt);
+    delete theirs.owner;
     const candidate = {
       ...theirs,
       ...(data.owner !== undefined ? { owner: data.owner } : {}),

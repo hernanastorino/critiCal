@@ -184,8 +184,7 @@ export async function personalToken(
 }
 
 export type SyllabusResult =
-  | { ok: true; syllabus: Syllabus; model?: string }
-  | { ok: false; error: string };
+  { ok: true; syllabus: Syllabus; model?: string } | { ok: false; error: string };
 
 /** Reads a syllabus PDF (base64) with Gemini on the server. */
 export async function readSyllabus(client: SupabaseClient, pdf: string): Promise<SyllabusResult> {
@@ -206,8 +205,7 @@ export async function readSyllabus(client: SupabaseClient, pdf: string): Promise
 }
 
 export type GeminiKeyResult =
-  | { ok: true; own: boolean; fallback?: boolean }
-  | { ok: false; error: string };
+  { ok: true; own: boolean; fallback?: boolean } | { ok: false; error: string };
 
 /** Saves, removes or describes the user's own Gemini key (kept on the server only). */
 export async function geminiKey(

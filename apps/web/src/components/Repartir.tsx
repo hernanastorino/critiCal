@@ -54,10 +54,12 @@ function RepartirSheet({ task: given, initial, proposal, onAccept, onClose }: Re
   );
   const [start] = useState(() => openSheet(initial ?? task, done));
   const [s, setS] = useState<Sheet>(start);
-  const [typing, setTyping] = useState<"total" | string | null>(null);
+  const [typing, setTyping] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
   const dirty = JSON.stringify(s) !== JSON.stringify(start);
-  const askClose = () => (dirty ? setAsking(true) : onClose());
+  const askClose = () => {
+    dirty ? setAsking(true) : onClose();
+  };
   const justOpened = useModal(sheetEl, askClose);
   // The plan is worked out for what the sliders stopped on, not for every step of a drag.
   const calm = useDeferredValue(s);
@@ -94,7 +96,13 @@ function RepartirSheet({ task: given, initial, proposal, onAccept, onClose }: Re
           </p>
         )}
         <div className="rep-top">
-          <TotalRow s={s} setS={setS} onOpen={() => setTyping("total")} />
+          <TotalRow
+            s={s}
+            setS={setS}
+            onOpen={() => {
+              setTyping("total");
+            }}
+          />
           <FitWarning fit={fit} />
           {hasRows && <Rest s={s} setS={setS} />}
         </div>
@@ -103,19 +111,30 @@ function RepartirSheet({ task: given, initial, proposal, onAccept, onClose }: Re
           type="button"
           className="btn primary rep-accept"
           disabled={!canAccept(s)}
-          onClick={() => onAccept(applySheet(task, s))}
+          onClick={() => {
+            onAccept(applySheet(task, s));
+          }}
         >
           Aceptar reparto
         </button>
       </div>
-      <Pickers s={s} setS={setS} typing={typing} onClose={() => setTyping(null)} />
+      <Pickers
+        s={s}
+        setS={setS}
+        typing={typing}
+        onClose={() => {
+          setTyping(null);
+        }}
+      />
       {asking && (
         <ConfirmDiscard
           onDiscard={() => {
             setAsking(false);
             onClose();
           }}
-          onKeep={() => setAsking(false)}
+          onKeep={() => {
+            setAsking(false);
+          }}
         />
       )}
     </>

@@ -9,7 +9,11 @@ import { createContext, useContext, useState } from "react";
  * saved or discarded, and with the account signing out (`clearDrafts`).
  */
 /** What was typed, with what it was compared to when the form was last saved. */
-type Entry = { value: unknown; base: unknown; page?: string };
+interface Entry {
+  value: unknown;
+  base: unknown;
+  page?: string;
+}
 /** The screen of Ajustes a form lives on (set by Ajustes around each one), to know whose draft it is. */
 export const DraftPage = createContext<string | null>(null);
 const STORE = "critical.drafts";

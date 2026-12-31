@@ -184,144 +184,171 @@ export function importFromCalendars(
   newId: (seed: string) => string,
 ): AppData {
   if (!data.calendars?.length) return data;
-  let tasks = data.tasks;
-  let activities = data.activities;
-  let changed = false;
+  const start: Imported = { tasks: data.tasks, activities: data.activities };
+  const done = data.events.reduce(
+    (acc, e) => importEvent(data, acc, e, now, newId),
+    dropGone(data, start, now),
+  );
+  const changed = done.tasks !== data.tasks || done.activities !== data.activities;
+  return changed ? { ...data, tasks: done.tasks, activities: done.activities } : data;
+}
 
-  // An evaluation whose event is gone from the calendar (deleted in iCloud or Google): its
-  // task stops being planned, but is dropped, not deleted, and its check-ins stay: the time
-  // really spent on it is still there (SPEC §5, the past is not rewritten).
-  for (const t of data.tasks) {
-    if (
-      !t.sourceEventId ||
-      t.status !== "active" ||
-      byHand(t) ||
-      (t.deadline ?? Number.POSITIVE_INFINITY) <= now
-    )
-      continue;
-    if (data.events.some((e) => e.id === t.sourceEventId)) continue;
-    tasks = tasks.map((x) =>
-      x === t ? { ...x, status: "dropped" as const, endedAt: now, autoDroppedAt: now } : x,
+/** The lists the import rewrites: the same arrays while nothing changed. */
+interface Imported {
+  tasks: AppTask[];
+  activities: Activity[];
+}
+
+const autoDropped = (t: AppTask, now: number): AppTask => ({
+  ...t,
+  status: "dropped" as const,
+  endedAt: now,
+  autoDroppedAt: now,
+});
+
+/** Its evaluation event is no longer in the calendar, and it is still ahead. */
+const lostEvent = (data: AppData, t: AppTask, now: number): boolean => {
+  if (!t.sourceEventId || t.status !== "active" || byHand(t)) return false;
+  if ((t.deadline ?? Number.POSITIVE_INFINITY) <= now) return false;
+  return !data.events.some((e) => e.id === t.sourceEventId);
+};
+
+// An evaluation whose event is gone from the calendar (deleted in iCloud or Google): its
+// task stops being planned, but is dropped, not deleted, and its check-ins stay: the time
+// really spent on it is still there (SPEC §5, the past is not rewritten).
+function dropGone(data: AppData, lists: Imported, now: number): Imported {
+  if (!data.tasks.some((t) => lostEvent(data, t, now))) return lists;
+  const tasks = lists.tasks.map((t) => (lostEvent(data, t, now) ? autoDropped(t, now) : t));
+  return { ...lists, tasks };
+}
+
+/** What one calendar event does to the tasks and materias. */
+function importEvent(
+  data: AppData,
+  lists: Imported,
+  original: AppEvent,
+  now: number,
+  newId: (seed: string) => string,
+): Imported {
+  // A moved evaluation is due at its new time: preparation must end before it.
+  const e = projected(data, original);
+  const role = eventRole(data, e);
+  if (role !== "parcial" && role !== "entrega" && role !== "presentacion") {
+    return retired(lists, e.id, now);
+  }
+  const deadline = role === "entrega" ? e.end : e.start;
+  const existing = lists.tasks.find((t) => t.sourceEventId === e.id);
+  if (existing) {
+    const next = followed(existing, e, role, deadline);
+    if (!next) return lists;
+    return { ...lists, tasks: lists.tasks.map((t) => (t === existing ? next : t)) };
+  }
+  // Past, or further than a date field takes: it would not import back from a backup.
+  if (deadline <= now || !deadlineInRange(deadline, now)) return lists;
+  const home = materiaFor(data, lists.activities, e, newId);
+  if (!home) return lists;
+  return {
+    activities: home.activities,
+    tasks: [...lists.tasks, deadlineTask(data, e, role, deadline, home.activity.id, newId)],
+  };
+}
+
+// No longer an evaluation (tag removed, calendar role changed): its task stops
+// being planned; dropped, not deleted, so check-ins keep their history.
+function retired(lists: Imported, eventId: string, now: number): Imported {
+  const stale = lists.tasks.find(
+    (t) => t.sourceEventId === eventId && t.status === "active" && !byHand(t),
+  );
+  if (!stale) return lists;
+  return { ...lists, tasks: lists.tasks.map((t) => (t === stale ? autoDropped(t, now) : t)) };
+}
+
+/** Dropped by the import and untouched since: it comes back with its event. */
+const comesBack = (t: AppTask): boolean =>
+  t.status === "dropped" && t.autoDroppedAt !== undefined && t.autoDroppedAt === t.endedAt;
+
+/** The changed exam mark, only when the event's role changed it. */
+function examChange(existing: AppTask, role: DetectedKind): Partial<AppTask> {
+  // The event says whether it is an exam: a parcial turned entrega stops being one.
+  // Only a change of role re-decides it; the user may have (un)marked it by hand.
+  // Tasks from before roles were kept just start remembering theirs.
+  const roleChanged = existing.sourceRole !== role;
+  const exam = role === "parcial" || undefined;
+  if (!roleChanged || !existing.sourceRole || !!existing.exam === !!exam) return {};
+  return { exam, dayBeforeOnly: exam && existing.dayBeforeOnly };
+}
+
+/** The task as its event now says it, or null when it already does. */
+function followed(
+  existing: AppTask,
+  e: AppEvent,
+  role: DetectedKind,
+  deadline: number,
+): AppTask | null {
+  const title = untagged(e.title).slice(0, BACKUP_TEXT_MAX);
+  // Its event is an evaluation again: it follows the calendar like any other.
+  const follows = comesBack(existing) || byHand(existing);
+  // The user's own date stays while the event still says what it said when they changed it.
+  const mine =
+    existing.deadlineSyncedFrom !== undefined && existing.deadlineSyncedFrom === deadline;
+  const moved = !mine && existing.deadline !== deadline;
+  const changed = [follows, existing.sourceRole !== role, moved, existing.title !== title];
+  if (!changed.some(Boolean)) return null;
+  return {
+    ...existing,
+    ...(mine ? {} : { deadline, deadlineSyncedFrom: undefined }),
+    title,
+    sourceRole: role,
+    ...examChange(existing, role),
+    ...(follows ? { status: "active" as const, endedAt: undefined, autoDroppedAt: undefined } : {}),
+  };
+}
+
+interface Materia {
+  activity: Activity;
+  activities: Activity[];
+}
+
+/** The activity a new evaluation hangs from (made if missing), or null if the user removed it. */
+function materiaFor(
+  data: AppData,
+  activities: Activity[],
+  e: AppEvent,
+  newId: (seed: string) => string,
+): Materia | null {
+  // With a class schedule, evaluations join its materias and never create one: an
+  // unknown name waits under "Sin materia" until the inbox asks.
+  const scheduled = hasClasses(data);
+  const found = scheduled
+    ? subjectFor({ ...data, activities }, e.title)
+    : namedIn(activities, e.title);
+  if (found) return { activity: found, activities };
+  // A materia the user deleted stays deleted: its events bring neither it nor a task.
+  if (wasRemoved(data, e.title)) return null;
+  const waiting = scheduled ? activities.find(isNoSubject) : undefined;
+  if (waiting) return { activity: waiting, activities };
+  const name = scheduled ? NO_SUBJECT : subjectName(e.title);
+  const created: Activity = {
+    id: newId(scheduled ? NO_SUBJECT_SEED : `activity:${normalize(name)}`),
+    name,
+    color: nextColor(activities),
+    academic: true,
+    maxSessionMinutes: 120,
+    minBlockMinutes: 60,
+  };
+  return { activity: created, activities: [...activities, created] };
+}
+
+/** The activity an event's title names, when there is no class schedule. */
+function namedIn(activities: Activity[], title: string): Activity | undefined {
+  const subject = subjectOf(title);
+  return activities.find((a) => {
+    const name = normalize(a.name);
+    return (
+      name.length > 0 &&
+      (normalize(title).includes(name) || (subject.length > 0 && name.includes(subject)))
     );
-    changed = true;
-  }
-
-  for (const original of data.events) {
-    // A moved evaluation is due at its new time: preparation must end before it.
-    const e = projected(data, original);
-    const role = eventRole(data, e);
-    if (role !== "parcial" && role !== "entrega" && role !== "presentacion") {
-      // No longer an evaluation (tag removed, calendar role changed): its task stops
-      // being planned; dropped, not deleted, so check-ins keep their history.
-      const stale = tasks.find(
-        (t) => t.sourceEventId === e.id && t.status === "active" && !byHand(t),
-      );
-      if (stale) {
-        tasks = tasks.map((t) =>
-          t === stale ? { ...t, status: "dropped" as const, endedAt: now, autoDroppedAt: now } : t,
-        );
-        changed = true;
-      }
-      continue;
-    }
-    const deadline = role === "entrega" ? e.end : e.start;
-    const existing = tasks.find((t) => t.sourceEventId === e.id);
-    const title = untagged(e.title).slice(0, BACKUP_TEXT_MAX);
-    if (existing) {
-      // Dropped by the import and untouched since: it comes back with its event.
-      const back =
-        existing.status === "dropped" &&
-        existing.autoDroppedAt !== undefined &&
-        existing.autoDroppedAt === existing.endedAt;
-      // Its event is an evaluation again: it follows the calendar like any other.
-      const follows = back || byHand(existing);
-      // The event says whether it is an exam: a parcial turned entrega stops being one.
-      // Only a change of role re-decides it; the user may have (un)marked it by hand.
-      // Tasks from before roles were kept just start remembering theirs.
-      const roleChanged = existing.sourceRole !== role;
-      const exam = role === "parcial" || undefined;
-      const examChanged = roleChanged && !!existing.sourceRole && !!existing.exam !== !!exam;
-      // The user's own date stays while the event still says what it said when they changed it.
-      const mine =
-        existing.deadlineSyncedFrom !== undefined && existing.deadlineSyncedFrom === deadline;
-      if (
-        follows ||
-        roleChanged ||
-        (!mine && existing.deadline !== deadline) ||
-        existing.title !== title
-      ) {
-        tasks = tasks.map((t) =>
-          t === existing
-            ? {
-                ...t,
-                ...(mine ? {} : { deadline, deadlineSyncedFrom: undefined }),
-                title,
-                sourceRole: role,
-                ...(examChanged ? { exam, dayBeforeOnly: exam && t.dayBeforeOnly } : {}),
-                ...(follows
-                  ? { status: "active" as const, endedAt: undefined, autoDroppedAt: undefined }
-                  : {}),
-              }
-            : t,
-        );
-        changed = true;
-      }
-      continue;
-    }
-    // Past, or further than a date field takes: it would not import back from a backup.
-    if (deadline <= now || !deadlineInRange(deadline, now)) continue;
-
-    // With a class schedule, evaluations join its materias and never create one: an
-    // unknown name waits under "Sin materia" until the inbox asks.
-    if (hasClasses(data)) {
-      let activity = subjectFor({ ...data, activities }, e.title);
-      // A materia the user deleted stays deleted: its events bring neither it nor a task.
-      if (!activity && wasRemoved(data, e.title)) continue;
-      if (!activity) {
-        activity = activities.find(isNoSubject);
-        if (!activity) {
-          const created: Activity = {
-            id: newId(NO_SUBJECT_SEED),
-            name: NO_SUBJECT,
-            color: nextColor(activities),
-            academic: true,
-            maxSessionMinutes: 120,
-            minBlockMinutes: 60,
-          };
-          activities = [...activities, created];
-          activity = created;
-        }
-      }
-      tasks = [...tasks, deadlineTask(data, e, role, deadline, activity.id, newId)];
-      changed = true;
-      continue;
-    }
-    const subject = subjectOf(e.title);
-    let activity = activities.find((a) => {
-      const name = normalize(a.name);
-      return (
-        name.length > 0 &&
-        (normalize(e.title).includes(name) || (subject.length > 0 && name.includes(subject)))
-      );
-    });
-    if (!activity && wasRemoved(data, e.title)) continue;
-    if (!activity) {
-      const name = subjectName(e.title);
-      const created: Activity = {
-        id: newId(`activity:${normalize(name)}`),
-        name,
-        color: nextColor(activities),
-        academic: true,
-        maxSessionMinutes: 120,
-        minBlockMinutes: 60,
-      };
-      activities = [...activities, created];
-      activity = created;
-    }
-    tasks = [...tasks, deadlineTask(data, e, role, deadline, activity.id, newId)];
-    changed = true;
-  }
-  return changed ? { ...data, tasks, activities } : data;
+  });
 }
 
 /** The task a parcial/entrega/presentación event becomes, waiting for a quick review. */

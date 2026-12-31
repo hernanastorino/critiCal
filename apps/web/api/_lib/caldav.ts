@@ -26,7 +26,7 @@ export function tag(xml: string, name: string): string | undefined {
 
 /** Every `<response>` block of a multistatus document. */
 export function responses(xml: string): string[] {
-  const re = /<(?:[\w-]+:)?response\b[^>]*>([\s\S]*?)<\/(?:[\w-]+:)?response>/gi;
+  const re = /<(?:[\w-]+:response|response)\b[^>]*>([\s\S]*?)<\/(?:[\w-]+:response|response)>/gi;
   return [...xml.matchAll(re)].map((m) => m[1] ?? "");
 }
 
@@ -56,7 +56,8 @@ export interface DavCalendar {
   color?: string;
 }
 
-const PROPSTAT = /<(?:[\w-]+:)?propstat\b[^>]*>([\s\S]*?)<\/(?:[\w-]+:)?propstat>/gi;
+const PROPSTAT =
+  /<(?:[\w-]+:propstat|propstat)\b[^>]*>([\s\S]*?)<\/(?:[\w-]+:propstat|propstat)>/gi;
 const succeeded = (status: string | undefined) =>
   status === undefined || /\s2\d\d\s/.test(` ${status} `);
 
@@ -78,7 +79,7 @@ export function parseCalendars(xml: string, base: string): DavCalendar[] {
   return responses(xml).flatMap((r) => {
     const props = okProps(r);
     const type = tag(props, "resourcetype") ?? "";
-    if (!/<(?:[\w-]+:)?calendar\b/i.test(type)) return [];
+    if (!/<(?:[\w-]+:calendar|calendar)\b/i.test(type)) return [];
     const comps = tag(props, "supported-calendar-component-set");
     if (comps !== undefined && !/name=["']VEVENT["']/i.test(comps)) return [];
     const href = tag(r, "href");
@@ -103,7 +104,7 @@ export function listingComplete(xml: string): boolean {
   // and so does a document that never closes its multistatus.
   const all = responses(xml);
   return (
-    /<\/(?:[\w-]+:)?multistatus>\s*$/i.test(xml) &&
+    /<\/(?:[\w-]+:multistatus|multistatus)>\s*$/i.test(xml) &&
     all.length > 0 &&
     all.every((r) =>
       [...r.matchAll(PROPSTAT)].some(
@@ -138,6 +139,50 @@ export const bodies = {
 
 export type Fetch = (url: string, init: RequestInit) => Promise<Response>;
 
+/** Credentials only travel over HTTPS, and only to iCloud. */
+function assertICloud(target: string): void {
+  const parsed = new URL(target);
+  if (parsed.protocol !== "https:" || !/(^|\.)icloud\.com$/.test(parsed.hostname)) {
+    throw new DavError("icloud_unreachable");
+  }
+}
+
+const isTimeout = (e: unknown) =>
+  e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError");
+
+/** Sends one request (no redirects followed) and reads the body of a multistatus. */
+async function send(
+  fetcher: Fetch,
+  target: string,
+  init: RequestInit,
+): Promise<{ res: Response; text: string | undefined }> {
+  try {
+    const res = await fetcher(target, {
+      ...init,
+      redirect: "manual",
+      signal: AbortSignal.timeout(DAV_TIMEOUT_MS),
+    });
+    return { res, text: res.status === 207 ? await res.text() : undefined };
+  } catch (e) {
+    // A server that does not answer in time is a clear error of its own, not a hang.
+    if (isTimeout(e)) throw new DavError("icloud_timeout");
+    throw e;
+  }
+}
+
+/** Where a redirect points, or undefined when the answer is not one. */
+function redirectOf(res: Response, target: string): string | undefined {
+  const location = res.status >= 300 && res.status < 400 ? res.headers.get("location") : null;
+  return location ? new URL(location, target).toString() : undefined;
+}
+
+function davBody(res: Response, text: string | undefined): string {
+  if (res.status === 401 || res.status === 403)
+    throw new DavError("icloud_auth_failed", res.status);
+  if (text === undefined) throw new DavError("icloud_unreachable", res.status);
+  return text;
+}
+
 /** One CalDAV request, following redirects without dropping credentials. */
 export async function dav(
   fetcher: Fetch,
@@ -147,43 +192,22 @@ export async function dav(
   body: string,
   depth: "0" | "1",
 ): Promise<{ xml: string; url: string }> {
+  const init: RequestInit = {
+    method,
+    headers: {
+      Authorization: auth,
+      Depth: depth,
+      "Content-Type": "application/xml; charset=utf-8",
+    },
+    body,
+  };
   let target = url;
   for (let hop = 0; hop < 4; hop++) {
-    // Credentials only travel over HTTPS, and only to iCloud.
-    const parsed = new URL(target);
-    if (parsed.protocol !== "https:" || !/(^|\.)icloud\.com$/.test(parsed.hostname)) {
-      throw new DavError("icloud_unreachable");
-    }
-    let res: Response;
-    let text: string | undefined;
-    try {
-      res = await fetcher(target, {
-        method,
-        redirect: "manual",
-        signal: AbortSignal.timeout(DAV_TIMEOUT_MS),
-        headers: {
-          Authorization: auth,
-          Depth: depth,
-          "Content-Type": "application/xml; charset=utf-8",
-        },
-        body,
-      });
-      if (res.status === 207) text = await res.text();
-    } catch (e) {
-      // A server that does not answer in time is a clear error of its own, not a hang.
-      if (e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError")) {
-        throw new DavError("icloud_timeout");
-      }
-      throw e;
-    }
-    if (res.status >= 300 && res.status < 400 && res.headers.get("location")) {
-      target = new URL(res.headers.get("location") as string, target).toString();
-      continue;
-    }
-    if (res.status === 401 || res.status === 403)
-      throw new DavError("icloud_auth_failed", res.status);
-    if (text === undefined) throw new DavError("icloud_unreachable", res.status);
-    return { xml: text, url: target };
+    assertICloud(target);
+    const { res, text } = await send(fetcher, target, init);
+    const next = redirectOf(res, target);
+    if (next === undefined) return { xml: davBody(res, text), url: target };
+    target = next;
   }
   throw new DavError("icloud_unreachable", 310);
 }

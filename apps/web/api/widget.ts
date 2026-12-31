@@ -55,7 +55,7 @@ export async function read(req: Request, env: Env, now = Date.now()): Promise<Re
     if (e instanceof SignInUnavailable) return json({ error: "sign_in_unavailable" }, 503);
     return json({ error: "widget_failed" }, 500);
   } finally {
-    await caller?.release?.().catch(() => {});
+    await caller?.release?.().catch(() => undefined);
   }
 }
 

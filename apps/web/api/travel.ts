@@ -150,7 +150,7 @@ async function lookUp(
 ): Promise<{ lat: number; lon: number; rank: number } | null> {
   await slot(pause);
   const q = new URLSearchParams({ q: address, format: "jsonv2", limit: "1" });
-  const res = await fetch(`${NOMINATIM}?${q}`, {
+  const res = await fetch(`${NOMINATIM}?${q.toString()}`, {
     headers: { "User-Agent": AGENT, "Accept-Language": "es" },
     signal: AbortSignal.timeout(8000),
   });
@@ -271,82 +271,132 @@ async function answer(
   { spots, wanted }: { spots: SpotAsk[] | undefined; wanted: Set<string> | undefined },
   pause: (ms: number) => Promise<unknown>,
 ): Promise<Response> {
-  const asked = (from: string, to: string) => !wanted || wanted.has(`${from}>${to}`);
   if (spots !== undefined) {
     return timeSpots(env, user, spots, pause);
   }
   try {
-    const { data, error } = await user.from("places").select("id, address, lat, lon");
-    if (error) throw error;
-    const involved = wanted && new Set([...wanted].flatMap((k) => k.split(">")));
-    const places = ((data ?? []) as PlaceRow[]).filter((p) => !involved || involved.has(p.id));
-    let geocoded = 0;
-    /** Places with an address OpenStreetMap could not find: their times go by hand. */
-    const ungeocoded: string[] = [];
-    for (const p of places) {
-      if (p.lat != null || !p.address?.trim()) continue;
-      const hit = await geocode(p.address, pause);
-      if (!hit) {
-        ungeocoded.push(p.id);
-        continue;
-      }
-      const { error: updateError } = await user.from("places").update(hit).eq("id", p.id);
-      if (updateError) throw updateError;
-      Object.assign(p, hit);
-      geocoded++;
-    }
-    const located = places.filter((p) => p.lat != null && p.lon != null);
-    // Without an address there is nothing to look up: those times go by hand too.
-    const noAddress = places.filter((p) => p.lat == null && !p.address?.trim()).map((p) => p.id);
-    if (located.length < 2)
-      return json({ ok: true, geocoded, pairs: 0, unroutable: [], ungeocoded, noAddress });
-
-    const matrix = await drivingMatrix(
-      env.orsKey as string,
-      located.map((p) => ({ lat: p.lat as number, lon: p.lon as number })),
-    );
-    const { data: manualRows, error: manualError } = await user
-      .from("travel_times")
-      .select("from_place, to_place")
-      .eq("manual", true);
-    // Without this list, manual times would be overwritten.
-    if (manualError) throw manualError;
-    const manual = new Set((manualRows ?? []).map((r) => `${r.from_place}>${r.to_place}`));
-    const rows = located.flatMap((from, i) =>
-      located.flatMap((to, j) => {
-        const minutes = matrix[i]?.[j];
-        if (i === j || minutes == null || manual.has(`${from.id}>${to.id}`)) return [];
-        if (!asked(from.id, to.id)) return [];
-        return [{ from_place: from.id, to_place: to.id, minutes, manual: false }];
-      }),
-    );
-    // No route any more: an old computed time would still be planned around. The app
-    // asks for these by hand (an unknown time counts as zero minutes).
-    const unroutable: { from: string; to: string }[] = [];
-    for (const [i, from] of located.entries()) {
-      for (const [j, to] of located.entries()) {
-        if (i === j || matrix[i]?.[j] != null || manual.has(`${from.id}>${to.id}`)) continue;
-        if (!asked(from.id, to.id)) continue;
-        unroutable.push({ from: from.id, to: to.id });
-        const { error: deleteError } = await user
-          .from("travel_times")
-          .delete()
-          .eq("from_place", from.id)
-          .eq("to_place", to.id)
-          .eq("manual", false);
-        if (deleteError) throw deleteError;
-      }
-    }
-    if (rows.length) {
-      const { error: writeError } = await user.from("travel_times").upsert(rows);
-      if (writeError) throw writeError;
-    }
-    return json({ ok: true, geocoded, pairs: rows.length, unroutable, ungeocoded, noAddress });
+    return await timePlaces(env, user, wanted, pause);
   } catch (e) {
     console.error(e);
     await report(env, e, "travel");
     return json({ ok: false, error: "travel_failed" }, 500);
   }
+}
+
+/** The places involved in the trips asked for, or all of them. */
+async function readPlaces(user: Caller["user"], wanted: Set<string> | undefined) {
+  const { data, error } = await user.from("places").select("id, address, lat, lon");
+  if (error) throw error;
+  const involved = wanted && new Set([...wanted].flatMap((k) => k.split(">")));
+  return ((data ?? []) as PlaceRow[]).filter((p) => !involved || involved.has(p.id));
+}
+
+/** Looks up and stores the coordinates of the places that only have an address. */
+async function geocodePlaces(
+  user: Caller["user"],
+  places: PlaceRow[],
+  pause: (ms: number) => Promise<unknown>,
+) {
+  let geocoded = 0;
+  /** Places with an address OpenStreetMap could not find: their times go by hand. */
+  const ungeocoded: string[] = [];
+  for (const p of places) {
+    if (p.lat != null || !p.address?.trim()) continue;
+    const hit = await geocode(p.address, pause);
+    if (!hit) {
+      ungeocoded.push(p.id);
+      continue;
+    }
+    const { error } = await user.from("places").update(hit).eq("id", p.id);
+    if (error) throw error;
+    Object.assign(p, hit);
+    geocoded++;
+  }
+  return { geocoded, ungeocoded };
+}
+
+/** One trip between two located places, with its driving minutes (none: no route). */
+interface Trip {
+  from: string;
+  to: string;
+  minutes: number | null | undefined;
+}
+
+/** The trips to store or forget: those asked for that the user did not set by hand. */
+async function tripsToTime(
+  env: Env,
+  user: Caller["user"],
+  located: PlaceRow[],
+  wanted: Set<string> | undefined,
+): Promise<Trip[]> {
+  const matrix = await drivingMatrix(
+    env.orsKey as string,
+    located.map((p) => ({ lat: p.lat as number, lon: p.lon as number })),
+  );
+  const { data, error } = await user
+    .from("travel_times")
+    .select("from_place, to_place")
+    .eq("manual", true);
+  // Without this list, manual times would be overwritten.
+  if (error) throw error;
+  const manual = new Set((data ?? []).map((r) => `${r.from_place}>${r.to_place}`));
+  const trips = located.flatMap((from, i) =>
+    located.flatMap((to, j) =>
+      i === j ? [] : [{ from: from.id, to: to.id, minutes: matrix[i]?.[j] }],
+    ),
+  );
+  return trips.filter(({ from, to }) => {
+    const key = `${from}>${to}`;
+    return !manual.has(key) && (!wanted || wanted.has(key));
+  });
+}
+
+/**
+ * Forgets the computed time of trips with no route any more: an old one would still be
+ * planned around. The app asks for these by hand (an unknown time counts as zero minutes).
+ */
+async function forgetUnroutable(user: Caller["user"], trips: Trip[]) {
+  const unroutable: { from: string; to: string }[] = [];
+  for (const { from, to, minutes } of trips) {
+    if (minutes != null) continue;
+    unroutable.push({ from, to });
+    const { error } = await user
+      .from("travel_times")
+      .delete()
+      .eq("from_place", from)
+      .eq("to_place", to)
+      .eq("manual", false);
+    if (error) throw error;
+  }
+  return unroutable;
+}
+
+/** Geocodes what is missing and stores the driving times between the places. */
+async function timePlaces(
+  env: Env,
+  user: Caller["user"],
+  wanted: Set<string> | undefined,
+  pause: (ms: number) => Promise<unknown>,
+): Promise<Response> {
+  const places = await readPlaces(user, wanted);
+  const { geocoded, ungeocoded } = await geocodePlaces(user, places, pause);
+  const located = places.filter((p) => p.lat != null && p.lon != null);
+  // Without an address there is nothing to look up: those times go by hand too.
+  const noAddress = places.filter((p) => p.lat == null && !p.address?.trim()).map((p) => p.id);
+  const done = (pairs: number, unroutable: { from: string; to: string }[]) =>
+    json({ ok: true, geocoded, pairs, unroutable, ungeocoded, noAddress });
+  if (located.length < 2) return done(0, []);
+
+  const trips = await tripsToTime(env, user, located, wanted);
+  const rows = trips.flatMap(({ from, to, minutes }) =>
+    minutes == null ? [] : [{ from_place: from, to_place: to, minutes, manual: false }],
+  );
+  const unroutable = await forgetUnroutable(user, trips);
+  if (rows.length) {
+    const { error } = await user.from("travel_times").upsert(rows);
+    if (error) throw error;
+  }
+  return done(rows.length, unroutable);
 }
 
 /** What one event address gets: its minutes, or minutes to a guess of where it is. */
@@ -418,14 +468,9 @@ async function timeSpots(
 ): Promise<Response> {
   const until = Date.now() + GUESS_BUDGET_MS;
   try {
-    const { data, error } = await user.from("places").select("id, address, lat, lon, is_home");
-    if (error) throw error;
-    const home = ((data ?? []) as PlaceRow[]).find((p) => p.is_home) ?? null;
+    const home = await readHome(user);
     if (!home) return json({ ok: false, error: "no_home" }, 409);
-    // Read-only: a home without coordinates is looked up for this answer only (the
-    // places computation stores them).
-    let at = home.lat != null && home.lon != null ? { lat: home.lat, lon: home.lon } : null;
-    if (!at && home.address?.trim()) at = await geocode(home.address, pause);
+    const at = await locateHome(home, pause);
     if (!at) return json({ ok: false, error: "home_not_located" }, 409);
     const ends: Awaited<ReturnType<typeof locate>>[] = [];
     for (const ask of spots) ends.push(await locate(ask, at, pause, until));
@@ -439,4 +484,22 @@ async function timeSpots(
     await report(env, e, "travel");
     return json({ ok: false, error: "travel_failed" }, 500);
   }
+}
+
+async function readHome(user: Caller["user"]): Promise<PlaceRow | null> {
+  const { data, error } = await user.from("places").select("id, address, lat, lon, is_home");
+  if (error) throw error;
+  return ((data ?? []) as PlaceRow[]).find((p) => p.is_home) ?? null;
+}
+
+/**
+ * Read-only: a home without coordinates is looked up for this answer only (the places
+ * computation stores them).
+ */
+async function locateHome(
+  home: PlaceRow,
+  pause: (ms: number) => Promise<unknown>,
+): Promise<LatLon | null> {
+  if (home.lat != null && home.lon != null) return { lat: home.lat, lon: home.lon };
+  return home.address?.trim() ? geocode(home.address, pause) : null;
 }

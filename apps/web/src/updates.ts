@@ -49,7 +49,12 @@ export function busy(doc: Document): boolean {
  * iOS resumes an installed app without a navigation, so coming back to it also checks
  * for a new version.
  */
-export function watchUpdates(win: Window = window, reload = () => win.location.reload()) {
+export function watchUpdates(
+  win: Window = window,
+  reload = () => {
+    win.location.reload();
+  },
+) {
   const sw = win.navigator.serviceWorker;
   if (!sw) return;
   const doc = win.document;

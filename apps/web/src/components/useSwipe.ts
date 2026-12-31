@@ -79,12 +79,12 @@ const rest = (el: HTMLElement) => {
 let cardStart: { x: number; y: number; at: number } | null = null;
 
 /** The touch handlers of one card answer: right is «Hecho», left is «No hecho» (as its buttons). */
-type SwipeAnswer = {
+interface SwipeAnswer {
   onTouchStart: (e: import("react").TouchEvent<HTMLElement>) => void;
   onTouchMove: (e: import("react").TouchEvent<HTMLElement>) => void;
   onTouchEnd: (e: import("react").TouchEvent<HTMLElement>) => void;
   onTouchCancel: (e: import("react").TouchEvent<HTMLElement>) => void;
-};
+}
 
 /**
  * Sideways swipe on a card to answer it: to the right «hecho», to the left «no hecho», the

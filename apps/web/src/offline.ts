@@ -31,7 +31,7 @@ function db(): Promise<IDBDatabase> {
     };
     req.onerror = () => {
       opening = null;
-      reject(req.error);
+      reject(req.error ?? new Error("IndexedDB open failed"));
     };
   });
   return opening;
@@ -44,9 +44,15 @@ function run<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<
         // Settled by the transaction, not the request: a write is on disk only once it commits.
         const tx = d.transaction(STORE, mode);
         const req = fn(tx.objectStore(STORE));
-        tx.oncomplete = () => resolve(req.result);
-        tx.onerror = () => reject(tx.error ?? req.error);
-        tx.onabort = () => reject(tx.error ?? new Error("IndexedDB transaction aborted"));
+        tx.oncomplete = () => {
+          resolve(req.result);
+        };
+        tx.onerror = () => {
+          reject(tx.error ?? req.error ?? new Error("IndexedDB transaction failed"));
+        };
+        tx.onabort = () => {
+          reject(tx.error ?? new Error("IndexedDB transaction aborted"));
+        };
       }),
   );
 }
@@ -131,7 +137,12 @@ export async function clearLocal(): Promise<void> {
   await new Promise<void>((resolve) => {
     try {
       const req = indexedDB.deleteDatabase(DB);
-      req.onsuccess = req.onerror = req.onblocked = () => resolve();
+      req.onsuccess =
+        req.onerror =
+        req.onblocked =
+          () => {
+            resolve();
+          };
     } catch {
       resolve();
     }
