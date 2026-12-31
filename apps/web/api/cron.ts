@@ -7,7 +7,7 @@ import type { Proposal } from "../src/model.js";
 import { notifyUser, subscribedUsers } from "./_lib/push.js";
 import { serverSync } from "./_lib/replan.js";
 import { finishSync, report } from "./_lib/report.js";
-import { adminClient, type Env, json, missing, readEnv } from "./_lib/server.js";
+import { adminClient, type Env, json, missing, readEnv, SignInUnavailable } from "./_lib/server.js";
 
 /** Polling interval for calendars without push (iCloud, unwatched Google ones). */
 const GAP = "9 minutes";
@@ -30,29 +30,32 @@ async function refusal(req: Request, env: Env, admin: Admin): Promise<Response |
   return key && ok ? null : json({ error: "unauthorized" }, 401);
 }
 
-/** Syncs one user if due; true when it did. */
+/**
+ * Syncs one user if due. `sign_in_down` when Supabase does not let anyone sign in: the others
+ * would fail the same way and only add to a rate limit, so they wait for the next run.
+ */
 async function syncUser(
   env: Env,
   admin: Admin,
   uid: string,
   now: number,
   proposals: Map<string, Proposal>,
-): Promise<boolean> {
+): Promise<"synced" | "skipped" | "sign_in_down"> {
   const { data: claimed, error } = await admin.rpc("claim_sync", { p_user: uid, p_gap: GAP });
   if (error) {
     // One user's claim failing does not stop the others.
     await report(env, error, "cron");
-    return false;
+    return "skipped";
   }
-  if (!claimed) return false;
+  if (!claimed) return "skipped";
   try {
     const r = await serverSync(env, uid, now);
     if (r.proposal) proposals.set(uid, r.proposal);
-    return true;
+    return "synced";
   } catch (e) {
     console.error("cron sync", uid, e);
     await report(env, e, "cron");
-    return false;
+    return e instanceof SignInUnavailable ? "sign_in_down" : "skipped";
   } finally {
     await finishSync(env, admin, uid, "cron");
   }
@@ -92,8 +95,15 @@ export async function handle(req: Request, env: Env): Promise<Response> {
   const now = Date.now();
   const synced: string[] = [];
   const proposals = new Map<string, Proposal>();
+  // Set when Supabase does not let anyone sign in (see `syncUser`); the rest wait their turn.
+  let signInDown = false;
   for (const uid of (users ?? []) as string[]) {
-    if (await syncUser(env, admin, uid, now, proposals)) synced.push(uid);
+    const done = await syncUser(env, admin, uid, now, proposals);
+    if (done === "synced") synced.push(uid);
+    if (done === "sign_in_down") {
+      signInDown = true;
+      break;
+    }
   }
   let subscribed: string[];
   try {
@@ -103,5 +113,7 @@ export async function handle(req: Request, env: Env): Promise<Response> {
     return json({ ok: false, error: "push_failed", synced: synced.length }, 500);
   }
   const notified = await notifyAll(env, admin, subscribed, now, proposals);
+  if (signInDown)
+    return json({ ok: false, error: "sign_in_unavailable", synced: synced.length, notified });
   return json({ ok: true, synced: synced.length, notified });
 }
