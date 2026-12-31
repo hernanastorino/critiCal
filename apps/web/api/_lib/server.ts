@@ -113,7 +113,8 @@ export function readableFetch(inner: typeof fetch = fetch): typeof fetch {
     const body = await res.text().catch(() => "");
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
     const path = new URL(url).pathname;
-    const type = res.headers.get("content-type")?.split(";")[0] || "sin tipo";
+    const sent = res.headers.get("content-type")?.split(";")[0]?.trim() ?? "";
+    const type = sent === "" ? "sin tipo" : sent;
     const retry = res.headers.get("retry-after");
     const message = `${res.status} de ${path} (${type}): ${pageTitle(body) || "vacío"}${
       retry ? `, reintentar en ${retry} s` : ""
