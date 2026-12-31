@@ -26,45 +26,43 @@ export function POST(req: Request): Promise<Response> {
   return handle(req, readEnv());
 }
 
-export async function handle(req: Request, env: Env): Promise<Response> {
-  if (missing(env, ["googleClientId", "googleClientSecret"]).length)
-    return json({ error: "server_not_configured" }, 503);
-  const id = req.headers.get("x-goog-channel-id");
-  const secret = req.headers.get("x-goog-channel-token");
-  const state = req.headers.get("x-goog-resource-state");
-  if (!id || !secret) return json({ error: "bad_request" }, 400);
-  // Before the database: forged ids cost a lookup each.
-  const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
-  if (!(byIp.take(ip) && byChannel.take(id))) return json({ error: "rate_limited" }, 429);
-  const admin = adminClient(env);
-  const { data: channel, error: lookupError } = await admin
+type Admin = ReturnType<typeof adminClient>;
+
+/** The channel a notification names, checked: its user, or the answer that stops it. */
+async function channelUser(
+  env: Env,
+  admin: Admin,
+  id: string,
+  secret: string,
+): Promise<string | Response> {
+  const { data: channel, error } = await admin
     .from("google_channels")
     .select("user_id, secret")
     .eq("id", id)
     .maybeSingle();
   // A failed lookup is not an unknown channel: answering 404 would make Google drop it.
-  if (lookupError) {
-    await report(env, lookupError, "google-webhook");
+  if (error) {
+    await report(env, error, "google-webhook");
     return json({ error: "lookup_failed" }, 500);
   }
   // Unknown or forged: Google stops sending to channels that answer 404.
   if (!channel || !sameSecret(secret, channel.secret))
     return json({ error: "unknown_channel" }, 404);
-  // The first message only confirms the channel.
-  if (state === "sync") return json({ ok: true });
-  const { data: claimed, error } = await admin.rpc("claim_sync", {
-    p_user: channel.user_id,
-    p_gap: GAP,
-  });
+  return channel.user_id as string;
+}
+
+/** Syncs the user now, unless another notification just did. */
+async function syncNow(env: Env, admin: Admin, uid: string): Promise<Response> {
+  const { data: claimed, error } = await admin.rpc("claim_sync", { p_user: uid, p_gap: GAP });
   if (error) {
     await report(env, error, "google-webhook");
     return json({ ok: false, error: "claim_failed" }, 500);
   }
   if (!claimed) return json({ ok: true, deferred: true });
   try {
-    const r = await serverSync(env, channel.user_id as string);
+    const r = await serverSync(env, uid);
     // A clash with today's plan is worth telling right away, not at the next tick.
-    if (r.proposal) await notifyUser(env, admin, channel.user_id as string, Date.now(), r.proposal);
+    if (r.proposal) await notifyUser(env, admin, uid, Date.now(), r.proposal);
     return json({ ok: true, proposal: !!r.proposal });
   } catch (e) {
     // Answer 200 anyway: a retry storm would not help, the next tick syncs again.
@@ -72,6 +70,28 @@ export async function handle(req: Request, env: Env): Promise<Response> {
     await report(env, e, "google-webhook");
     return json({ ok: false });
   } finally {
-    await finishSync(env, admin, channel.user_id as string, "google-webhook");
+    await finishSync(env, admin, uid, "google-webhook");
   }
+}
+
+/** Whether the address and the channel still have budget. */
+function withinBudget(req: Request, id: string): boolean {
+  const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
+  return byIp.take(ip) && byChannel.take(id);
+}
+
+export async function handle(req: Request, env: Env): Promise<Response> {
+  if (missing(env, ["googleClientId", "googleClientSecret"]).length)
+    return json({ error: "server_not_configured" }, 503);
+  const id = req.headers.get("x-goog-channel-id");
+  const secret = req.headers.get("x-goog-channel-token");
+  if (!id || !secret) return json({ error: "bad_request" }, 400);
+  // Before the database: forged ids cost a lookup each.
+  if (!withinBudget(req, id)) return json({ error: "rate_limited" }, 429);
+  const admin = adminClient(env);
+  const uid = await channelUser(env, admin, id, secret);
+  if (uid instanceof Response) return uid;
+  // The first message only confirms the channel.
+  if (req.headers.get("x-goog-resource-state") === "sync") return json({ ok: true });
+  return syncNow(env, admin, uid);
 }

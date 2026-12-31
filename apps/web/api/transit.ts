@@ -96,37 +96,48 @@ export async function planFor(
   return res;
 }
 
+const isPoint = (p: Partial<Coords> | null): p is Coords =>
+  !!p && typeof p.lat === "number" && typeof p.lon === "number";
+
+function point(v: unknown): Coords | null {
+  const p = v as Partial<Coords> | null;
+  return isPoint(p) ? { lat: p.lat, lon: p.lon } : null;
+}
+
+const oneOf = (v: unknown, allowed: number[]) => v === undefined || allowed.includes(v as number);
+
+/** A real date within a year ahead and a couple of days back: schedules do not go further. */
+function validDate(date: string, now: number): boolean {
+  const day = Date.parse(`${date}T12:00:00Z`);
+  if (!Number.isFinite(day) || new Date(day).toISOString().slice(0, 10) !== date) return false;
+  return day >= now - 3 * 86_400_000 && day <= now + 366 * 86_400_000;
+}
+
+/** Whether date, time, mode and the optional choices are well formed. */
+function validWhen(body: Record<string, unknown>, now: number): boolean {
+  const { date, time, mode, dayType, maxTransfers } = body;
+  if (typeof date !== "string" || typeof time !== "string") return false;
+  if (mode !== "arrive" && mode !== "depart") return false;
+  if (!oneOf(dayType, [1, 2, 3]) || !oneOf(maxTransfers, [1, 2])) return false;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || parseHhmm(time) === null) return false;
+  return validDate(date, now);
+}
+
 /** The request if it is well formed and inside the service area, else why not. */
 export function parsePlan(body: Record<string, unknown>, now: number): PlanRequest | TransitError {
-  const point = (v: unknown): Coords | null => {
-    const p = v as Partial<Coords> | null;
-    return p && typeof p.lat === "number" && typeof p.lon === "number"
-      ? { lat: p.lat, lon: p.lon }
-      : null;
-  };
   const from = point(body.from);
   const to = point(body.to);
-  const { date, time, mode, dayType, maxTransfers } = body;
-  if (!from || !to || typeof date !== "string" || typeof time !== "string") return "bad_request";
-  if (mode !== "arrive" && mode !== "depart") return "bad_request";
-  if (dayType !== undefined && ![1, 2, 3].includes(dayType as number)) return "bad_request";
-  if (maxTransfers !== undefined && ![1, 2].includes(maxTransfers as number)) return "bad_request";
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || parseHhmm(time) === null) return "bad_request";
-  const day = Date.parse(`${date}T12:00:00Z`);
-  // A real date within a year ahead and a couple of days back: schedules do not go further.
-  if (!Number.isFinite(day) || new Date(day).toISOString().slice(0, 10) !== date)
-    return "bad_request";
-  if (day < now - 3 * 86_400_000 || day > now + 366 * 86_400_000) return "bad_request";
+  if (!from || !to || !validWhen(body, now)) return "bad_request";
   if (!inArea(from) || !inArea(to)) return "out_of_area";
   return {
     action: "plan",
     from,
     to,
-    date,
-    time,
-    mode,
-    dayType: dayType as DayType | undefined,
-    maxTransfers: maxTransfers as 1 | 2 | undefined,
+    date: body.date as string,
+    time: body.time as string,
+    mode: body.mode as PlanRequest["mode"],
+    dayType: body.dayType as DayType | undefined,
+    maxTransfers: body.maxTransfers as 1 | 2 | undefined,
   };
 }
 
@@ -266,18 +277,28 @@ async function smallBody(req: Request): Promise<Record<string, unknown> | null> 
   }
 }
 
+/** The answer that stops a call without the cron key, or null to go on. */
+async function cronRefusal(
+  req: Request,
+  env: Env,
+  admin: ReturnType<typeof adminClient>,
+): Promise<Response | null> {
+  const key = req.headers.get("x-cron-key") ?? "";
+  const { data: ok, error } = await admin.rpc("check_cron_key", { p_key: key });
+  // A check that fails is the server's problem, not a wrong key.
+  if (error) {
+    await report(env, error, "transit");
+    return fail("transit_failed", 500);
+  }
+  return key && ok ? null : json({ error: "unauthorized" }, 401);
+}
+
 /** The weekly refresh, called by the database with its cron key (like /api/cron). */
 async function runImport(req: Request, env: Env): Promise<Response> {
   if (missing(env).length) return json({ error: "server_not_configured" }, 503);
   const admin = adminClient(env);
-  const key = req.headers.get("x-cron-key") ?? "";
-  const { data: ok, error: keyError } = await admin.rpc("check_cron_key", { p_key: key });
-  // A check that fails is the server's problem, not a wrong key.
-  if (keyError) {
-    await report(env, keyError, "transit");
-    return fail("transit_failed", 500);
-  }
-  if (!key || !ok) return json({ error: "unauthorized" }, 401);
+  const refused = await cronRefusal(req, env, admin);
+  if (refused) return refused;
   const body = await smallBody(req);
   if (body === null) return fail("bad_request", 413);
   const only: Source[] =

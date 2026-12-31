@@ -35,10 +35,26 @@ const ERRORS: Record<string, string> = {
 function toBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const r = new FileReader();
-    r.onload = () => resolve(String(r.result).split(",")[1] ?? "");
-    r.onerror = () => reject(r.error);
+    r.onload = () => {
+      resolve(String(r.result).split(",")[1] ?? "");
+    };
+    r.onerror = () => {
+      reject(r.error ?? new Error("No se pudo leer el archivo."));
+    };
     r.readAsDataURL(file);
   });
+}
+
+/** A date the plan can use: present and in a sane range (not year 9999). */
+function usableDate(date: string, now: number, tz: string) {
+  // By the date as written: 1/1 of the year after the limit is out, in any zone.
+  if (!dateYearInRange(date, now)) return false;
+  try {
+    return deadlineInRange(zonedInstant(tz, date, 12 * 60), now);
+  } catch {
+    // Beyond what a JavaScript date can hold (year 275760): not a date the plan can use.
+    return false;
+  }
 }
 
 interface Draft {
@@ -75,7 +91,9 @@ function HoursInput({
       unit="h"
       inputMode="text"
       value={text ?? String(value)}
-      onChange={(e) => setText(e.target.value)}
+      onChange={(e) => {
+        setText(e.target.value);
+      }}
       onBlur={() => {
         if (text !== null) onChange(editedHours(text));
         setText(null);
@@ -88,17 +106,7 @@ function HoursInput({
 export function SyllabusImport() {
   const sync = useSync();
   const { data, now, dispatch } = useStore();
-  /** A date the plan can use: present and in a sane range (not year 9999). */
-  const usable = (date: string) => {
-    // By the date as written: 1/1 of the year after the limit is out, in any zone.
-    if (!dateYearInRange(date, now)) return false;
-    try {
-      return deadlineInRange(zonedInstant(data.settings.timezone, date, 12 * 60), now);
-    } catch {
-      // Beyond what a JavaScript date can hold (year 275760): not a date the plan can use.
-      return false;
-    }
-  };
+  const usable = (date: string) => usableDate(date, now, data.settings.timezone);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -175,19 +183,6 @@ export function SyllabusImport() {
     setDone(`${activity.name}: ${tasks.length} evaluaciones agregadas ✓`);
   };
 
-  const set = (patch: Partial<Draft>) => draft && setDraft({ ...draft, ...patch });
-  /** Units of an assessment that are still kept: without any, its own hours count. */
-  const covered = (a: Draft["assessments"][number]) =>
-    a.units.filter((t) => draft?.units.some((u) => u.title === t && u.keep));
-
-  /** What the evaluation would take: the kept units it covers, or its own hours. */
-  const prepMinutes = (a: Draft["assessments"][number]) => {
-    const own = covered(a).reduce(
-      (sum, t) => sum + (draft?.units.find((u) => u.title === t)?.hours ?? 0) * 60,
-      0,
-    );
-    return covered(a).length ? own : a.hours * 60;
-  };
   return (
     <Section>
       <p className="meta">
@@ -214,133 +209,196 @@ export function SyllabusImport() {
         </Actions>
       )}
       {busy && <Loading kind="ai" label="Leyendo el programa (puede tardar un rato)" />}
-      {error && (
-        <div role="alert" className="problem">
-          <RoyLine anim="desarmado">{error}</RoyLine>
-        </div>
-      )}
-      {error && retryFile && !busy && (
-        <button type="button" className="btn small" onClick={() => void read(retryFile)}>
+      {error && errorNote(error, busy ? null : retryFile, (file) => void read(file))}
+      {done && <p className="meta">{done}</p>}
+      {draft && draftReview({ draft, setDraft, usable, confirm })}
+    </Section>
+  );
+}
+
+function errorNote(error: string, retryFile: File | null, retry: (file: File) => void) {
+  return (
+    <>
+      <div role="alert" className="problem">
+        <RoyLine anim="desarmado">{error}</RoyLine>
+      </div>
+      {retryFile && (
+        <button
+          type="button"
+          className="btn small"
+          onClick={() => {
+            retry(retryFile);
+          }}
+        >
           Reintentar
         </button>
       )}
-      {done && <p className="meta">{done}</p>}
-      {draft && (
-        <>
-          <TextField
-            label="Materia"
-            name="Nombre de la materia"
-            value={draft.subject}
-            maxLength={NAME_MAX}
-            onChange={(e) => set({ subject: e.target.value })}
+    </>
+  );
+}
+
+interface Review {
+  draft: Draft;
+  setDraft: (d: Draft | null) => void;
+  /** A date the plan can use. */
+  usable: (date: string) => boolean;
+}
+
+type Assessment = Draft["assessments"][number];
+
+const setUnit = (
+  { draft, setDraft }: Review,
+  i: number,
+  patch: Partial<Draft["units"][number]>,
+) => {
+  setDraft({ ...draft, units: draft.units.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
+};
+
+const setAssessment = ({ draft, setDraft }: Review, i: number, patch: Partial<Assessment>) => {
+  setDraft({
+    ...draft,
+    assessments: draft.assessments.map((x, j) => (j === i ? { ...x, ...patch } : x)),
+  });
+};
+
+/** Units of an assessment that are still kept: without any, its own hours count. */
+const covered = (draft: Draft, a: Assessment) =>
+  a.units.filter((t) => draft.units.some((u) => u.title === t && u.keep));
+
+/** What the evaluation would take: the kept units it covers, or its own hours. */
+function prepMinutes(draft: Draft, a: Assessment) {
+  const kept = covered(draft, a);
+  if (!kept.length) return a.hours * 60;
+  return kept.reduce(
+    (sum, t) => sum + (draft.units.find((u) => u.title === t)?.hours ?? 0) * 60,
+    0,
+  );
+}
+
+/** Under an evaluation: what it covers and what is wrong with it. */
+function assessmentNote({ draft, usable }: Review, a: Assessment) {
+  const kept = covered(draft, a);
+  const dated = a.keep && !!a.date;
+  return (
+    <p className="meta">
+      {kept.length ? `Abarca: ${kept.join(", ")}` : "Sin unidades: "}
+      {a.keep && !a.date ? " · falta la fecha" : ""}
+      {dated && !usable(a.date) ? " · revisá la fecha" : ""}
+      {a.keep && prepMinutes(draft, a) > ESTIMATE_MINUTES_MAX
+        ? ` · son más de ${MAX_HOURS} h: se limita a ${MAX_HOURS} h`
+        : ""}
+    </p>
+  );
+}
+
+function unitRow(v: Review, u: Draft["units"][number], i: number) {
+  return (
+    <label key={u.title} className="check">
+      <input
+        type="checkbox"
+        checked={u.keep}
+        onChange={(e) => {
+          setUnit(v, i, { keep: e.target.checked });
+        }}
+      />
+      <span className="grow">{u.title}</span>
+      {u.keep && u.hours === 0 && <span className="meta">0 h: no se crea</span>}
+      <HoursInput
+        label={`Horas de ${u.title}`}
+        value={u.hours}
+        onChange={(hours) => {
+          setUnit(v, i, { hours });
+        }}
+      />
+    </label>
+  );
+}
+
+function assessmentCard(v: Review, a: Assessment, i: number) {
+  return (
+    <div key={a.key} className="card">
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={a.keep}
+          onChange={(e) => {
+            setAssessment(v, i, { keep: e.target.checked });
+          }}
+        />
+        <input
+          className="grow"
+          aria-label={`Nombre de ${a.key}`}
+          maxLength={TITLE_MAX}
+          value={a.title}
+          onChange={(e) => {
+            setAssessment(v, i, { title: e.target.value });
+          }}
+        />
+        <input
+          type="date"
+          aria-label={`Fecha de ${a.title}`}
+          value={a.date}
+          onChange={(e) => {
+            setAssessment(v, i, { date: e.target.value });
+          }}
+        />
+      </label>
+      {assessmentNote(v, a)}
+      {covered(v.draft, a).length === 0 && (
+        <div className="check">
+          <span className="grow">Preparación</span>
+          <HoursInput
+            label={`Horas de preparación de ${a.key}`}
+            value={a.hours}
+            onChange={(hours) => {
+              setAssessment(v, i, { hours });
+            }}
           />
-          <div className="title">Unidades</div>
-          {draft.units.map((u, i) => (
-            <label key={u.title} className="check">
-              <input
-                type="checkbox"
-                checked={u.keep}
-                onChange={(e) =>
-                  set({
-                    units: draft.units.map((x, j) =>
-                      j === i ? { ...x, keep: e.target.checked } : x,
-                    ),
-                  })
-                }
-              />
-              <span className="grow">{u.title}</span>
-              {u.keep && u.hours === 0 && <span className="meta">0 h: no se crea</span>}
-              <HoursInput
-                label={`Horas de ${u.title}`}
-                value={u.hours}
-                onChange={(hours) =>
-                  set({ units: draft.units.map((x, j) => (j === i ? { ...x, hours } : x)) })
-                }
-              />
-            </label>
-          ))}
-          <div className="title">Evaluaciones</div>
-          {draft.assessments.map((a, i) => (
-            <div key={a.key} className="card">
-              <label className="check">
-                <input
-                  type="checkbox"
-                  checked={a.keep}
-                  onChange={(e) =>
-                    set({
-                      assessments: draft.assessments.map((x, j) =>
-                        j === i ? { ...x, keep: e.target.checked } : x,
-                      ),
-                    })
-                  }
-                />
-                <input
-                  className="grow"
-                  aria-label={`Nombre de ${a.key}`}
-                  maxLength={TITLE_MAX}
-                  value={a.title}
-                  onChange={(e) =>
-                    set({
-                      assessments: draft.assessments.map((x, j) =>
-                        j === i ? { ...x, title: e.target.value } : x,
-                      ),
-                    })
-                  }
-                />
-                <input
-                  type="date"
-                  aria-label={`Fecha de ${a.title}`}
-                  value={a.date}
-                  onChange={(e) =>
-                    set({
-                      assessments: draft.assessments.map((x, j) =>
-                        j === i ? { ...x, date: e.target.value } : x,
-                      ),
-                    })
-                  }
-                />
-              </label>
-              <p className="meta">
-                {covered(a).length ? `Abarca: ${covered(a).join(", ")}` : "Sin unidades: "}
-                {a.keep && !a.date ? " · falta la fecha" : ""}
-                {a.keep && a.date && !usable(a.date) ? " · revisá la fecha" : ""}
-                {a.keep && prepMinutes(a) > ESTIMATE_MINUTES_MAX
-                  ? ` · son más de ${MAX_HOURS} h: se limita a ${MAX_HOURS} h`
-                  : ""}
-              </p>
-              {covered(a).length === 0 && (
-                <div className="check">
-                  <span className="grow">Preparación</span>
-                  <HoursInput
-                    label={`Horas de preparación de ${a.key}`}
-                    value={a.hours}
-                    onChange={(hours) =>
-                      set({
-                        assessments: draft.assessments.map((x, j) =>
-                          j === i ? { ...x, hours } : x,
-                        ),
-                      })
-                    }
-                  />
-                </div>
-              )}
-            </div>
-          ))}
-          <Actions>
-            <button
-              type="button"
-              className="btn primary"
-              disabled={!draft.assessments.some((a) => a.keep && usable(a.date))}
-              onClick={() => confirm(draft)}
-            >
-              Crear
-            </button>
-            <button type="button" className="btn" onClick={() => setDraft(null)}>
-              Descartar
-            </button>
-          </Actions>
-        </>
+        </div>
       )}
-    </Section>
+    </div>
+  );
+}
+
+/** What Gemini proposed, to go over before anything is created. */
+function draftReview(v: Review & { confirm: (d: Draft) => void }) {
+  const { draft, setDraft, usable, confirm } = v;
+  return (
+    <>
+      <TextField
+        label="Materia"
+        name="Nombre de la materia"
+        value={draft.subject}
+        maxLength={NAME_MAX}
+        onChange={(e) => {
+          setDraft({ ...draft, subject: e.target.value });
+        }}
+      />
+      <div className="title">Unidades</div>
+      {draft.units.map((u, i) => unitRow(v, u, i))}
+      <div className="title">Evaluaciones</div>
+      {draft.assessments.map((a, i) => assessmentCard(v, a, i))}
+      <Actions>
+        <button
+          type="button"
+          className="btn primary"
+          disabled={!draft.assessments.some((a) => a.keep && usable(a.date))}
+          onClick={() => {
+            confirm(draft);
+          }}
+        >
+          Crear
+        </button>
+        <button
+          type="button"
+          className="btn"
+          onClick={() => {
+            setDraft(null);
+          }}
+        >
+          Descartar
+        </button>
+      </Actions>
+    </>
   );
 }

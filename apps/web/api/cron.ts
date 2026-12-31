@@ -16,17 +16,76 @@ export function POST(req: Request): Promise<Response> {
   return handle(req, readEnv());
 }
 
+type Admin = ReturnType<typeof adminClient>;
+
+/** The answer that stops a call without the cron key, or null to go on. */
+async function refusal(req: Request, env: Env, admin: Admin): Promise<Response | null> {
+  const key = req.headers.get("x-cron-key") ?? "";
+  const { data: ok, error } = await admin.rpc("check_cron_key", { p_key: key });
+  // A check that fails is the server's problem, not a wrong key.
+  if (error) {
+    await report(env, error, "cron");
+    return json({ ok: false, error: "key_check_failed" }, 500);
+  }
+  return key && ok ? null : json({ error: "unauthorized" }, 401);
+}
+
+/**
+ * Syncs one user if due. `sign_in_down` when Supabase does not let anyone sign in: the others
+ * would fail the same way and only add to a rate limit, so they wait for the next run.
+ */
+async function syncUser(
+  env: Env,
+  admin: Admin,
+  uid: string,
+  now: number,
+  proposals: Map<string, Proposal>,
+): Promise<"synced" | "skipped" | "sign_in_down"> {
+  const { data: claimed, error } = await admin.rpc("claim_sync", { p_user: uid, p_gap: GAP });
+  if (error) {
+    // One user's claim failing does not stop the others.
+    await report(env, error, "cron");
+    return "skipped";
+  }
+  if (!claimed) return "skipped";
+  try {
+    const r = await serverSync(env, uid, now);
+    if (r.proposal) proposals.set(uid, r.proposal);
+    return "synced";
+  } catch (e) {
+    console.error("cron sync", uid, e);
+    await report(env, e, "cron");
+    return e instanceof SignInUnavailable ? "sign_in_down" : "skipped";
+  } finally {
+    await finishSync(env, admin, uid, "cron");
+  }
+}
+
+/** Sends the due notifications of each user; returns how many went out. */
+async function notifyAll(
+  env: Env,
+  admin: Admin,
+  users: string[],
+  now: number,
+  proposals: Map<string, Proposal>,
+): Promise<number> {
+  let notified = 0;
+  for (const uid of users) {
+    try {
+      notified += (await notifyUser(env, admin, uid, now, proposals.get(uid))).length;
+    } catch (e) {
+      console.error("cron push", uid, e);
+      await report(env, e, "cron-push");
+    }
+  }
+  return notified;
+}
+
 export async function handle(req: Request, env: Env): Promise<Response> {
   if (missing(env).length) return json({ error: "server_not_configured" }, 503);
   const admin = adminClient(env);
-  const key = req.headers.get("x-cron-key") ?? "";
-  const { data: ok, error: keyError } = await admin.rpc("check_cron_key", { p_key: key });
-  // A check that fails is the server's problem, not a wrong key.
-  if (keyError) {
-    await report(env, keyError, "cron");
-    return json({ ok: false, error: "key_check_failed" }, 500);
-  }
-  if (!key || !ok) return json({ error: "unauthorized" }, 401);
+  const refused = await refusal(req, env, admin);
+  if (refused) return refused;
 
   const { data: users, error } = await admin.rpc("connected_users");
   if (error) {
@@ -36,34 +95,16 @@ export async function handle(req: Request, env: Env): Promise<Response> {
   const now = Date.now();
   const synced: string[] = [];
   const proposals = new Map<string, Proposal>();
-  // Set when Supabase does not let anyone sign in: the others would fail the same way and
-  // only add to a rate limit, so they wait for the next run (their turn is not taken).
+  // Set when Supabase does not let anyone sign in (see `syncUser`); the rest wait their turn.
   let signInDown = false;
   for (const uid of (users ?? []) as string[]) {
-    if (signInDown) break;
-    const { data: claimed, error: claimError } = await admin.rpc("claim_sync", {
-      p_user: uid,
-      p_gap: GAP,
-    });
-    if (claimError) {
-      // One user's claim failing does not stop the others.
-      await report(env, claimError, "cron");
-      continue;
-    }
-    if (!claimed) continue;
-    try {
-      const r = await serverSync(env, uid, now);
-      if (r.proposal) proposals.set(uid, r.proposal);
-      synced.push(uid);
-    } catch (e) {
-      console.error("cron sync", uid, e);
-      await report(env, e, "cron");
-      if (e instanceof SignInUnavailable) signInDown = true;
-    } finally {
-      await finishSync(env, admin, uid, "cron");
+    const done = await syncUser(env, admin, uid, now, proposals);
+    if (done === "synced") synced.push(uid);
+    if (done === "sign_in_down") {
+      signInDown = true;
+      break;
     }
   }
-  let notified = 0;
   let subscribed: string[];
   try {
     subscribed = await subscribedUsers(admin, env);
@@ -71,14 +112,7 @@ export async function handle(req: Request, env: Env): Promise<Response> {
     // Already reported by the lookup; the syncs above did happen.
     return json({ ok: false, error: "push_failed", synced: synced.length }, 500);
   }
-  for (const uid of subscribed) {
-    try {
-      notified += (await notifyUser(env, admin, uid, now, proposals.get(uid))).length;
-    } catch (e) {
-      console.error("cron push", uid, e);
-      await report(env, e, "cron-push");
-    }
-  }
+  const notified = await notifyAll(env, admin, subscribed, now, proposals);
   if (signInDown)
     return json({ ok: false, error: "sign_in_unavailable", synced: synced.length, notified });
   return json({ ok: true, synced: synced.length, notified });

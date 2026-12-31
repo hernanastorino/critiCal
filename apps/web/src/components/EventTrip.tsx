@@ -85,6 +85,18 @@ export function PlaceClash({ event }: { event: AppEvent }) {
 
 type Result = { for: string; res: PlanResponse } | null;
 
+/** «Solo esta vez», with the way back to what the place has by default. */
+function onceNote(usual: TravelMode, reset: () => void) {
+  return (
+    <p className="meta">
+      Solo esta vez ·{" "}
+      <button type="button" className="btn small" onClick={reset}>
+        Volver a {usual === "bus" ? "ómnibus" : "auto"}
+      </button>
+    </p>
+  );
+}
+
 /** The mode picker for an event held at a saved place, and the bus plan when it is the bus. */
 export function EventTrip({ event }: { event: AppEvent }) {
   const { data, now, dispatch, earlyTrips } = useStore();
@@ -125,20 +137,10 @@ export function EventTrip({ event }: { event: AppEvent }) {
           ))}
         </div>
       </fieldset>
-      {trip.once && (
-        <p className="meta">
-          Solo esta vez ·{" "}
-          <button
-            type="button"
-            className="btn small"
-            onClick={() => {
-              dispatch({ type: "tripMode", eventId: event.id, mode: null });
-            }}
-          >
-            Volver a {placeMode(trip.place) === "bus" ? "ómnibus" : "auto"}
-          </button>
-        </p>
-      )}
+      {trip.once &&
+        onceNote(placeMode(trip.place), () => {
+          dispatch({ type: "tripMode", eventId: event.id, mode: null });
+        })}
       {early && (
         <p className="meta" role="note">
           {earlyTripText(tz, early)}
@@ -163,29 +165,28 @@ export function EventTrip({ event }: { event: AppEvent }) {
   );
 }
 
-/** One way of the bus trip: its plan, and the regular route kept for it (SPEC §15). */
-function BusWay({
-  event,
-  trip,
-  way,
-  tz,
-  signedIn,
-  demo,
-}: {
-  event: AppEvent;
-  trip: Trip;
-  way: Way;
-  tz: string;
-  signedIn: boolean;
-  demo: boolean;
-}) {
-  const { dispatch } = useStore();
-  const client = useSync()?.client;
-  const routes = useBusRoutes();
-  const request = client || demo ? planRequestFor(trip, event, tz, way) : null;
-  const slot = request ? slotOf(trip, event, tz, way, request) : null;
-  const route = slot ? findRoute(routes, slot) : undefined;
+type Client = NonNullable<ReturnType<typeof useSync>>["client"] | undefined;
+type Routes = ReturnType<typeof useBusRoutes>;
+type Route = ReturnType<typeof findRoute>;
+type Request = ReturnType<typeof planRequestFor> | null;
+type Slot = ReturnType<typeof slotOf> | null;
 
+/** What there is to ask about this way, and the regular route kept for it. */
+function lookUp(
+  routes: Routes,
+  asks: boolean,
+  trip: Trip,
+  event: AppEvent,
+  tz: string,
+  way: Way,
+): { request: Request; slot: Slot; route: Route } {
+  const request = asks ? planRequestFor(trip, event, tz, way) : null;
+  const slot = request ? slotOf(trip, event, tz, way, request) : null;
+  return { request, slot, route: slot ? findRoute(routes, slot) : undefined };
+}
+
+/** Whether the kept route still holds, and so what is left to ask the server. */
+function useSavedRoute(client: Client, route: Route, request: Request) {
   // A saved route is preferred while it still holds: the schedules it came from are the
   // ones now, and it runs that day. The server is asked for the version only when there
   // is a route; offline, the route is trusted (that is what it is kept for).
@@ -201,12 +202,28 @@ function BusWay({
       live = false;
     };
   }, [client, routeId]);
-  const checked = route && feed?.route === route.id ? feed : null;
-  const stale = route && request && checked ? routeStale(route, request, checked.version) : null;
-  const saved = route && request && checked && !stale ? route : undefined;
-  const waitingForFeed = !!route && !checked;
-  const asked = request && !saved && !waitingForFeed ? request : null;
+  return routeState(route, request, feed);
+}
 
+function routeState(
+  route: Route,
+  request: Request,
+  feed: { route: string; version: string | null } | null,
+) {
+  if (!route) return { stale: null, saved: undefined, asked: request };
+  // Nothing is asked until the server says which schedules are the ones now.
+  if (feed?.route !== route.id || !request) return { stale: null, saved: undefined, asked: null };
+  const stale = routeStale(route, request, feed.version);
+  return { stale, saved: stale ? undefined : route, asked: stale ? request : null };
+}
+
+/** The plan for this way: from the kept route, else asked (or invented, in the test demo). */
+function useBusAnswer(
+  client: Client,
+  demo: boolean,
+  asked: Request,
+  saved: Route,
+): PlanResponse | null {
   // One key per question, so an answer is only shown for the question it answers.
   const key = asked ? JSON.stringify(asked) : "";
   const [result, setResult] = useState<Result>(null);
@@ -227,24 +244,15 @@ function BusWay({
       live = false;
     };
   }, [client, demo, key]);
+  if (saved) return routeAnswer(saved);
+  return key && result?.for === key ? result.res : null;
+}
 
-  const answer: PlanResponse | null = saved
-    ? routeAnswer(saved)
-    : key && result?.for === key
-      ? result.res
-      : null;
-
-  // The plan reserves the bus's minutes (SPEC §15), kept with the event so the engine
-  // never needs the network.
-  const best = answer?.ok ? answer.options[0] : undefined;
-  const minutes = best && request ? wayMinutes(best, way, request) : undefined;
-  useEffect(() => {
-    if (minutes === undefined) return;
-    dispatch({ type: "tripMinutes", eventId: event.id, minutes, way, start: event.start });
-  }, [minutes, way, event.id, event.start, dispatch]);
-
+/** Keeping and deleting the regular route, and what went wrong doing it. */
+function useRouteActions(client: Client, route: Route, slot: Slot, answer: PlanResponse | null) {
   const [problem, setProblem] = useState<string | null>(null);
   const keep = async () => {
+    const best = answer?.ok ? answer.options[0] : undefined;
     if (!client || !slot || !best || !answer?.ok) return;
     setProblem(null);
     const row = routeRow(slot, best, answer, answer.dayType);
@@ -257,6 +265,79 @@ function BusWay({
     if (await deleteRoute(client, route.id)) routesChanged();
     else setProblem("No pude borrar la ruta: probá de nuevo.");
   };
+  return { problem, keep, drop };
+}
+
+/** The regular-route controls under the detail of a way. */
+function routeControls(p: {
+  route: Route;
+  stale: StaleReason | null;
+  saved: boolean;
+  keepable: boolean;
+  problem: string | null;
+  keep: () => Promise<void>;
+  drop: () => Promise<void>;
+}) {
+  return (
+    <>
+      {p.saved && (
+        <p className="meta">Ruta habitual guardada: se usa sin consultar los horarios.</p>
+      )}
+      {p.route && p.stale && (
+        <p className="meta">{staleNote(p.stale)} Esto es lo que dan los horarios de hoy.</p>
+      )}
+      {p.keepable && (
+        <button type="button" className="btn small" onClick={() => void p.keep()}>
+          {p.route ? "Actualizar ruta habitual" : "Guardar como ruta habitual"}
+        </button>
+      )}
+      {p.saved && (
+        <button type="button" className="btn small" onClick={() => void p.drop()}>
+          Borrar ruta habitual
+        </button>
+      )}
+      {p.problem && (
+        <p className="meta" role="alert">
+          {p.problem}
+        </p>
+      )}
+    </>
+  );
+}
+
+/** One way of the bus trip: its plan, and the regular route kept for it (SPEC §15). */
+function BusWay({
+  event,
+  trip,
+  way,
+  tz,
+  signedIn,
+  demo,
+}: {
+  event: AppEvent;
+  trip: Trip;
+  way: Way;
+  tz: string;
+  signedIn: boolean;
+  demo: boolean;
+}) {
+  const { dispatch } = useStore();
+  const client = useSync()?.client;
+  const routes = useBusRoutes();
+  const { request, slot, route } = lookUp(routes, !!client || demo, trip, event, tz, way);
+  const { stale, saved, asked } = useSavedRoute(client, route, request);
+  const answer = useBusAnswer(client, demo, asked, saved);
+
+  // The plan reserves the bus's minutes (SPEC §15), kept with the event so the engine
+  // never needs the network.
+  const best = answer?.ok ? answer.options[0] : undefined;
+  const minutes = best && request ? wayMinutes(best, way, request) : undefined;
+  useEffect(() => {
+    if (minutes === undefined) return;
+    dispatch({ type: "tripMinutes", eventId: event.id, minutes, way, start: event.start });
+  }, [minutes, way, event.id, event.start, dispatch]);
+
+  const { problem, keep, drop } = useRouteActions(client, route, slot, answer);
 
   const title = way === "there" ? "Ida" : "Vuelta";
   return (
@@ -270,27 +351,15 @@ function BusWay({
         home={trip.from.name}
         place={trip.place.name}
       >
-        {saved && (
-          <p className="meta">Ruta habitual guardada: se usa sin consultar los horarios.</p>
-        )}
-        {route && stale && (
-          <p className="meta">{staleNote(stale)} Esto es lo que dan los horarios de hoy.</p>
-        )}
-        {client && best && !saved && slot && (
-          <button type="button" className="btn small" onClick={() => void keep()}>
-            {route ? "Actualizar ruta habitual" : "Guardar como ruta habitual"}
-          </button>
-        )}
-        {saved && (
-          <button type="button" className="btn small" onClick={() => void drop()}>
-            Borrar ruta habitual
-          </button>
-        )}
-        {problem && (
-          <p className="meta" role="alert">
-            {problem}
-          </p>
-        )}
+        {routeControls({
+          route,
+          stale,
+          saved: !!saved,
+          keepable: !!(client && best && !saved && slot),
+          problem,
+          keep,
+          drop,
+        })}
       </BusPlan>
     </section>
   );

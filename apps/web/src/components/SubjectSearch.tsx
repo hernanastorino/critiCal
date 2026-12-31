@@ -36,7 +36,9 @@ export function SubjectSearch({
         aria-describedby={status}
         placeholder="Buscar una materia…"
         value={query}
-        onChange={(e) => setQuery(e.target.value)}
+        onChange={(e) => {
+          setQuery(e.target.value);
+        }}
       />
       <p id={status} className="sr-only" aria-live="polite">
         {terms.length

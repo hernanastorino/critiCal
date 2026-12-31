@@ -32,7 +32,9 @@ export function BlockSheet({
   // Parts ticked or a partial started and not sent: closing asks before dropping them.
   const pending = useRef(new Set<string>());
   const [asking, setAsking] = useState(false);
-  const askClose = () => (pending.current.size > 0 ? setAsking(true) : onClose());
+  const askClose = () => {
+    pending.current.size > 0 ? setAsking(true) : onClose();
+  };
   const onPending = (id: string, on: boolean) => {
     if (on) pending.current.add(id);
     else pending.current.delete(id);
@@ -68,7 +70,14 @@ export function BlockSheet({
           />
         )}
       </div>
-      {asking && <ConfirmDiscard onKeep={() => setAsking(false)} onDiscard={onClose} />}
+      {asking && (
+        <ConfirmDiscard
+          onKeep={() => {
+            setAsking(false);
+          }}
+          onDiscard={onClose}
+        />
+      )}
     </>
   );
 }
@@ -201,8 +210,7 @@ export function CheckInForm({
   }, [onPending, block.id, picked]);
   // Correcting offers what the standing record declares even though it is done, and starts
   // with it ticked: changing the answer does not drop the parts by omission.
-  const declared = answered?.unitIds ?? [];
-  const pendingUnits = task?.units.filter((u) => !u.doneAt || declared.includes(u.id)) ?? [];
+  const { declared, pendingUnits } = declarable(task, answered);
 
   const send = (status: "done" | "missed" | "partial") => {
     if (!task) return;
@@ -216,37 +224,8 @@ export function CheckInForm({
 
   return (
     <>
-      {hoursOnly ? (
-        <h2
-          aria-label={`${task?.title ?? "Bloque"}, ${time(tz, block.start)} a ${time(tz, block.end)}`}
-        >
-          {time(tz, block.start)} – {time(tz, block.end)}{" "}
-          <span className="meta">({hours(length)})</span>
-        </h2>
-      ) : (
-        <>
-          <h2>{`${block.review ? "Repaso · " : ""}${task?.title ?? "Bloque"}`}</h2>
-          <p className="meta">
-            {activity?.name} · {dayAndTime(tz, block.start)} – {time(tz, block.end)} (
-            {hours(length)}){task?.deadline && ` · entrega ${dayMonth(tz, task.deadline)}`}
-          </p>
-        </>
-      )}
-      {p && !hoursOnly && (
-        <p className="meta">
-          {routine ? (
-            `${routineWeekText(routine)}. `
-          ) : (
-            <>
-              Faltan <b>{hours(p.left)}</b>
-              {minimumNote(p, task) && ` (${minimumNote(p, task)})`}.{" "}
-            </>
-          )}
-          {block.level === "critical" && (
-            <span className="tag critical">Crítico: si lo salteás no llegás al mínimo</span>
-          )}
-        </p>
-      )}
+      {blockHeading({ block, task, activity, tz, length, hoursOnly })}
+      {p && !hoursOnly && needNote(p, routine, task, block.level)}
 
       {answered?.origin === "slept" ? (
         <p className="meta">No hecho · dormías</p>
@@ -267,89 +246,229 @@ export function CheckInForm({
             </button>
           </Actions>
         </>
-      ) : !answered && block.start > now ? (
-        <>
-          {!hoursOnly && (
-            <p className="meta">Bloque planificado. Cuando termine, marcás cómo te fue.</p>
-          )}
-          {!hoursOnly && task?.deadline && block.level !== "critical" && (
-            <p className="meta">{skipLoss(length, dayMonth(tz, task.deadline))}</p>
-          )}
-          {isPinned(block) && (
-            <Actions>
-              <button
-                type="button"
-                className="btn"
-                onClick={() => {
-                  dispatch({ type: "unpin", blockId: block.id });
-                  onDone();
-                }}
-              >
-                Soltar
-              </button>
-            </Actions>
-          )}
-        </>
+      ) : isAhead(answered, block, now) ? (
+        aheadNote({
+          block,
+          task,
+          tz,
+          length,
+          hoursOnly,
+          onRelease: () => {
+            dispatch({ type: "unpin", blockId: block.id });
+            onDone();
+          },
+        })
       ) : (
         <>
-          {pendingUnits.length > 0 && (
-            <div>
-              <div className="section-title">¿Qué llegaste a hacer?</div>
-              {pendingUnits.map((u) => (
-                <label key={u.id} className="check">
-                  <input
-                    type="checkbox"
-                    checked={units.includes(u.id)}
-                    onChange={(e) =>
-                      setUnits(
-                        e.target.checked ? [...units, u.id] : units.filter((x) => x !== u.id),
-                      )
-                    }
-                  />
-                  {u.title} <span className="meta flush nowrap">{hours(u.estimateMinutes)}</span>
-                </label>
-              ))}
-            </div>
-          )}
-          {partial ? (
-            <>
-              <RangeField
-                label={`¿Cuánto del bloque usaste? ${percent} %`}
-                min={10}
-                max={90}
-                step={10}
-                value={percent}
-                onChange={(e) => setPercent(Number(e.target.value))}
-              />
-              <Actions>
-                <div className="row">
-                  <button type="button" className="btn" onClick={() => setPartial(false)}>
-                    Volver
-                  </button>
-                  <button type="button" className="btn primary" onClick={() => send("partial")}>
-                    Guardar parcial
-                  </button>
-                </div>
-              </Actions>
-            </>
-          ) : (
-            <Actions>
-              <div className="row">
-                <button type="button" className="btn done" onClick={() => send("done")}>
-                  <Marks.done /> Hecho
-                </button>
-                <button type="button" className="btn" onClick={() => setPartial(true)}>
-                  <Marks.partial /> Parcial
-                </button>
-                <button type="button" className="btn missed" onClick={() => send("missed")}>
-                  <Marks.missed /> No
-                </button>
-              </div>
-            </Actions>
-          )}
+          {partsDone(pendingUnits, units, setUnits)}
+          {partial
+            ? partialForm(percent, setPercent, setPartial, send)
+            : answerButtons(setPartial, send)}
         </>
       )}
     </>
+  );
+}
+
+type Data = ReturnType<typeof useStore>["data"];
+type Task = Data["tasks"][number] | undefined;
+type Send = (status: "done" | "missed" | "partial") => void;
+
+/** The parts a check-in can tick: the open ones and those the standing record declares. */
+function declarable(task: Task, answered: CheckIn | undefined) {
+  const declared = answered?.unitIds ?? [];
+  const pendingUnits = task?.units.filter((u) => !u.doneAt || declared.includes(u.id)) ?? [];
+  return { declared, pendingUnits };
+}
+
+/** Not answered and still to come. */
+function isAhead(answered: CheckIn | undefined, block: PlanBlock, now: number) {
+  return !answered && block.start > now;
+}
+
+function blockHeading(v: {
+  block: PlanBlock;
+  task: Task;
+  activity: Data["activities"][number] | undefined;
+  tz: string;
+  length: number;
+  hoursOnly: boolean;
+}) {
+  const { block, task, tz, length } = v;
+  if (v.hoursOnly) {
+    return (
+      <h2
+        aria-label={`${task?.title ?? "Bloque"}, ${time(tz, block.start)} a ${time(tz, block.end)}`}
+      >
+        {time(tz, block.start)} – {time(tz, block.end)}{" "}
+        <span className="meta">({hours(length)})</span>
+      </h2>
+    );
+  }
+  return (
+    <>
+      <h2>{`${block.review ? "Repaso · " : ""}${task?.title ?? "Bloque"}`}</h2>
+      <p className="meta">
+        {v.activity?.name} · {dayAndTime(tz, block.start)} – {time(tz, block.end)} ({hours(length)})
+        {task?.deadline && ` · entrega ${dayMonth(tz, task.deadline)}`}
+      </p>
+    </>
+  );
+}
+
+function needNote(
+  p: NonNullable<ReturnType<typeof needOf>>,
+  routine: ReturnType<ReturnType<typeof useStore>["routineWeek"]>,
+  task: Task,
+  level: PlanBlock["level"],
+) {
+  return (
+    <p className="meta">
+      {routine ? (
+        `${routineWeekText(routine)}. `
+      ) : (
+        <>
+          Faltan <b>{hours(p.left)}</b>
+          {minimumNote(p, task) && ` (${minimumNote(p, task)})`}.{" "}
+        </>
+      )}
+      {level === "critical" && (
+        <span className="tag critical">Crítico: si lo salteás no llegás al mínimo</span>
+      )}
+    </p>
+  );
+}
+
+/** A block still to come: what is at stake, and letting go of a pinned one. */
+function aheadNote(v: {
+  block: PlanBlock;
+  task: Task;
+  tz: string;
+  length: number;
+  hoursOnly: boolean;
+  onRelease: () => void;
+}) {
+  const full = !v.hoursOnly;
+  const deadline = v.task?.deadline;
+  return (
+    <>
+      {full && <p className="meta">Bloque planificado. Cuando termine, marcás cómo te fue.</p>}
+      {full && deadline && v.block.level !== "critical" && (
+        <p className="meta">{skipLoss(v.length, dayMonth(v.tz, deadline))}</p>
+      )}
+      {isPinned(v.block) && (
+        <Actions>
+          <button type="button" className="btn" onClick={v.onRelease}>
+            Soltar
+          </button>
+        </Actions>
+      )}
+    </>
+  );
+}
+
+function partsDone(
+  pending: NonNullable<Task>["units"],
+  units: string[],
+  setUnits: (v: string[]) => void,
+) {
+  if (pending.length === 0) return false;
+  return (
+    <div>
+      <div className="section-title">¿Qué llegaste a hacer?</div>
+      {pending.map((u) => (
+        <label key={u.id} className="check">
+          <input
+            type="checkbox"
+            checked={units.includes(u.id)}
+            onChange={(e) => {
+              setUnits(e.target.checked ? [...units, u.id] : units.filter((x) => x !== u.id));
+            }}
+          />
+          {u.title} <span className="meta flush nowrap">{hours(u.estimateMinutes)}</span>
+        </label>
+      ))}
+    </div>
+  );
+}
+
+function partialForm(
+  percent: number,
+  setPercent: (v: number) => void,
+  setPartial: (v: boolean) => void,
+  send: Send,
+) {
+  return (
+    <>
+      <RangeField
+        label={`¿Cuánto del bloque usaste? ${percent} %`}
+        min={10}
+        max={90}
+        step={10}
+        value={percent}
+        onChange={(e) => {
+          setPercent(Number(e.target.value));
+        }}
+      />
+      <Actions>
+        <div className="row">
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              setPartial(false);
+            }}
+          >
+            Volver
+          </button>
+          <button
+            type="button"
+            className="btn primary"
+            onClick={() => {
+              send("partial");
+            }}
+          >
+            Guardar parcial
+          </button>
+        </div>
+      </Actions>
+    </>
+  );
+}
+
+function answerButtons(setPartial: (v: boolean) => void, send: Send) {
+  return (
+    <Actions>
+      <div className="row">
+        <button
+          type="button"
+          className="btn done"
+          onClick={() => {
+            send("done");
+          }}
+        >
+          <Marks.done /> Hecho
+        </button>
+        <button
+          type="button"
+          className="btn"
+          onClick={() => {
+            setPartial(true);
+          }}
+        >
+          <Marks.partial /> Parcial
+        </button>
+        <button
+          type="button"
+          className="btn missed"
+          onClick={() => {
+            send("missed");
+          }}
+        >
+          <Marks.missed /> No
+        </button>
+      </div>
+    </Actions>
   );
 }
 

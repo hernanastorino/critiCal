@@ -9,7 +9,10 @@ import { type Env, json, readEnv } from "./_lib/server.js";
 /** A CSP report is a few hundred bytes; anything bigger is not one. */
 export const MAX_BODY = 16_384;
 
-type Violation = { directive?: unknown; blocked?: unknown };
+interface Violation {
+  directive?: unknown;
+  blocked?: unknown;
+}
 
 /** The directive and the blocked address, from either report format. */
 function violation(raw: unknown): Violation {

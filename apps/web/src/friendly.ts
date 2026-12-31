@@ -32,20 +32,8 @@ export function optionPromise(
   minimumsMet: boolean,
   otherwise: string,
 ): string {
-  // «Un poco de todo» cuts every minimum: it never reaches the ones the tasks had (§5.6).
-  if (option.kind === "proportional") {
-    const share = option.label?.match(/(\d+) %/)?.at(1);
-    return option.result.feasible && share
-      ? `Con esto cubrís el ${share} % de cada mínimo, no todo.`
-      : otherwise;
-  }
-  if (!minimumsMet) {
-    if (!option.result.feasible) return otherwise;
-    // Free time is lent until the end of the week: it is not what makes it last longer.
-    return option.kind === "use-free-time"
-      ? "Con esto llegás a todos los mínimos usando tu tiempo libre hasta el fin de esta semana."
-      : "Con esto llegás a todos los mínimos.";
-  }
+  if (option.kind === "proportional") return proportionalPromise(option, otherwise);
+  if (!minimumsMet) return reachPromise(option, otherwise);
   if (option.kind === "minimum-only")
     return "Con esto el plan cubre todo lo que queda, aunque no llegues al objetivo.";
   if (option.kind === "use-free-time")
@@ -53,6 +41,29 @@ export function optionPromise(
       ? "Con esto llegás al objetivo usando tiempo libre."
       : "Con esto sumás tiempo libre al plan, pero el objetivo no se cubre del todo.";
   return option.result.feasible ? "Con esto llegás a todos los mínimos." : otherwise;
+}
+
+// «Un poco de todo» cuts every minimum: it never reaches the ones the tasks had (§5.6).
+function proportionalPromise(
+  option: { label?: string; result: { feasible: boolean } },
+  otherwise: string,
+): string {
+  const share = option.label?.match(/(\d+) %/)?.at(1);
+  return option.result.feasible && share
+    ? `Con esto cubrís el ${share} % de cada mínimo, no todo.`
+    : otherwise;
+}
+
+/** The text of an option when the minimums were not reached before it. */
+function reachPromise(
+  option: { kind: string; result: { feasible: boolean } },
+  otherwise: string,
+): string {
+  if (!option.result.feasible) return otherwise;
+  // Free time is lent until the end of the week: it is not what makes it last longer.
+  return option.kind === "use-free-time"
+    ? "Con esto llegás a todos los mínimos usando tu tiempo libre hasta el fin de esta semana."
+    : "Con esto llegás a todos los mínimos.";
 }
 
 /** An option's title: free time «para llegar» does not promise it when the forecast leaves something out. */

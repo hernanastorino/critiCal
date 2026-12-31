@@ -119,7 +119,7 @@ export function zoned(
 /** DATE or DATE-TIME value → [epoch ms, isDate]. Floating times use `fallbackTz`. */
 export function parseDate(prop: Prop, fallbackTz: string): [number, boolean] {
   const v = prop.value.trim();
-  const m = v.match(/^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})(Z)?)?$/);
+  const m = v.match(/^(\d{4})(\d{2})(\d{2})(?:T(\d\d)(\d\d)(\d\d)(Z|)|)$/);
   if (!m) throw new Error(`bad date ${v}`);
   const [y, mo, d, h, mi, s] = m.slice(1, 7).map((x) => Number(x ?? 0)) as [
     number,
@@ -136,9 +136,45 @@ export function parseDate(prop: Prop, fallbackTz: string): [number, boolean] {
   return [zoned(prop.params.TZID ?? fallbackTz, y, mo, d, h, mi, s), false];
 }
 
-/** Every VEVENT in an iCalendar document. */
-export function parseIcs(text: string, fallbackTz: string): IcsEvent[] {
-  const events: IcsEvent[] = [];
+type Get = (name: string) => Prop | undefined;
+
+/** When the event ends: DTEND, else DURATION, else a day (all-day) or nothing. */
+function endOf(get: Get, start: number, allDay: boolean, fallbackTz: string): number {
+  const dtend = get("DTEND");
+  if (dtend) return parseDate(dtend, fallbackTz)[0];
+  const duration = get("DURATION")?.value;
+  if (duration) return start + parseDuration(duration);
+  return start + (allDay ? 86_400_000 : 0);
+}
+
+const locationOf = (get: Get) => unescapeText(get("LOCATION")?.value ?? "") || undefined;
+
+/** The event a VEVENT's properties describe, or null when it has no start. */
+function toEvent(props: Prop[], fallbackTz: string): IcsEvent | null {
+  const get: Get = (n) => props.find((p) => p.name === n);
+  const dtstart = get("DTSTART");
+  if (!dtstart) return null;
+  const [start, allDay] = parseDate(dtstart, fallbackTz);
+  const end = endOf(get, start, allDay, fallbackTz);
+  const rid = get("RECURRENCE-ID");
+  const status = get("STATUS")?.value;
+  return {
+    uid: get("UID")?.value ?? `${start}`,
+    recurrenceId: rid ? String(parseDate(rid, fallbackTz)[0]) : undefined,
+    summary: unescapeText(get("SUMMARY")?.value ?? ""),
+    location: locationOf(get),
+    pin: geoPin(get("X-APPLE-STRUCTURED-LOCATION")?.value),
+    start,
+    end,
+    allDay,
+    busy: get("TRANSP")?.value !== "TRANSPARENT",
+    cancelled: status === "CANCELLED",
+    tentative: status === "TENTATIVE",
+  };
+}
+
+/** The property lines of each VEVENT, without those of the components nested in it. */
+function* vevents(text: string): Generator<Prop[]> {
   let current: Prop[] | null = null;
   let depth = 0;
   for (const line of unfold(text)) {
@@ -149,45 +185,30 @@ export function parseIcs(text: string, fallbackTz: string): IcsEvent[] {
     }
     if (!current) continue;
     if (line.startsWith("BEGIN:")) depth++;
-    else if (line.startsWith("END:") && line !== "END:VEVENT") depth--;
     else if (line === "END:VEVENT") {
-      const get = (n: string) => current?.find((p) => p.name === n);
-      const dtstart = get("DTSTART");
-      if (dtstart) {
-        const [start, allDay] = parseDate(dtstart, fallbackTz);
-        const dtend = get("DTEND");
-        const duration = get("DURATION")?.value;
-        let end = dtend ? parseDate(dtend, fallbackTz)[0] : start + (allDay ? 86_400_000 : 0);
-        if (!dtend && duration) end = start + parseDuration(duration);
-        const rid = get("RECURRENCE-ID");
-        events.push({
-          uid: get("UID")?.value ?? `${start}`,
-          recurrenceId: rid ? String(parseDate(rid, fallbackTz)[0]) : undefined,
-          summary: unescapeText(get("SUMMARY")?.value ?? ""),
-          location: get("LOCATION")
-            ? unescapeText(get("LOCATION")?.value ?? "") || undefined
-            : undefined,
-          pin: geoPin(get("X-APPLE-STRUCTURED-LOCATION")?.value),
-          start,
-          end,
-          allDay,
-          busy: get("TRANSP")?.value !== "TRANSPARENT",
-          cancelled: get("STATUS")?.value === "CANCELLED",
-          tentative: get("STATUS")?.value === "TENTATIVE",
-        });
-      }
+      yield current;
       current = null;
-    } else if (depth === 0) {
+    } else if (line.startsWith("END:")) depth--;
+    else if (depth === 0) {
       const p = parseLine(line);
       if (p) current.push(p);
     }
+  }
+}
+
+/** Every VEVENT in an iCalendar document. */
+export function parseIcs(text: string, fallbackTz: string): IcsEvent[] {
+  const events: IcsEvent[] = [];
+  for (const props of vevents(text)) {
+    const event = toEvent(props, fallbackTz);
+    if (event) events.push(event);
   }
   return events;
 }
 
 /** ISO 8601 duration (P1DT2H30M) → ms. */
 export function parseDuration(v: string): number {
-  const m = v.match(/^([+-])?P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/);
+  const m = v.match(/^([+-])?P(?:(\d+)W|)(?:(\d+)D|)(?:T(?:(\d+)H|)(?:(\d+)M|)(?:(\d+)S|)|)$/);
   if (!m) return 0;
   const [, sign, w, d, h, mi, s] = m;
   const ms =

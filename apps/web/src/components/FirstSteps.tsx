@@ -119,8 +119,12 @@ export function FirstStepsCard({
   }, [all, state, owner]);
   useEffect(() => {
     if (!closing) return;
-    const t = setTimeout(() => setClosing(false), CLOSING_MS);
-    return () => clearTimeout(t);
+    const t = setTimeout(() => {
+      setClosing(false);
+    }, CLOSING_MS);
+    return () => {
+      clearTimeout(t);
+    };
   }, [closing]);
   if (closing) {
     return (

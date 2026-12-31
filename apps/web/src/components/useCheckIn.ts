@@ -32,7 +32,7 @@ export function useCheckIn(onUndone?: (blockId: string) => void) {
     block: PlanBlock,
     status: CheckInStatus,
     opts: { minutesDone?: number; unitIds?: string[] } = {},
-  ) =>
+  ) => {
     once(`${block.id}:${status}:${opts.minutesDone ?? 0}`, () => {
       const corrects = standingCheckIns(data).some((c) => c.blockId === block.id);
       // The record is named here so «Deshacer» takes back this one and nothing newer.
@@ -68,4 +68,5 @@ export function useCheckIn(onUndone?: (blockId: string) => void) {
         },
       });
     });
+  };
 }

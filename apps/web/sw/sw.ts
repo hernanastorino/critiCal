@@ -6,9 +6,10 @@ import {
 } from "workbox-precaching";
 import { NavigationRoute, registerRoute } from "workbox-routing";
 
-declare const self: ServiceWorkerGlobalScope & {
+interface WorkerScope extends ServiceWorkerGlobalScope {
   __WB_MANIFEST: (string | { url: string; revision: string | null })[];
-};
+}
+declare const self: WorkerScope;
 
 precacheAndRoute(self.__WB_MANIFEST);
 cleanupOutdatedCaches();
