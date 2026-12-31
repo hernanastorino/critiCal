@@ -120,13 +120,7 @@ export interface AppTask {
 }
 
 export type CalendarRole =
-  | "busy"
-  | "ignore"
-  | "parcial"
-  | "entrega"
-  | "presentacion"
-  | "clases"
-  | "flexible";
+  "busy" | "ignore" | "parcial" | "entrega" | "presentacion" | "clases" | "flexible";
 
 export interface AppCalendar {
   /** `source:externalId` */
