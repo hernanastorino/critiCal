@@ -12,6 +12,7 @@ import {
   missing,
   readBody,
   readEnv,
+  SignInUnavailable,
 } from "./_lib/server.js";
 import { sha256, widgetSilos, widgetView } from "./_lib/widget.js";
 
@@ -50,6 +51,8 @@ export async function read(req: Request, env: Env, now = Date.now()): Promise<Re
   } catch (e) {
     console.error(e);
     await report(env, e, "widget");
+    // Supabase is down or limiting us: the widget keeps what it shows and asks again later.
+    if (e instanceof SignInUnavailable) return json({ error: "sign_in_unavailable" }, 503);
     return json({ error: "widget_failed" }, 500);
   } finally {
     await caller?.release?.().catch(() => {});
