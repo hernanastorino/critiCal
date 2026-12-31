@@ -111,14 +111,8 @@ export function readableFetch(inner: typeof fetch = fetch): typeof fetch {
     const res = await inner(input, init);
     if (res.ok || (res.headers.get("content-type") ?? "").includes("json")) return res;
     const body = await res.text().catch(() => "");
-    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-    const path = new URL(url).pathname;
-    const sent = res.headers.get("content-type")?.split(";")[0]?.trim() ?? "";
-    const type = sent === "" ? "sin tipo" : sent;
     const retry = res.headers.get("retry-after");
-    const message = `${res.status} de ${path} (${type}): ${pageTitle(body) || "vacío"}${
-      retry ? `, reintentar en ${retry} s` : ""
-    }`;
+    const message = whatAnswered(res, pathOf(input), body);
     const headers = new Headers({ "Content-Type": "application/json" });
     if (retry) headers.set("Retry-After", retry);
     return new Response(JSON.stringify({ error_code: NOT_JSON, code: NOT_JSON, message }), {
@@ -127,6 +121,21 @@ export function readableFetch(inner: typeof fetch = fetch): typeof fetch {
       headers,
     });
   };
+}
+
+function pathOf(input: Parameters<typeof fetch>[0]): string {
+  const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+  return new URL(url).pathname;
+}
+
+/** «429 de /auth/v1/verify (text/html): Too Many Requests, reintentar en 30 s». */
+function whatAnswered(res: Response, path: string, body: string): string {
+  const sent = res.headers.get("content-type")?.split(";")[0]?.trim() ?? "";
+  const type = sent === "" ? "sin tipo" : sent;
+  const title = pageTitle(body);
+  const retry = res.headers.get("retry-after");
+  const wait = retry ? `, reintentar en ${retry} s` : "";
+  return `${res.status} de ${path} (${type}): ${title === "" ? "vacío" : title}${wait}`;
 }
 
 /** The code of an answer that came back as a web page instead of JSON. */
