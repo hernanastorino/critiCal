@@ -81,12 +81,17 @@ describe("a routine asks the lesser of what it lacks and the days it can still g
 
   it("what was done this week comes off what it lacks", () => {
     const d = gymMadeOn(at("2026-11-19", "10:00"));
+    // The check-in answers Thursday's block: an unanswered one would count as done too.
+    const thursday = d.plan.find(
+      (b) => b.taskId === gym(d).id && b.end <= at("2026-11-20", "08:00"),
+    );
+    if (!thursday) throw new Error("no Thursday block");
     const done: AppData = {
       ...d,
       checkIns: [
         {
           id: "c1",
-          blockId: "b1",
+          blockId: thursday.id,
           taskId: gym(d).id,
           status: "done",
           minutesDone: 60,

@@ -14,10 +14,10 @@ import {
   stripInvisible,
   TITLE_MAX,
 } from "../limits.js";
-import { type AppTask, newId, nextColor, type Unit } from "../model.js";
+import { type AppTask, newId, nextColor, PALETTE, type Unit } from "../model.js";
 import { editedMinimum, shortfall } from "../need.js";
 import { awakeUntil, earliestStartOf, refreshPlan, siloCrowdedBy } from "../planning.js";
-import { openSheet } from "../repartir.js";
+import { openSheet, withTrial } from "../repartir.js";
 import { formOfHours, type HoursForm, readHours } from "../routineHours.js";
 import { reducer, useStore } from "../store.js";
 import { sameName } from "../subjects.js";
@@ -191,10 +191,15 @@ export function TaskEditor({
   // A new habit is a routine: the form is Ajustes > Rutinas', saved by the same code.
   const newRoutine = !task && kind === "habit";
   const routineDraft = useRoutineDraft(`${SHEET_PREFIX}routine`);
-  // Rutinas have no parciales or entregas: they are offered for a habit only (or when the
-  // task already belongs to one).
-  const choices = offered.filter(
-    (a) => kind === "habit" || a.kind !== "rutina" || a.id === task?.activityId,
+  // A rutina stands on its own (SPEC §18, «Rutinas aparte»): its habit is never moved under a
+  // materia, nor anything else under it (rutinas have no parciales or entregas). The rest
+  // (entregas, a materia's weekly study) go to materias only.
+  const ownRoutineId = data.activities.find(
+    (a) => a.id === task?.activityId && a.kind === "rutina",
+  )?.id;
+  const routineHabit = !!ownRoutineId && kind === "habit";
+  const choices = offered.filter((a) =>
+    routineHabit ? a.id === ownRoutineId : a.kind !== "rutina" || a.id === task?.activityId,
   );
   // With several to pick from, none is chosen for the person: «» until they do.
   const fallback =
@@ -392,8 +397,7 @@ export function TaskEditor({
     const from = earliestStartOf(data, trial);
     if (from === undefined) return null;
     if (from !== undefined && from >= due) return AFTER_DUE;
-    const next = { ...data, tasks: [...data.tasks.filter((t) => t.id !== trial.id), trial] };
-    const lacking = shortfall(refreshPlan(next, now).result).get(trial.id);
+    const lacking = shortfall(refreshPlan(withTrial(data, trial), now).result).get(trial.id);
     return lacking
       ? `Empezando ${from !== undefined ? `el ${dayDate(tz, from)}` : "así"} no llegás al mínimo: faltarían ${hours(lacking)}. Se guarda igual y la Bandeja te da opciones.`
       : null;
@@ -752,27 +756,31 @@ export function TaskEditor({
                 role={alertRole}
               />
             )}
-            <SelectField
-              label="Materia o actividad"
-              value={activityId}
-              invalid={tried && activityMissing}
-              errorId="pick-error"
-              onChange={(e) => setActivityId(e.target.value)}
-            >
-              {activityMissing && (
-                <option value="" disabled>
-                  Elegí…
-                </option>
-              )}
-              {choices.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name}
-                </option>
-              ))}
-              <option value="new">+ Nueva…</option>
-            </SelectField>
-            {tried && activityMissing && (
-              <FieldError id="pick-error" text="Elegí la materia" role={alertRole} />
+            {!routineHabit && (
+              <>
+                <SelectField
+                  label="Materia o actividad"
+                  value={activityId}
+                  invalid={tried && activityMissing}
+                  errorId="pick-error"
+                  onChange={(e) => setActivityId(e.target.value)}
+                >
+                  {activityMissing && (
+                    <option value="" disabled>
+                      Elegí…
+                    </option>
+                  )}
+                  {choices.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.name}
+                    </option>
+                  ))}
+                  <option value="new">+ Nueva…</option>
+                </SelectField>
+                {tried && activityMissing && (
+                  <FieldError id="pick-error" text="Elegí la materia" role={alertRole} />
+                )}
+              </>
             )}
             {activityId === "new" && (
               <TextField
@@ -1031,6 +1039,10 @@ export function TaskEditor({
                   onChange={setHoursForm}
                   problems={hoursRead.problems}
                   errorId="hours-error"
+                  color={
+                    data.activities.find((a) => a.id === task?.activityId)?.color ?? PALETTE[2]
+                  }
+                  sessionMinutes={habit.minutes ? undefined : Number(sessionMin)}
                 />
                 <FieldError
                   id="hours-error"

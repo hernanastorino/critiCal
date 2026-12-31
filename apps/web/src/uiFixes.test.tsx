@@ -55,7 +55,9 @@ function PlaceNames() {
 
 function ActivityNames() {
   const { data: d } = useStore();
-  return <output data-testid="names">{d.activities.map((a) => a.name).join(",")}</output>;
+  // The materias «Materias» lists: rutinas live in «Rutinas» (SPEC §18).
+  const names = d.activities.filter((a) => a.kind !== "rutina").map((a) => a.name);
+  return <output data-testid="names">{names.join(",")}</output>;
 }
 
 function Sheet({ onClose }: { onClose: () => void }) {
@@ -448,7 +450,7 @@ describe("deleting a materia", () => {
       fireEvent.click(screen.getByText(`Eliminar ${name}`));
     }
     expect(screen.getByTestId("names").textContent).toBe("");
-    expect(screen.getByText(/No tenés materias ni rutinas/)).toBeTruthy();
+    expect(screen.getByText(/No tenés materias/)).toBeTruthy();
     expect(screen.getByText(new RegExp(`^${all.split(",").length} eliminadas:`))).toBeTruthy();
     fireEvent.click(screen.getByText("Deshacer"));
     expect(screen.getByTestId("names").textContent).toBe(all);

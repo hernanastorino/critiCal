@@ -18,23 +18,38 @@ async function bloques(page: Page, nombre: string): Promise<[string, number, num
   return out;
 }
 
-// «Distinto según el día»: cada día con su horario, y los días en «No» sin rutina.
+/** Pulsa `tecla` `veces` veces en el control que empieza con `nombre` («Inicio, lunes»). */
+async function pulsar(page: Page, nombre: string, tecla: string, veces: number) {
+  // Las teclas se mandan juntas dentro de la página: el control cuenta cada una.
+  await sheet(page)
+    .locator(`button[aria-label^="${nombre}"]`)
+    .evaluate(
+      (el, [k, n]) => {
+        for (let i = 0; i < Number(n); i++)
+          el.dispatchEvent(new KeyboardEvent("keydown", { key: String(k), bubbles: true }));
+      },
+      [tecla, veces] as const,
+    );
+}
+
+// «Horario en que puede ir la rutina»: sin la cadena, cada día con su horario; los días
+// apagados, sin rutina.
 test("rutina con horario distinto por día: la Semana respeta cada franja", async ({ page }) => {
   await openDemo(page, MONDAY);
   await openNewRoutine(page);
   const hoja = sheet(page);
   await hoja.getByLabel("Rutina", { exact: true }).fill("Natación");
-  await hoja.getByLabel("Distinto según el día").check();
+  await hoja.getByRole("button", { name: "Mismo horario todos los días" }).click();
 
-  const franja = async (dia: string, desde: string, hasta: string) => {
-    await hoja.getByLabel(`Desde, ${dia}`).fill(desde);
-    await hoja.getByLabel(`Hasta, ${dia}`).fill(hasta);
+  const franja = async (dia: string, desde: number, hasta: number) => {
+    await pulsar(page, `Inicio, ${dia}`, "ArrowDown", desde * 2);
+    await pulsar(page, `Fin, ${dia}`, "ArrowUp", (24 - hasta) * 2);
   };
-  await franja("lunes", "18:00", "20:00");
-  await franja("miércoles", "20:00", "22:00");
-  await franja("viernes", "15:00", "17:00");
+  await franja("lunes", 18, 20);
+  await franja("miércoles", 20, 22);
+  await franja("viernes", 15, 17);
   for (const dia of ["martes", "jueves", "sábado", "domingo"]) {
-    await hoja.getByLabel(`No ese día: ${dia}`).check();
+    await hoja.getByRole("button", { name: `${dia}: va` }).click();
   }
   await hoja.getByRole("button", { name: "Agregar rutina" }).click();
   await expect(
@@ -60,17 +75,26 @@ test("rutina con horario distinto por día: la Semana respeta cada franja", asyn
   }
 });
 
-test("«Desde» después de «Hasta»: se marca el campo y no se agrega la rutina", async ({ page }) => {
+test("arrastrar la esquina de inicio mueve todos los días prendidos, de a 30 minutos", async ({
+  page,
+}) => {
   await openDemo(page, MONDAY);
   await openNewRoutine(page);
   const hoja = sheet(page);
-  await hoja.getByLabel("Rutina", { exact: true }).fill("Yoga");
-  // Las horas son el selector nativo del teléfono, no texto.
-  await expect(hoja.getByLabel("Desde, todos los días")).toHaveAttribute("type", "time");
-  await expect(hoja.getByLabel("Hasta, todos los días")).toHaveAttribute("type", "time");
-  await hoja.getByLabel("Desde, todos los días").fill("19:00");
-  await hoja.getByLabel("Hasta, todos los días").fill("18:00");
-  await expect(hoja.getByLabel("Desde, todos los días")).toHaveAttribute("aria-invalid", "true");
-  await hoja.getByRole("button", { name: "Agregar rutina" }).click({ force: true });
-  await expect(hoja.getByRole("button", { name: /^Yoga, / })).toHaveCount(0);
+  await hoja.getByRole("button", { name: "domingo: va" }).click();
+  const inicio = hoja.getByRole("button", { name: /^Inicio, lunes/ });
+  await inicio.scrollIntoViewIfNeeded();
+  const box = await inicio.boundingBox();
+  if (!box) throw new Error("sin esquina de inicio");
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  // 14 px por hora: 42 px son tres horas.
+  await page.mouse.move(x, y + 21, { steps: 3 });
+  await page.mouse.move(x, y + 42, { steps: 3 });
+  await expect(hoja.getByRole("button", { name: /^Mover martes/ })).toContainText("3:00");
+  await page.mouse.up();
+  await expect(hoja.getByRole("button", { name: "Inicio, martes: 3:00" })).toBeVisible();
+  await expect(hoja.getByRole("button", { name: /^Inicio, domingo/ })).toHaveCount(0);
 });

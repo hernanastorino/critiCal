@@ -276,11 +276,12 @@ describe("remote", () => {
     const { client, calls } = fakeClient({});
     await applyWrites(client, w);
     expect(calls.map((c) => `${c.op}:${c.table}`)).toEqual([
-      "upsert:settings",
       "upsert:tasks",
       "upsert:task_units",
       "upsert:day_overrides",
       "upsert:plan_blocks",
+      // No row yet: it is created, never written over one another device just made.
+      "insert:settings",
       "upsert:check_ins",
       "delete:task_units",
       "delete:plan_blocks",

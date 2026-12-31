@@ -19,6 +19,8 @@ En la Mac: Safari → Archivo → **Agregar al Dock**.
 
 Pipeline: PR → preview protegida contra staging (`preview.yml`: URL comentada en el PR, E2E; no corre las migraciones del PR) y CI (Biome, tsc, Vitest con cobertura, E2E iPhone/Safari, gitleaks, pgTAP/RLS, CodeQL, Codacy) → merge → staging (migraciones + build en Vercel + E2E contra el deploy) → producción.
 
+Errores de Codacy: el check de Codacy solo dice cuántos hay. Cuando termina, `codacy.yml` los comenta en el PR con archivo, línea, regla, mensaje y sugerencia (sin token: la API de Codacy es pública para repos públicos). Para pedirlo a mano: `gh workflow run Codacy -f pr=<número>`.
+
 ## Secretos
 
 Nunca en el repo. Dónde vive cada uno:
@@ -81,6 +83,7 @@ La clave publicable de Supabase (`sb_publishable_…`) es pública por diseño; 
 ## Widget y programas
 
 - **Widget de silos (Scriptable)**: Ajustes → «Widget de silos» → «Generar script» → copiarlo en un script nuevo de Scriptable → agregar el widget de Scriptable en la pantalla de inicio. Usa un token personal (en la base solo queda su hash); generar otro invalida el anterior y «Desactivar» lo revoca.
+- **Claude (MCP)**: Ajustes → «Claude» → «Generar código» → pegarlo en el conector de tu computadora, nunca en un chat ni en el repo. El servidor MCP es `POST /api/mcp` (sin sesión, JSON-RPC) con `Authorization: Bearer <código>`. En la base solo queda el hash (`private.agent_tokens`); generar otro invalida el anterior, y «Desconectar a Claude» o «Revocar todo» lo borran. Hasta 60 pedidos por minuto y 2000 por día (por instancia de la función). Las herramientas están en `apps/web/src/agentTools.ts` y las que necesitan el servidor (calendarios, direcciones, ómnibus) en `apps/web/api/_lib/agent-server.ts`. Al agregar una, el conector tiene que volver a pedir la lista (reiniciar la app de Claude).
 - **Cargar programa (PDF) con IA**: Ajustes → elegir el PDF (hasta 3 MB). Gemini (`gemini-3.6-flash`, si está saturado `gemini-3.5-flash-lite`) propone unidades con horas y evaluaciones con fecha; se revisa y edita todo antes de crear. En el plan gratis Google puede usar el contenido para mejorar sus modelos.
 
 ## Backups

@@ -1,5 +1,12 @@
 import { expect, test } from "@playwright/test";
-import { IPHONE_375, openDemo, openSettings, openSettingsPage, sheet } from "./helpers";
+import {
+  IPHONE_375,
+  openDemo,
+  openSettings,
+  openSettingsPage,
+  pasaElDobleToque,
+  sheet,
+} from "./helpers";
 
 test.use(IPHONE_375);
 
@@ -35,7 +42,10 @@ test.describe("estados vacíos con su acción", () => {
   }) => {
     await openDemo(page);
     await openSettingsPage(page, "Rutinas");
-    await sheet(page).getByRole("button", { name: /^Gym/ }).click();
+    // La fila de la lista («Gym, 3 por semana…»), no la de su color y franja.
+    await sheet(page)
+      .getByRole("button", { name: /^Gym, / })
+      .click();
     await sheet(page).getByRole("button", { name: "Eliminar…" }).click();
     await page.getByRole("button", { name: "Eliminar todo" }).click();
     await expect(sheet(page)).toContainText("Todavía no tenés rutinas");
@@ -55,6 +65,7 @@ test.describe("estados vacíos con su acción", () => {
       const next = page.getByRole("button", { name: /^(No hecho|Elegir): / }).first();
       if (!(await next.count())) break;
       await next.click();
+      await pasaElDobleToque(page);
     }
     await expect(page.getByText("Acá aparece lo que necesita una decisión tuya")).toBeVisible();
     await ver.click();

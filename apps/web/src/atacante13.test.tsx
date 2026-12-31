@@ -37,23 +37,18 @@ describe("13th round: a franja that does not fall on the grid", () => {
     expect(readHours(form("7:30", "8:30"), 60).problems).toHaveLength(0);
   });
 
-  it("the Rutinas form says it in the field", () => {
+  it("the Rutinas week only gives franjas on the grid", () => {
     render(
       <StoreProvider initial={demoData} persist={false} fixedNow={MON}>
         <Routines />
       </StoreProvider>,
     );
     fireEvent.click(screen.getByRole("button", { name: "Crear rutina nueva" }));
-    fireEvent.change(screen.getByLabelText("Rutina"), { target: { value: "Correr" } });
-    fireEvent.change(screen.getByLabelText("Desde, todos los días"), {
-      target: { value: "07:10" },
-    });
-    fireEvent.change(screen.getByLabelText("Hasta, todos los días"), {
-      target: { value: "08:10" },
-    });
-    expect(screen.getByRole("alert").textContent).toMatch(
-      /Con la grilla de 30 min, de 07:10 a 08:10 solo entra 07:30–08:00/,
+    fireEvent.keyDown(screen.getByRole("button", { name: /^Inicio, lunes/ }), { key: "ArrowDown" });
+    expect(screen.getByRole("button", { name: /^Inicio, lunes/ }).getAttribute("aria-label")).toBe(
+      "Inicio, lunes: 0:30",
     );
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   const withRoutine = (validHours = OFF_GRID, at = NOW): AppData =>

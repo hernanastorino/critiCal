@@ -104,10 +104,10 @@ describe("17th round: only refusals are red", () => {
     expect(moveRefusal({ ...bounds, title: undefined }, 700, 60)).toBe("Después de la entrega no");
   });
 
-  it("both hours of a routine's franja are picked with the phone's time picker", () => {
+  it("both ends of a routine's franja are controls of their own, for every day", () => {
     render(<RoutineHours form={emptyHoursForm()} onChange={noop} problems={[]} errorId="e" />);
-    expect(screen.getByLabelText(/^Desde/).getAttribute("type")).toBe("time");
-    expect(screen.getByLabelText(/^Hasta/).getAttribute("type")).toBe("time");
+    expect(screen.getAllByRole("button", { name: /^Inicio, / })).toHaveLength(7);
+    expect(screen.getByRole("button", { name: "Fin, lunes: 24:00" })).toBeTruthy();
   });
 });
 

@@ -22,7 +22,15 @@ import {
 import { providerError, providerJson } from "./_lib/provider.js";
 import { limiter } from "./_lib/rate.js";
 import { report } from "./_lib/report.js";
-import { adminClient, authenticate, type Env, json, missing, readEnv } from "./_lib/server.js";
+import {
+  adminClient,
+  authenticate,
+  type Caller,
+  type Env,
+  json,
+  missing,
+  readEnv,
+} from "./_lib/server.js";
 import type { Source } from "./_lib/transit/feed.js";
 import { haversine, WALK_DETOUR, WALK_M_PER_MIN } from "./_lib/transit/geo.js";
 import { importSource } from "./_lib/transit/import.js";
@@ -60,22 +68,32 @@ export async function handle(req: Request, env: Env, now = Date.now()): Promise<
   try {
     if (body.action === "status") return json({ ok: true, feed: await feedInfo(caller.admin) });
     if (body.action !== "plan") return fail("bad_request", 400);
-    const request = parsePlan(body, now);
-    if (typeof request === "string") return fail(request, request === "out_of_area" ? 422 : 400);
-    if (!plans.take(caller.uid, now)) {
-      const res = fail("rate_limited", 429);
-      res.headers.set("Retry-After", "60");
-      return res;
-    }
-    const res = await computePlan(caller.admin, env, request);
-    // Points with no stop near cost almost nothing: a bad guess does not use up the budget.
-    if (res.status === 422) plans.refund(caller.uid);
-    return res;
+    return await planFor(caller, env, body, now);
   } catch (e) {
     console.error(e);
     await report(env, e, "transit");
     return fail("transit_failed", 500);
   }
+}
+
+/** The plan itself, for the app's call and for the assistant's (`api/mcp.ts`). */
+export async function planFor(
+  caller: Caller,
+  env: Env,
+  body: object,
+  now: number,
+): Promise<Response> {
+  const request = parsePlan(body as Record<string, unknown>, now);
+  if (typeof request === "string") return fail(request, request === "out_of_area" ? 422 : 400);
+  if (!plans.take(caller.uid, now)) {
+    const res = fail("rate_limited", 429);
+    res.headers.set("Retry-After", "60");
+    return res;
+  }
+  const res = await computePlan(caller.admin, env, request);
+  // Points with no stop near cost almost nothing: a bad guess does not use up the budget.
+  if (res.status === 422) plans.refund(caller.uid);
+  return res;
 }
 
 /** The request if it is well formed and inside the service area, else why not. */

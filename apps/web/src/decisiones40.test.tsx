@@ -99,7 +99,10 @@ describe("2. Un silo arranca lleno y se vacía con el avance (41.ª)", () => {
     const loaded = load(now);
     const before = {
       ...loaded,
-      tasks: loaded.tasks.map((t) => (t.id === CALC ? { ...t, units: [] } : t)),
+      // With hours to spare: on some days the demo's records already cover the estimate.
+      tasks: loaded.tasks.map((t) =>
+        t.id === CALC ? { ...t, units: [], estimateMinutes: t.estimateMinutes + 600 } : t,
+      ),
     };
     const after = reducer(before, { type: "logProgress", taskId: CALC, minutes: 60, now });
     expect(row(after, now)?.assigned).toBe(row(before, now)?.assigned);

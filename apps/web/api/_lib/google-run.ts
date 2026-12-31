@@ -1,4 +1,6 @@
 // The steps of a Google sync, shared by the app's sync call, the webhook and the cron.
+
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { clip, SYNC_COLOR_MAX, SYNC_TITLE_MAX } from "../../src/limits.js";
 import {
   type CalendarListItem,
@@ -12,13 +14,21 @@ import {
 } from "./google.js";
 import {
   accessToken,
+  type Channel,
   google,
   listCalendars,
   listEvents,
   stopChannel,
   watchEvents,
 } from "./google-api.js";
-import { type Caller, deleteByExternalId, type Env, pruneCalendars, timeZoneOf } from "./server.js";
+import {
+  type Caller,
+  deleteByExternalId,
+  type Env,
+  pruneCalendars,
+  storedEvents,
+  timeZoneOf,
+} from "./server.js";
 
 const DAY = 86_400_000;
 /** Renew a channel once it has less than this left (Google caps them at a week). */
@@ -59,6 +69,23 @@ export async function openGoogle(
   };
 }
 
+/**
+ * The stored id of the Plan calendar. Unreadable is not «none stored»: guessing could
+ * delete the calendar in use.
+ */
+async function storedPlanCalendar(user: SupabaseClient) {
+  const { data, error } = await user.from("settings").select("google_plan_calendar").maybeSingle();
+  if (error) throw error;
+  return data?.google_plan_calendar as string | null | undefined;
+}
+
+/** Drops the stored events between `from` and `to` that Google no longer has. */
+async function pruneStale(user: SupabaseClient, from: Date, to: Date, keep: Set<string>) {
+  const stored = await storedEvents(user, "google", from, to);
+  const stale = stored.map((r) => r.external_id).filter((id) => !keep.has(id));
+  await deleteByExternalId(user, "google", stale);
+}
+
 export interface Imported {
   imported: number;
   /** Calendars whose events were read (and are worth watching). */
@@ -74,17 +101,13 @@ export async function importGoogle(s: GoogleSession, now: number): Promise<Impor
   const to = new Date(now + 28 * DAY);
 
   const calendars = await listCalendars(token);
-  const { data: planRow } = await user
-    .from("settings")
-    .select("google_plan_calendar")
-    .maybeSingle();
-  const choice = choosePlanCalendar(calendars, planRow?.google_plan_calendar);
+  const choice = choosePlanCalendar(calendars, await storedPlanCalendar(user));
   // Duplicates from earlier versions (or two syncs racing) are the app's own: delete them.
   for (const id of choice.remove) {
     await google(token, `/calendars/${encodeURIComponent(id)}`, { method: "DELETE" });
   }
   const isPlan = (c: CalendarListItem) => c.summary === PLAN_CALENDAR;
-  await user.from("calendars").upsert(
+  const saved = await user.from("calendars").upsert(
     calendars
       .filter((c) => !isPlan(c))
       .map((c) => ({
@@ -94,6 +117,7 @@ export async function importGoogle(s: GoogleSession, now: number): Promise<Impor
         color: clip(c.backgroundColor, SYNC_COLOR_MAX),
       })),
   );
+  if (saved.error) throw saved.error;
   // Plan calendars (and anything no longer listed) must never count as busy time.
   const imported = calendars.filter((c) => !isPlan(c) && !c.hidden && c.selected !== false);
   await pruneCalendars(
@@ -112,20 +136,49 @@ export async function importGoogle(s: GoogleSession, now: number): Promise<Impor
     const { error } = await user.from("calendar_events").upsert(rows);
     if (error) throw error;
   }
-  const keep = new Set(rows.map((r) => r.external_id));
-  const { data: stored } = await user
-    .from("calendar_events")
-    .select("external_id")
-    .eq("source", "google")
-    .gte("start_at", from.toISOString())
-    .lte("start_at", to.toISOString());
-  const stale = (stored ?? []).map((r) => r.external_id as string).filter((id) => !keep.has(id));
-  await deleteByExternalId(user, "google", stale);
+  await pruneStale(user, from, to, new Set(rows.map((r) => r.external_id)));
   return {
     imported: rows.length,
     calendarIds: imported.map((c) => c.id),
     planCalendar: choice.keep,
   };
+}
+
+const createPlan = (token: string, timeZone: string) =>
+  google<CalendarListItem>(token, "/calendars", {
+    method: "POST",
+    body: JSON.stringify({ summary: PLAN_CALENDAR, timeZone }),
+  });
+
+/** The one Plan calendar (created if there is none), its id stored for the next run. */
+async function planCalendarOf(
+  s: GoogleSession,
+  known?: CalendarListItem,
+): Promise<CalendarListItem> {
+  const { token, timeZone } = s;
+  const { uid, user } = s.caller;
+  const stored = await storedPlanCalendar(user);
+  const plan =
+    known ??
+    choosePlanCalendar(await listCalendars(token), stored).keep ??
+    (await createPlan(token, timeZone));
+  if (stored !== plan.id) {
+    const { error } = await user
+      .from("settings")
+      .upsert({ user_id: uid, google_plan_calendar: plan.id });
+    if (error) throw error;
+  }
+  return plan;
+}
+
+/** The blocks still to come. Unreadable is not «no plan»: that would delete every event. */
+async function blocksAhead(user: SupabaseClient, now: number) {
+  const { data, error } = await user
+    .from("plan_blocks")
+    .select("id, task_id, start_at, end_at, level, google_event_id, tasks(title)")
+    .gte("end_at", new Date(now).toISOString());
+  if (error) throw error;
+  return data ?? [];
 }
 
 /** Mirrors future planned blocks into the single green Plan calendar. */
@@ -134,27 +187,11 @@ export async function mirrorPlan(
   now: number,
   known?: CalendarListItem,
 ): Promise<{ planCreated: number; planRemoved: number }> {
-  const { token, timeZone } = s;
-  const { uid, user } = s.caller;
+  const { token } = s;
+  const { user } = s.caller;
   const to = new Date(now + 28 * DAY);
-  let plan = known;
-  const { data: planRow } = await user
-    .from("settings")
-    .select("google_plan_calendar")
-    .maybeSingle();
-  if (!plan) {
-    plan = choosePlanCalendar(await listCalendars(token), planRow?.google_plan_calendar).keep;
-  }
-  if (!plan) {
-    plan = await google<CalendarListItem>(token, "/calendars", {
-      method: "POST",
-      body: JSON.stringify({ summary: PLAN_CALENDAR, timeZone }),
-    });
-  }
+  const plan = await planCalendarOf(s, known);
   const planId = plan.id;
-  if (planRow?.google_plan_calendar !== planId) {
-    await user.from("settings").upsert({ user_id: uid, google_plan_calendar: planId });
-  }
   if (plan.backgroundColor?.toLowerCase() !== PLAN_CALENDAR_COLOR) {
     await google(
       token,
@@ -165,16 +202,13 @@ export async function mirrorPlan(
       },
     );
   }
-  const { data: blocks } = await user
-    .from("plan_blocks")
-    .select("id, task_id, start_at, end_at, level, google_event_id, tasks(title)")
-    .gte("end_at", new Date(now).toISOString());
+  const blocks = await blocksAhead(user, now);
   const existing = (await listEvents(token, planId, new Date(now), to)).filter(
     (e) => !!e.extendedProperties?.private?.criticalBlock,
   );
-  const diff = diffPlan(blocks ?? [], existing);
+  const diff = diffPlan(blocks, existing);
   const eventFor = (b: (typeof diff.create)[number]) => {
-    const full = (blocks ?? []).find((x) => x.id === b.id) as unknown as {
+    const full = blocks.find((x) => x.id === b.id) as unknown as {
       tasks?: { title?: string };
     };
     return planEvent(b, full?.tasks?.title ?? "Bloque");
@@ -214,6 +248,57 @@ interface ChannelRow {
   expires_at: string;
 }
 
+/** The user's channels. Not knowing them would open duplicates of every one, or stop none. */
+async function channelsOf({ uid, admin }: Caller): Promise<ChannelRow[]> {
+  const { data, error } = await admin
+    .from("google_channels")
+    .select("id, calendar_id, resource_id, expires_at")
+    .eq("user_id", uid);
+  if (error) throw error;
+  return (data ?? []) as ChannelRow[];
+}
+
+/** A new channel for one calendar: Google may refuse it, but one it opened must be stored. */
+async function openChannel(s: GoogleSession, calendarId: string, appUrl: string, now: number) {
+  const { uid, admin } = s.caller;
+  const secret = crypto.randomUUID();
+  let ch: Channel;
+  try {
+    const address = `${appUrl}/api/google-webhook`;
+    ch = await watchEvents(s.token, calendarId, address, crypto.randomUUID(), secret);
+  } catch (e) {
+    // Some calendars (holidays, other people's) cannot be watched; the cron still polls.
+    console.warn("watch", calendarId, e);
+    return;
+  }
+  const { error } = await admin.from("google_channels").insert({
+    id: ch.id,
+    user_id: uid,
+    calendar_id: calendarId,
+    resource_id: ch.resourceId,
+    secret,
+    expires_at: new Date(ch.expiration || now + 7 * DAY).toISOString(),
+  });
+  if (error) throw error;
+}
+
+async function closeChannel(s: GoogleSession, r: ChannelRow) {
+  await stopChannel(s.token, r.id, r.resource_id);
+  const { error } = await s.caller.admin.from("google_channels").delete().eq("id", r.id);
+  if (error) throw error;
+}
+
+/** The newest channel of each wanted calendar: the others are superseded or unwanted. */
+function keptChannels(rows: ChannelRow[], wanted: Set<string>): Set<string> {
+  const newest = new Map<string, ChannelRow>();
+  for (const r of rows) {
+    const prev = newest.get(r.calendar_id);
+    if (!prev || Date.parse(r.expires_at) > Date.parse(prev.expires_at))
+      newest.set(r.calendar_id, r);
+  }
+  return new Set([...newest].filter(([cal]) => wanted.has(cal)).map(([, r]) => r.id));
+}
+
 /**
  * Keeps one push channel per imported calendar so Google tells the webhook about
  * every change; renews channels about to expire and stops the ones no longer needed.
@@ -224,14 +309,7 @@ export async function watchCalendars(
   appUrl: string,
   now: number,
 ): Promise<void> {
-  const { uid, admin } = s.caller;
-  const { data, error: listError } = await admin
-    .from("google_channels")
-    .select("id, calendar_id, resource_id, expires_at")
-    .eq("user_id", uid);
-  // Not knowing the channels would open duplicates of every one.
-  if (listError) throw listError;
-  const rows = (data ?? []) as ChannelRow[];
+  const rows = await channelsOf(s.caller);
   const wanted = new Set(calendarIds);
   const fresh = new Set(
     rows
@@ -239,42 +317,9 @@ export async function watchCalendars(
       .map((r) => r.calendar_id),
   );
   for (const calendarId of calendarIds) {
-    if (fresh.has(calendarId)) continue;
-    const id = crypto.randomUUID();
-    const secret = crypto.randomUUID();
-    try {
-      const ch = await watchEvents(s.token, calendarId, `${appUrl}/api/google-webhook`, id, secret);
-      const { error } = await admin.from("google_channels").insert({
-        id: ch.id,
-        user_id: uid,
-        calendar_id: calendarId,
-        resource_id: ch.resourceId,
-        secret,
-        expires_at: new Date(ch.expiration || now + 7 * DAY).toISOString(),
-      });
-      if (error) throw error;
-    } catch (e) {
-      // Some calendars (holidays, other people's) cannot be watched; the cron still polls.
-      console.warn("watch", calendarId, e);
-    }
+    if (!fresh.has(calendarId)) await openChannel(s, calendarId, appUrl, now);
   }
-  // Superseded and unwanted channels.
-  const keepIds = new Set<string>();
-  const { data: after, error: afterError } = await admin
-    .from("google_channels")
-    .select("id, calendar_id, resource_id, expires_at")
-    .eq("user_id", uid);
-  if (afterError) throw afterError;
-  const newest = new Map<string, ChannelRow>();
-  for (const r of (after ?? []) as ChannelRow[]) {
-    const prev = newest.get(r.calendar_id);
-    if (!prev || Date.parse(r.expires_at) > Date.parse(prev.expires_at))
-      newest.set(r.calendar_id, r);
-  }
-  for (const [cal, r] of newest) if (wanted.has(cal)) keepIds.add(r.id);
-  for (const r of (after ?? []) as ChannelRow[]) {
-    if (keepIds.has(r.id)) continue;
-    await stopChannel(s.token, r.id, r.resource_id);
-    await admin.from("google_channels").delete().eq("id", r.id);
-  }
+  const after = await channelsOf(s.caller);
+  const keepIds = keptChannels(after, wanted);
+  await Promise.all(after.filter((r) => !keepIds.has(r.id)).map((r) => closeChannel(s, r)));
 }

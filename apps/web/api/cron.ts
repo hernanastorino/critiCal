@@ -6,8 +6,8 @@
 import type { Proposal } from "../src/model.js";
 import { notifyUser, subscribedUsers } from "./_lib/push.js";
 import { serverSync } from "./_lib/replan.js";
-import { report } from "./_lib/report.js";
-import { adminClient, type Env, json, missing, readEnv } from "./_lib/server.js";
+import { finishSync, report } from "./_lib/report.js";
+import { adminClient, type Env, json, missing, readEnv, SignInUnavailable } from "./_lib/server.js";
 
 /** Polling interval for calendars without push (iCloud, unwatched Google ones). */
 const GAP = "9 minutes";
@@ -36,7 +36,11 @@ export async function handle(req: Request, env: Env): Promise<Response> {
   const now = Date.now();
   const synced: string[] = [];
   const proposals = new Map<string, Proposal>();
+  // Set when Supabase does not let anyone sign in: the others would fail the same way and
+  // only add to a rate limit, so they wait for the next run (their turn is not taken).
+  let signInDown = false;
   for (const uid of (users ?? []) as string[]) {
+    if (signInDown) break;
     const { data: claimed, error: claimError } = await admin.rpc("claim_sync", {
       p_user: uid,
       p_gap: GAP,
@@ -54,8 +58,9 @@ export async function handle(req: Request, env: Env): Promise<Response> {
     } catch (e) {
       console.error("cron sync", uid, e);
       await report(env, e, "cron");
+      if (e instanceof SignInUnavailable) signInDown = true;
     } finally {
-      await admin.rpc("finish_sync", { p_user: uid });
+      await finishSync(env, admin, uid, "cron");
     }
   }
   let notified = 0;
@@ -74,5 +79,7 @@ export async function handle(req: Request, env: Env): Promise<Response> {
       await report(env, e, "cron-push");
     }
   }
+  if (signInDown)
+    return json({ ok: false, error: "sign_in_unavailable", synced: synced.length, notified });
   return json({ ok: true, synced: synced.length, notified });
 }

@@ -1,3 +1,10 @@
 exclude_paths:
   # Postgres migrations: Codacy lints .sql as T-SQL (SET NOCOUNT, ANSI_NULLS...), which does not apply.
   - "supabase/migrations/**"
+  # Property tests: Codacy's rules misfire on them (HTML in test data, checks our tsconfig asks for,
+  # names in function types, file length). Biome, tsc and CodeQL still check them.
+  - "apps/web/src/propiedades/**"
+  - "apps/web/api/propiedades*.test.ts"
+  - "apps/web/api/_lib/propiedades.test.ts"
+  - "packages/engine/src/properties.test.ts"
+  - "packages/engine/src/optionsProperties.test.ts"

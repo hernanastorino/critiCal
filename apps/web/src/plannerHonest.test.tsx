@@ -5,7 +5,7 @@ import { ToastProvider } from "./components/Toast.js";
 import { demoData } from "./demo.js";
 import { zonedInstant } from "./engine.js";
 import type { AppData, AppTask } from "./model.js";
-import { decisions, refreshPlan, routineShortfalls } from "./planning.js";
+import { decisions, inboxResult, refreshPlan, routineShortfalls } from "./planning.js";
 import { reducer, StoreProvider, useStore } from "./store.js";
 import { runningSince } from "./testing.js";
 import { weekLeft } from "./week-review.js";
@@ -28,24 +28,42 @@ const withRoutine = (d: AppData) =>
     NOW,
   );
 
+// A habit that cannot fit even alone, of an activity from before materias and rutinas were
+// told apart (a habit of a materia would be a rutina of its own, «Rutinas aparte»).
 const withFormulas = (d: AppData) =>
-  reducer(d, {
-    type: "saveTask",
-    task: {
-      id: "formulas",
-      activityId: "calc",
-      title: "Repasar fórmulas",
-      kind: "habit",
-      estimateMinutes: 14 * 1440,
-      minMinutes: 14 * 1440,
-      sessionsPerWeek: 14,
-      sessionMinutes: 1440,
-      priority: 2,
-      status: "active",
-      units: [],
+  reducer(
+    {
+      ...d,
+      activities: [
+        ...d.activities,
+        {
+          id: "formulas-act",
+          name: "Fórmulas",
+          color: "#123456",
+          academic: false,
+          maxSessionMinutes: 120,
+          minBlockMinutes: 60,
+        },
+      ],
     },
-    now: NOW,
-  });
+    {
+      type: "saveTask",
+      task: {
+        id: "formulas",
+        activityId: "formulas-act",
+        title: "Repasar fórmulas",
+        kind: "habit",
+        estimateMinutes: 14 * 1440,
+        minMinutes: 14 * 1440,
+        sessionsPerWeek: 14,
+        sessionMinutes: 1440,
+        priority: 2,
+        status: "active",
+        units: [],
+      },
+      now: NOW,
+    },
+  );
 
 const routineIds = new Set<string>();
 // A routine that fell behind is not reported as missing (it plans what fits).
@@ -75,7 +93,7 @@ describe("an activity that does not fit even alone", () => {
     for (const o of dec.options) {
       const after = reducer(d, { type: "applyOption", optionId: o.id, now: NOW });
       const next = refreshPlan(after, NOW);
-      expect(shortIds(next.result), o.label).toEqual(shortIds(o.result));
+      expect(shortIds(inboxResult(next.result)), o.label).toEqual(shortIds(o.result));
       expect(minimumOf(after, "parcial-calc"), o.label).toBe(minimumOf(d, "parcial-calc"));
       expect(minimumOf(after, "informe-fis"), o.label).toBe(minimumOf(d, "informe-fis"));
     }

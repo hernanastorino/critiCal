@@ -15,6 +15,13 @@ const ahead = (d: AppData, now: number) =>
     .map((b) => `${b.id}|${b.taskId}|${b.start}|${b.end}`)
     .sort();
 
+const minutes = (d: AppData, taskId: string, now: number) =>
+  d.plan
+    .filter((b) => b.taskId === taskId && b.start > now)
+    .reduce((s, b) => s + (b.end - b.start) / 60_000, 0);
+const MIDNIGHT = zonedInstant(TIMEZONE, "2026-11-05", 0);
+const isToday = (b: { start: number }) => b.start < MIDNIGHT;
+
 function archiveAndBack(make: typeof pruebasData, title: string) {
   const now = NOW;
   const d = run(make(now), { type: "refresh", now });
@@ -54,17 +61,17 @@ describe.each([
         now: later,
       });
       const want = run(d, { type: "refresh", now: later });
-      expect(ahead(back, later)).toEqual(ahead(want, later));
+      const today = (x: AppData) => ahead({ ...x, plan: x.plan.filter(isToday) }, later);
+      // What was left of today is as it was; the block it missed while archived is placed
+      // again now, not by the next refresh.
+      expect(today(back)).toEqual(expect.arrayContaining(today(want)));
+      expect(minutes(back, task.id, later)).toBeGreaterThanOrEqual(minutes(want, task.id, later));
+      expect(ahead(run(back, { type: "refresh", now: later }), later)).toEqual(ahead(back, later));
     });
   }
 });
 
 describe("fuera de ese caso", () => {
-  const minutes = (d: AppData, taskId: string, now: number) =>
-    d.plan
-      .filter((b) => b.taskId === taskId && b.start > now)
-      .reduce((s, b) => s + (b.end - b.start) / 60_000, 0);
-
   it("«Deshacer» del encabezado también devuelve el plan", () => {
     const { d, archived } = archiveAndBack(pruebasData, "Gym");
     const back = run(archived, { type: "undoPlan", now: NOW });

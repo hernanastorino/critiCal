@@ -1,5 +1,6 @@
 // Small pieces shared by the forms of Ajustes.
 import { useEffect, useRef, useState } from "react";
+import { clampMinutes, isFigure, isWhole } from "../figures.js";
 import { parseHoursText } from "../format.js";
 import { TextField, type Unit } from "./ui/field.js";
 
@@ -40,21 +41,9 @@ export function useFocusInvalid(): (from: Element | null) => void {
   };
 }
 
+export { clampMinutes, isFigure, isWhole };
+
 // Two decimals: every whole minute survives a save (105 min → 1.75 h → 105).
-/** A whole number of minutes within [min, max] from a field, or undefined if not one. */
-/** A plain non-negative figure as typed in a form («2», «1,5»): no letters, signs or exponents. */
-export const isFigure = (v: string) => /^\s*\d+(?:[.,]\d+)?\s*$/.test(v);
-
-/** A whole number as typed («3»): no decimals, signs, letters or exponents. */
-export const isWhole = (v: string) => /^\s*\d+\s*$/.test(v);
-
-// «3,5» reads as 3.5; «0x10» or «1e2» are not figures.
-export const clampMinutes = (v: string, min: number, max: number) => {
-  if (!isFigure(v)) return undefined;
-  const n = Math.round(Number(v.replace(",", ".")));
-  return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : undefined;
-};
-
 export const toHours = (m: number) => String(Math.round((m / 60) * 100) / 100);
 export const fromHours = (v: string) => Math.max(0, Math.round(parseHoursText(v) * 60) || 0);
 

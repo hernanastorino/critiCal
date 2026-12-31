@@ -1,5 +1,6 @@
 import {
   createContext,
+  createElement,
   type ReactNode,
   useContext,
   useEffect,
@@ -10,6 +11,7 @@ import {
   useState,
 } from "react";
 import { DEFAULTS, detectedRole, normalize, visibleEvents } from "./calendars.js";
+import { answersByBlock, sameAnswer } from "./checkInLog.js";
 import { type Chunk, mergeChunk } from "./data.js";
 import { demoData } from "./demo.js";
 import { isTestDemo, pruebasData } from "./demoPruebas.js";
@@ -31,7 +33,7 @@ import { asking, type InboxInputs, inboxCards } from "./inbox.js";
 import {
   ADDRESS_MAX,
   ALIASES_FIELD_MAX,
-  BACKUP_TEXT_MAX,
+  ALIASES_MAX,
   isBlank,
   NAME_MAX,
   SESSIONS_PER_WEEK_MAX,
@@ -55,10 +57,19 @@ import type {
   TravelMode,
   Unit,
 } from "./model.js";
-import { newId, nextColor, pruneApplied, type RemovedActivity, undoable } from "./model.js";
+import {
+  freeColor,
+  newId,
+  nextColor,
+  pruneApplied,
+  type RemovedActivity,
+  undoable,
+} from "./model.js";
 import { keepPast } from "./pastGuard.js";
 import {
+  aliasRoom,
   aliasTaken,
+  asAlias,
   eventSpotKey,
   eventText,
   failedSpot,
@@ -107,6 +118,7 @@ import {
   fitRoutine,
   habitsAsRoutines,
   isNoSubject,
+  keepRoutinesOf,
   markLegacyStudy,
   sameName,
   studyOf,
@@ -188,6 +200,8 @@ export type Action =
   | { type: "deleteActivity"; activityId: string; now: number }
   /** A materia kept in the lists or sent to «Anteriores» by hand (SPEC §18, «Materias anteriores»). */
   | { type: "subjectShown"; activityId: string; shown: boolean; now: number }
+  /** The materia a rutina came out of stays (SPEC §18, «Rutinas aparte»): the Bandeja stops asking. */
+  | { type: "keepSplit"; routine: string; now: number }
   /** Takes back a `deleteActivity`: what it removed, as it was. */
   | { type: "restoreActivity"; removed: RemovedActivity; now: number }
   /**
@@ -236,6 +250,11 @@ export type Action =
       kind: MealKind;
       start?: number;
       skip?: boolean;
+      /**
+       * Eaten during the events at that time (minutes since that day's midnight of where it
+       * was): hidden until no event is there any more. With `start`, where it was moved.
+       */
+      during?: { start: number; end: number };
       /** The «¿Movés …?» of the Bandeja was answered: not asked again that day. */
       asked?: boolean;
       /** What the ↶ calls it (default «mover o sacar una comida»); with it, an answer that moves nothing leaves no ↶. */
@@ -298,6 +317,8 @@ export type Action =
       sessionMinutes: number;
       /** The hours it may be placed in; none: any time. */
       validHours?: ValidHours;
+      /** Its colour (one of `PALETTE` no one has); otherwise the first free one. */
+      color?: string;
       now: number;
     };
 
@@ -360,10 +381,13 @@ export function settleSnapshot(snap: Snapshot, next: AppData): void {
 }
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
-const keyOf = (e: unknown) =>
-  e && typeof e === "object" && typeof (e as { id?: unknown }).id === "string"
-    ? (e as { id: string }).id
-    : JSON.stringify(e);
+const keyOf = (e: unknown) => {
+  if (!e || typeof e !== "object") return JSON.stringify(e);
+  if ("id" in e && typeof e.id === "string") return e.id;
+  // An adjustment of a day: one per date (a meal moved that day has its `kind` too).
+  if ("date" in e && typeof e.date === "string" && !("kind" in e)) return e.date;
+  return JSON.stringify(e);
+};
 
 const DROP = Symbol("drop");
 
@@ -418,35 +442,46 @@ const FIELD_NAMES: Record<string, string> = {
   kind: "el tipo",
   deadline: "la fecha",
   status: "el estado",
+  estimateMinutes: "el tiempo estimado",
+  minMinutes: "el mínimo",
+  priority: "la prioridad",
+  units: "las partes",
+  color: "el color",
+  aliases: "los otros nombres",
+  validHours: "los horarios",
+  sessionsPerWeek: "las veces por semana",
+  sessionMinutes: "el tiempo de cada vez",
 };
 
-/** What an answer's «Deshacer» could not put back, as a list for the notice (empty: all). */
+/** What was edited since in the things of a list, by name, that «Deshacer» could not put back. */
+function leftIn(was: unknown, mid: unknown, cur: unknown): string[] {
+  const by = (list: unknown) =>
+    new Map(Array.isArray(list) ? list.map((e) => [keyOf(e), e as unknown]) : []);
+  const [b, a, c] = [by(was), by(mid), by(cur)];
+  return [...b].flatMap(([k, w]) => {
+    const [m, n] = [a.get(k), c.get(k)];
+    if (!isRecord(w) || !isRecord(m) || !isRecord(n)) return [];
+    const fields = changedFields(w, m).filter((f) => !same(n[f], w[f]));
+    if (fields.length === 0) return [];
+    const what = [...new Set(fields.map((f) => FIELD_NAMES[f] ?? "un dato"))].join(", ");
+    return [`${what} de «${String(n.title ?? n.name ?? "").trim()}»`];
+  });
+}
+
+/**
+ * What an answer's «Deshacer» could not put back, as a list for the notice (empty: all).
+ * Only silos and materias: a block or a pin is planned again, that is not left undone.
+ */
 export function leftAfterUndo(data: AppData, snap: Snapshot): string[] {
-  const after = snap.after;
+  const { after, keys = {}, tasks = [] } = snap;
   if (!after) return [];
-  const left: string[] = [];
-  const check = (was: unknown[], mid: unknown[], cur: unknown[]) => {
-    const by = (list: unknown[]) => new Map(list.map((e) => [keyOf(e), e]));
-    const [b, a, c] = [by(was), by(mid), by(cur)];
-    for (const [k, w] of b) {
-      const [m, n] = [a.get(k), c.get(k)];
-      if (!isRecord(w) || !isRecord(m) || !isRecord(n)) continue;
-      const fields = changedFields(w, m).filter((f) => !same(n[f], w[f]));
-      if (fields.length === 0) continue;
-      const who = String(n.title ?? n.name ?? "").trim();
-      const what = fields.map((f) => FIELD_NAMES[f] ?? f).join(", ");
-      left.push(who ? `${what} de «${who}»` : what);
-    }
-  };
-  const have = data as unknown as Record<string, unknown>;
-  for (const [k, was] of Object.entries(snap.keys ?? {})) {
-    const mid = (after.keys as Record<string, unknown>)[k];
-    if (Array.isArray(was) && Array.isArray(mid) && Array.isArray(have[k])) {
-      check(was, mid, have[k] as unknown[]);
-    }
-  }
-  if (snap.tasks?.length) check(snap.tasks, after.tasks ?? [], data.tasks);
-  return [...new Set(left)];
+  return [
+    ...new Set([
+      ...leftIn(keys.activities, after.keys.activities, data.activities),
+      ...leftIn(keys.tasks, after.keys.tasks, data.tasks),
+      ...leftIn(tasks, after.tasks, data.tasks),
+    ]),
+  ];
 }
 
 /** What stands for entry `k` once the answer is taken back (`DROP`: none). */
@@ -550,9 +585,11 @@ export function removedWith(data: AppData, id: string): RemovedActivity | undefi
     activity,
     index: data.activities.indexOf(activity),
     tasks,
+    taskIndexes: tasks.map((t) => data.tasks.indexOf(t)),
     checkIns: data.checkIns.filter((c) => ids.has(c.taskId)),
     pins: (data.pins ?? []).filter((b) => ids.has(b.taskId)),
     blocks: data.plan.filter((b) => ids.has(b.taskId)),
+    splits: data.routineSplits?.filter((s) => s.from === id || s.routine === id),
   };
 }
 
@@ -612,6 +649,7 @@ const PAST_COMES_BACK = new Set<Action["type"]>([
   "chunk",
   "restoreActivity",
   "restoreState",
+  "undoPlan",
 ]);
 
 export function reducer(data: AppData, input: Action): AppData {
@@ -636,7 +674,7 @@ function reduce(data: AppData, input: Action): AppData {
     base,
     action,
     action.type === "settings" && changed.settings !== base.settings
-      ? keepStartedMeals(base, changed, action.now)
+      ? withStartedMeals(base, changed, action.now)
       : changed,
   );
   // An action that changes nothing leaves the data as it came (the freeze waits).
@@ -656,6 +694,12 @@ function reduce(data: AppData, input: Action): AppData {
   return { ...next, applied: pruneApplied(next.applied, (id) => moved.has(id)) };
 }
 
+/** `changed` with today's meals that had begun as they were, planned around them. */
+function withStartedMeals(before: AppData, changed: AppData, now: number): AppData {
+  const kept = keepStartedMeals(before, changed, now);
+  return kept === changed ? changed : refresh(kept, now);
+}
+
 /** The parts among `ids` that were done, taken back to not done. */
 function reopenUnits(units: Unit[], ids: readonly string[] = []) {
   const back = new Set(ids.filter((id) => units.some((u) => u.id === id && u.doneAt)));
@@ -666,9 +710,6 @@ function reopenUnits(units: Unit[], ids: readonly string[] = []) {
       : units,
   };
 }
-
-const byDate = (a: CheckIn, b: CheckIn) =>
-  a.createdAt - b.createdAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
 /** A record is always newer than the block's earlier ones, whatever the clock says. */
 function stampAfter(data: AppData, blockId: string, now: number): number {
@@ -724,6 +765,17 @@ function settleSlept(data: AppData, now: number): AppData {
   return added.length ? { ...data, checkIns: [...data.checkIns, ...added] } : data;
 }
 
+/** Where a meal eaten during an event was, if it is a real stretch of the day (minutes). */
+function mealSpan(span?: {
+  start: number;
+  end: number;
+}): { start: number; end: number } | undefined {
+  if (!span || !Number.isFinite(span.start) || !Number.isFinite(span.end)) return undefined;
+  const start = Math.max(0, Math.min(2880, Math.round(span.start)));
+  const end = Math.max(0, Math.min(2880, Math.round(span.end)));
+  return end > start ? { start, end } : undefined;
+}
+
 /** The data after `action`, planned again where it changes the plan. */
 function apply(data: AppData, action: Action): AppData {
   const now = action.now;
@@ -741,6 +793,9 @@ function apply(data: AppData, action: Action): AppData {
       if (data.checkIns.some((c) => c.id === id)) return data;
       // A block closed as «dormías» is not answered or corrected.
       if (sleptBlockIds(data).has(action.checkIn.blockId)) return data;
+      // The answer it already has changes nothing (given again after an undo, it is news).
+      const stands = latestCheckIns(data).get(action.checkIn.blockId);
+      if (stands && !stands.origin && sameAnswer(stands, action.checkIn)) return data;
       const checkIn: CheckIn = {
         ...action.checkIn,
         id,
@@ -749,35 +804,20 @@ function apply(data: AppData, action: Action): AppData {
       return refresh(withRecord(data, checkIn), now);
     }
     case "undoCheckIn": {
-      // It must still be the newest of its block, so a repeated «Deshacer» does nothing more.
-      const newest = latestCheckIns(data);
+      // It must still be the answer that stands, so a repeated «Deshacer» does nothing more. A
+      // copy written by an earlier undo stands for the answer it brought back.
       const gone = data.checkIns.find((c) => c.id === action.id);
-      if (!gone || gone.status === "retired" || newest.get(gone.blockId) !== gone) return data;
-      if (gone.origin === "slept") return data;
-      const before = data.checkIns
-        .filter((c) => c.blockId === gone.blockId)
-        .sort(byDate)
-        .findLast((c) => byDate(c, gone) < 0);
+      const answers = gone && answersByBlock(data.checkIns).get(gone.blockId);
+      if (!gone || answers?.at(-1) !== gone || gone.origin === "slept") return data;
+      const before = answers.at(-2);
       // The log only grows: undoing writes the earlier answer again, or retires the block's
       // first one. Either way what stands is derived from the records.
-      const back: CheckIn =
-        before && before.status !== "retired"
-          ? {
-              ...before,
-              id: newId(),
-              origin: "undo",
-              createdAt: stampAfter(data, gone.blockId, now),
-            }
-          : {
-              id: newId(),
-              blockId: gone.blockId,
-              taskId: gone.taskId,
-              status: "retired",
-              minutesDone: 0,
-              unitIds: [],
-              origin: "undo",
-              createdAt: stampAfter(data, gone.blockId, now),
-            };
+      const back: CheckIn = {
+        ...(before ?? { ...gone, status: "retired", minutesDone: 0, unitIds: [] }),
+        id: newId(),
+        origin: "undo",
+        createdAt: stampAfter(data, gone.blockId, now),
+      };
       const undone = refresh(withRecord(data, back), now);
       // The plan is not a function of the answers alone (today's blocks stay where they were
       // put): if nothing moved it since the answer, it goes back exactly as it was.
@@ -796,7 +836,9 @@ function apply(data: AppData, action: Action): AppData {
           {
             ...data,
             tasks: data.tasks.map((t) =>
-              t.id === action.taskId ? { ...t, status: action.status } : t,
+              // An active task has no end. `autoDroppedAt` stays: it tells the import that
+              // the person wants it although its event is gone.
+              t.id === action.taskId ? { ...t, status: action.status, endedAt: undefined } : t,
             ),
           },
           now,
@@ -847,10 +889,9 @@ function apply(data: AppData, action: Action): AppData {
       return refresh(withoutFutureBlocks({ ...data, tasks, activities }, task, now), now);
     }
     case "override": {
-      const overrides = [
-        ...data.overrides.filter((o) => o.date !== action.override.date),
-        action.override,
-      ];
+      const { override } = action;
+      const at = data.overrides.findIndex((o) => o.date === override.date);
+      const overrides = at < 0 ? [...data.overrides, override] : data.overrides.with(at, override);
       const next = { ...data, overrides };
       const today = localParts(data.settings.timezone, now).date;
       return refresh(action.override.date === today ? settleSlept(next, now) : next, now);
@@ -858,20 +899,23 @@ function apply(data: AppData, action: Action): AppData {
     case "acceptProposal": {
       const p = data.proposals.find((x) => x.id === action.id);
       if (!p) return data;
-      return { ...data, plan: p.plan, proposals: data.proposals.filter((x) => x.id !== p.id) };
+      const proposals = data.proposals.filter((x) => x.id !== p.id);
+      return refresh({ ...data, plan: p.plan, proposals }, now);
     }
     case "rejectProposal": {
       const p = data.proposals.find((x) => x.id === action.id);
       if (!p) return data;
-      return {
-        ...data,
-        plan: data.plan.filter((b) => !p.conflicts.includes(b.id)),
-        proposals: data.proposals.filter((x) => x.id !== p.id),
-        // No to a plan B: today keeps its blocks for the rest of the day.
-        ...(p.id.startsWith("tentative@")
-          ? { tentativeHoldUntil: endOfDay(data.settings.timezone, now) }
-          : {}),
-      };
+      return refresh(
+        {
+          ...data,
+          plan: data.plan.filter((b) => !p.conflicts.includes(b.id)),
+          proposals: data.proposals.filter((x) => x.id !== p.id),
+          // No to a plan B or to a rearrangement: today keeps its blocks for the rest of the
+          // day, or the next refresh would apply what was just turned down.
+          tentativeHoldUntil: endOfDay(data.settings.timezone, now),
+        },
+        now,
+      );
     }
     case "applyOption": {
       const r = refreshPlan(data, now);
@@ -970,74 +1014,10 @@ function apply(data: AppData, action: Action): AppData {
       };
     }
     case "undoDecision": {
-      const record = data.applied?.find((d) => d.id === action.id);
-      if (!record) return data;
-      // Deleted silos stay deleted and silos dropped since stay dropped.
-      const restore = undoable(data, record);
-      const tasks = data.tasks.map((t) => {
-        const old = restore.find((b) => b.id === t.id);
-        return old
-          ? {
-              ...t,
-              // Back what this decision cut, on top of whatever changed since.
-              ...(() => {
-                const after = record.afterMinutes?.[t.id];
-                return after
-                  ? {
-                      minMinutes: Math.max(0, t.minMinutes + old.minMinutes - after.min),
-                      estimateMinutes: Math.max(
-                        0,
-                        t.estimateMinutes + old.estimateMinutes - after.estimate,
-                      ),
-                    }
-                  : { minMinutes: old.minMinutes, estimateMinutes: old.estimateMinutes };
-              })(),
-              status: old.status,
-              // A routine taken out for the week comes back, unless it was skipped again since.
-              ...(record.skipUntil?.[t.id] !== undefined && t.skipUntil === record.skipUntil[t.id]
-                ? { skipUntil: old.skipUntil }
-                : {}),
-              // An earlier start comes back unless the rule was changed since.
-              ...(record.startAfter?.[t.id] &&
-              JSON.stringify(t.startAfter) === JSON.stringify(record.startAfter[t.id])
-                ? { startAfter: old.startAfter }
-                : {}),
-              // Units this decision left out come back; ones a later decision left out
-              // stay out (whatever was done since stays done).
-              units: t.units.map((u) =>
-                record.skippedUnits?.includes(u.id) ? { ...u, skipped: undefined } : u,
-              ),
-            }
-          : t;
-      });
-      // Its place in the history of «Deshacer» is taken: it is back already.
-      const history = data.planHistory?.filter((v) => v.decision !== record.id);
-      return refresh(
-        {
-          ...data,
-          ...(history && { planHistory: history }),
-          tasks,
-          movedEvents: undoMove(data.movedEvents, record),
-          // Only the decision that lent the free time takes it back: undoing another one
-          // (a «No hacer») leaves a later «Usar tiempo libre» as it is.
-          freeTimeUntil: record.id.startsWith("use-free-time@")
-            ? record.freeTimeUntil
-            : data.freeTimeUntil,
-          plan: record.addedBlocks
-            ? data.plan.filter((b) => !record.addedBlocks?.includes(b.id))
-            : data.plan,
-          // A later move of the same event that replaced this one now replaces what
-          // this one replaced, so undoing it never brings back an undone move.
-          applied: data.applied
-            ?.filter((d) => d.id !== record.id)
-            .map((d) =>
-              record.move && d.previousMove && sameMove(d.previousMove, record.move)
-                ? { ...d, previousMove: record.previousMove }
-                : d,
-            ),
-        },
-        now,
-      );
+      const v = versionOfToday(data, now, (x) => x.decision === action.id);
+      if (v) return undoVersion(data, v, now);
+      const back = decisionBack(data, action.id);
+      return back === data ? data : refresh(back, now);
     }
     case "resetDetected": {
       // Detected tasks go back to their category's default hours.
@@ -1052,7 +1032,7 @@ function apply(data: AppData, action: Action): AppData {
           ...t,
           estimateMinutes: d.estimate,
           minMinutes: d.min,
-          status: action.taskId ? ("active" as const) : t.status,
+          ...(action.taskId ? { status: "active" as const, endedAt: undefined } : {}),
         };
       });
       return refresh({ ...data, tasks }, now);
@@ -1127,6 +1107,8 @@ function apply(data: AppData, action: Action): AppData {
       const block = data.plan.find((b) => b.id === action.blockId);
       if (!block || block.start <= now || action.start <= now) return data;
       const moved = pinBlock(block, action.start);
+      // Already pinned there: nothing changes.
+      if (data.pins?.some((p) => p.id === block.id) && moved.id === block.id) return data;
       // Other pins it lands on go back to the plan, which places them around it; one
       // already under way stays frozen.
       const covered = (data.pins ?? []).filter(
@@ -1199,12 +1181,14 @@ function apply(data: AppData, action: Action): AppData {
       };
       const tasks = data.tasks.map((t) => (t.id === id ? change(t) : t));
       if (action.change === "endFromToday") {
+        // Ended already: it keeps the moment it did.
+        if (data.tasks.some((t) => t.id === id && t.status === "dropped" && t.endedAt)) return data;
         return refresh(
           {
             ...data,
             tasks,
             // A silo that stops repeating keeps no hand-placed future blocks…
-            pins: (data.pins ?? []).filter((b) => b.taskId !== id || b.end <= now),
+            pins: (data.pins ?? []).filter((b) => b.taskId !== id || b.start <= now),
             // …and undoing an earlier decision must not bring it back.
             applied: pruneApplied(data.applied, (t) => t === id),
           },
@@ -1246,6 +1230,11 @@ function apply(data: AppData, action: Action): AppData {
       });
       return refresh({ ...next, tasks }, now);
     }
+    case "keepSplit": {
+      const left = data.routineSplits?.filter((s) => s.routine !== action.routine);
+      if (!left || left.length === data.routineSplits?.length) return data;
+      return { ...data, routineSplits: left.length > 0 ? left : undefined };
+    }
     case "subjectShown":
       if (!data.activities.some((a) => a.id === action.activityId)) return data;
       return refresh(choose(data, action.activityId, action.shown, now), now);
@@ -1275,23 +1264,25 @@ function apply(data: AppData, action: Action): AppData {
       return refresh({ ...data, activities, tasks }, now);
     }
     case "deleteActivity": {
-      const removed = removedWith(data, action.activityId);
+      // Its rutinas stay, each on its own (SPEC §18, «Rutinas aparte»): only the rest goes.
+      const kept = keepRoutinesOf(data, action.activityId, data.owner);
+      const removed = removedWith(kept, action.activityId);
       if (!removed) return data;
       const gone = new Set(removed.tasks.map((t) => t.id));
       return refresh(
         {
-          ...data,
-          activities: data.activities.filter((a) => a.id !== action.activityId),
+          ...kept,
+          activities: kept.activities.filter((a) => a.id !== action.activityId),
           // The calendar must not bring it back: its events are not read as this subject.
           removedSubjects: [
-            ...new Set([...(data.removedSubjects ?? []), normalize(removed.activity.name)]),
+            ...new Set([...(kept.removedSubjects ?? []), normalize(removed.activity.name)]),
           ],
-          tasks: data.tasks.filter((t) => !gone.has(t.id)),
-          checkIns: data.checkIns.filter((c) => !gone.has(c.taskId)),
-          plan: data.plan.filter((b) => !gone.has(b.taskId)),
-          pins: (data.pins ?? []).filter((b) => !gone.has(b.taskId)),
+          tasks: kept.tasks.filter((t) => !gone.has(t.id)),
+          checkIns: kept.checkIns.filter((c) => !gone.has(c.taskId)),
+          plan: kept.plan.filter((b) => !gone.has(b.taskId)),
+          pins: (kept.pins ?? []).filter((b) => !gone.has(b.taskId)),
           // Nothing of it survives, not even in the undo history.
-          applied: pruneApplied(data.applied, (t) => gone.has(t)),
+          applied: pruneApplied(kept.applied, (t) => gone.has(t)),
         },
         now,
       );
@@ -1313,41 +1304,11 @@ function apply(data: AppData, action: Action): AppData {
       return data.planHistory ? rest : data;
     }
     case "restoreActivity": {
-      const { activity, index, tasks, checkIns, pins, blocks = [] } = action.removed;
-      // Back only once, and never over something made since with the same id.
-      if (data.activities.some((a) => a.id === activity.id)) return data;
-      const have = new Set(data.tasks.map((t) => t.id));
-      const back = tasks.filter((t) => !have.has(t.id));
-      const ids = new Set(back.map((t) => t.id));
-      const checked = new Set(data.checkIns.map((c) => c.blockId));
-      return refresh(
-        {
-          ...data,
-          // Its place in the history of «Deshacer» is taken: it is back already.
-          planHistory: data.planHistory?.filter((v) => v.removed?.activity.id !== activity.id),
-          removedSubjects: data.removedSubjects?.filter((n) => n !== normalize(activity.name)),
-          activities: [
-            ...data.activities.slice(0, index),
-            activity,
-            ...data.activities.slice(index),
-          ],
-          tasks: [...data.tasks, ...back],
-          checkIns: [
-            ...data.checkIns,
-            ...checkIns.filter((c) => ids.has(c.taskId) && !checked.has(c.blockId)),
-          ],
-          // The blocks already started come back (the ones ahead are planned again).
-          plan: [
-            ...data.plan,
-            ...blocks.filter(
-              (b) => ids.has(b.taskId) && b.start <= now && !data.plan.some((p) => p.id === b.id),
-            ),
-          ],
-          // A pinned block that is still ahead goes back to where it was pinned.
-          pins: [...(data.pins ?? []), ...pins.filter((b) => ids.has(b.taskId) && b.start > now)],
-        },
-        now,
-      );
+      const id = action.removed.activity.id;
+      const v = versionOfToday(data, now, (x) => x.removed?.activity.id === id);
+      if (v) return undoVersion(data, v, now);
+      const back = activityBack(data, action.removed, now);
+      return back === data ? data : refresh(back, now);
     }
     case "savePlace": {
       const old = (data.places ?? []).find((p) => p.id === action.place.id);
@@ -1385,7 +1346,11 @@ function apply(data: AppData, action: Action): AppData {
       // Without that home, minutes computed from it mean nothing; typed ones stay.
       const spots =
         home(data)?.id === action.placeId ? (data.spots ?? []).filter((s) => s.manual) : data.spots;
-      return refresh({ ...data, places, travelTimes, spots }, now);
+      // A past meal there stays, without the place (the database does the same with its row).
+      const mealRuns = data.mealRuns?.map((r) =>
+        r.placeId === action.placeId ? { ...r, placeId: undefined } : r,
+      );
+      return refresh({ ...data, places, travelTimes, spots, ...(mealRuns && { mealRuns }) }, now);
     }
     case "restorePlace": {
       const back = undoPlan(data, action.only, action.now);
@@ -1554,7 +1519,7 @@ function apply(data: AppData, action: Action): AppData {
       const routine: Activity = {
         id: newId(),
         name,
-        color: nextColor(data.activities),
+        color: freeColor(data.activities, action.color),
         academic: false,
         kind: "rutina",
         maxSessionMinutes: Math.max(minutes, 30),
@@ -1623,7 +1588,7 @@ function apply(data: AppData, action: Action): AppData {
       const place: Place = {
         id: newId(),
         name,
-        aliases: [spot.text.slice(0, BACKUP_TEXT_MAX)],
+        aliases: [asAlias(spot.text)],
         address: spot.text.slice(0, ADDRESS_MAX),
       };
       const travelTimes = [...(data.travelTimes ?? [])];
@@ -1667,31 +1632,33 @@ function apply(data: AppData, action: Action): AppData {
     case "undoPlan":
       return undoPlan(data, action.only, now);
     case "mealChoice": {
-      const rest = (data.mealChoices ?? []).filter(
-        (c) => !(c.date === action.date && c.kind === action.kind),
-      );
+      const choices = data.mealChoices ?? [];
+      const at = choices.findIndex((c) => c.date === action.date && c.kind === action.kind);
       const start =
         action.start !== undefined && Number.isFinite(action.start)
           ? Math.max(0, Math.min(1439 + 1440, Math.round(action.start)))
           : undefined;
+      const during = mealSpan(action.during);
       const choice =
-        action.skip || start !== undefined
+        action.skip || start !== undefined || during
           ? [
               {
                 date: action.date,
                 kind: action.kind,
                 ...(action.asked ? { asked: true } : {}),
-                // Skipped, its moved time is kept: putting it back returns it there.
-                ...(action.skip
-                  ? { skip: true, ...(start !== undefined ? { start } : {}) }
-                  : { start }),
+                // Skipped or eaten during an event, its moved time is kept: when it comes
+                // back, it is there.
+                ...(action.skip ? { skip: true } : {}),
+                ...(during && !action.skip ? { during } : {}),
+                ...(start !== undefined ? { start } : {}),
               },
             ]
           : [];
       // Past days' choices are of no use any more.
       const today = localParts(data.settings.timezone, now).date;
+      const mealChoices = at < 0 ? [...choices, ...choice] : choices.toSpliced(at, 1, ...choice);
       return refresh(
-        { ...data, mealChoices: [...rest, ...choice].filter((c) => c.date >= addDays(today, -1)) },
+        { ...data, mealChoices: mealChoices.filter((c) => c.date >= addDays(today, -1)) },
         now,
       );
     }
@@ -1839,9 +1806,10 @@ function apply(data: AppData, action: Action): AppData {
         const noTravel = [...new Set([...(data.noTravel ?? []), normalize(action.text)])];
         return refresh({ ...data, noTravel }, now);
       }
+      const alias = asAlias(action.text);
       const places = (data.places ?? []).map((p) =>
-        p.id === action.placeId && !p.aliases.includes(action.text)
-          ? { ...p, aliases: [...p.aliases, action.text] }
+        p.id === action.placeId && !p.aliases.includes(alias) && aliasRoom(p, alias)
+          ? { ...p, aliases: [...p.aliases, alias] }
           : p,
       );
       return refresh({ ...data, places }, now);
@@ -1974,7 +1942,7 @@ interface Store {
   planAsks: boolean;
 }
 
-type DistributiveOmit<T, K extends keyof T> = T extends unknown ? Omit<T, K> : never;
+export type DistributiveOmit<T, K extends keyof T> = T extends unknown ? Omit<T, K> : never;
 
 const StoreContext = createContext<Store | null>(null);
 
@@ -2130,7 +2098,8 @@ export function StoreProvider({
     };
   }, [data, now, fixedNow, persist, plan, settled]);
 
-  return <StoreContext.Provider value={store}>{children}</StoreContext.Provider>;
+  // No JSX here: the server functions import this file too, and Vercel compiles only their .ts.
+  return createElement(StoreContext.Provider, { value: store }, children);
 }
 
 export function useStore(): Store {
@@ -2162,8 +2131,7 @@ function keepOldName(places: readonly Place[], old: Place, next: Place): Place {
   const taken =
     next.aliases.some((a) => samePlaceName(a, name)) || !!aliasTaken(places, name, next.id);
   const aliases = [...next.aliases, name];
-  if (samePlaceName(old.name, next.name) || taken || aliases.join(", ").length > ALIASES_FIELD_MAX)
-    return next;
+  if (samePlaceName(old.name, next.name) || taken || !aliasRoom(next, name)) return next;
   return { ...next, aliases };
 }
 
@@ -2174,9 +2142,21 @@ function withAlias(data: AppData, activityId: string, alias: string): AppData {
     activities: data.activities.map((a) =>
       a.id !== activityId || !key || normalize(a.name) === key || (a.aliases ?? []).includes(key)
         ? a
-        : { ...a, aliases: [...(a.aliases ?? []), key] },
+        : { ...a, aliases: withinLimits([...(a.aliases ?? []), key]) },
     ),
   };
+}
+
+/**
+ * The names a materia learned, as many and as long as the database holds: past that the oldest
+ * ones go (no screen lists them, so the person could not make room).
+ */
+function withinLimits(aliases: string[]): string[] {
+  const from = aliases.findIndex((_, i) => {
+    const kept = aliases.slice(i);
+    return kept.length <= ALIASES_MAX && kept.join(",").length <= ALIASES_FIELD_MAX;
+  });
+  return from < 0 ? [] : aliases.slice(from);
 }
 
 /** Moves a task, and the blocks planned or pinned for it, to another activity. */
@@ -2222,8 +2202,17 @@ function undoMove(moves: AppData["movedEvents"], record: AppliedDecision) {
 
 /** Whether a replan moved anything: the plan, the plans B waiting or their hold. */
 export function replanChanged(before: AppData, after: AppData): boolean {
-  const view = (d: AppData) => JSON.stringify([d.plan, d.proposals, d.tentativeHoldUntil]);
-  return view(before) !== view(after);
+  // A rearrangement still waiting is asked again on every replan, with the time in its id.
+  const asked = (p: AppData["proposals"][number]) =>
+    p.id.startsWith("conflict@") ? { ...p, id: "", createdAt: 0 } : p;
+  const view = (d: AppData) => [d.plan, d.proposals.map(asked), d.tentativeHoldUntil];
+  return !same(view(before), view(after));
+}
+
+/** Whether what was decided about the plan (pins, days, meals, permissions) changed. */
+function inputsChanged(before: AppData, after: AppData, now: number): boolean {
+  const view = (d: AppData) => ({ ...inputsOf(d, now), today: [], proposals: [] });
+  return !same(view(before), view(after));
 }
 
 /** What the plan looked like before an action, to put back with «Deshacer». */
@@ -2242,7 +2231,7 @@ function inputsOf(data: AppData, now: number): PlanInputs {
   return {
     pins: data.pins ?? [],
     today: data.plan.filter(
-      (b) => b.start > now && b.start < endOfDay(data.settings.timezone, now),
+      (b) => b.start >= now && b.start < endOfDay(data.settings.timezone, now),
     ),
     overrides: data.overrides,
     proposals: data.proposals,
@@ -2254,12 +2243,18 @@ function inputsOf(data: AppData, now: number): PlanInputs {
 }
 
 /** The version goes on the history with the inputs as the change left them (`after`). */
-const pushVersion = (data: AppData, next: AppData, v: PlanVersion): AppData => ({
-  ...next,
-  planHistory: [...(data.planHistory ?? []), { ...v, after: inputsOf(next, v.at) }].slice(
-    -PLAN_HISTORY,
-  ),
-});
+function pushVersion(data: AppData, next: AppData, v: PlanVersion): AppData {
+  const owners = ownersBefore(data, next);
+  const version = { ...v, ...(owners && { owners }), after: inputsOf(next, v.at) };
+  return { ...next, planHistory: [...(data.planHistory ?? []), version].slice(-PLAN_HISTORY) };
+}
+
+/** The materia that each block had, for the blocks the change left with another one. */
+function ownersBefore(data: AppData, next: AppData): Record<string, string> | undefined {
+  const now = new Map(next.plan.map((b) => [b.id, b.activityId]));
+  const moved = data.plan.filter((b) => now.has(b.id) && now.get(b.id) !== b.activityId);
+  return moved.length > 0 ? Object.fromEntries(moved.map((b) => [b.id, b.activityId])) : undefined;
+}
 
 const ENDS = new Set(["deleteAll", "endFromToday"]);
 export const GONE_KEYS = ["tasks", "checkIns", "plan", "pins", "applied", "activities"] as const;
@@ -2293,9 +2288,10 @@ function versioned(data: AppData, action: Action, next: AppData): AppData {
   const own = action.type === "override" || action.type === "mealChoice" ? action.label : undefined;
   const label = own ?? VERSIONED[action.type];
   if (!label) return archiving(data, action, edited(data, action, next));
-  // A replan (or a meal left where it was) that changed nothing has nothing to undo.
-  const stays = action.type === "replanWeek" || (action.type === "mealChoice" && own);
-  if (stays && !replanChanged(data, next)) return next;
+  // What changed nothing (a replan, the same hours again, a meal left where it was) has
+  // nothing to undo.
+  const leaves = action.type === "mealChoice" && own;
+  if (!replanChanged(data, next) && (leaves || !inputsChanged(data, next, action.now))) return next;
   return pushVersion(data, next, planVersion(data, action.now, label));
 }
 
@@ -2517,13 +2513,17 @@ function aheadBack(data: AppData, back: AppData, taskId: string, now: number): A
     .join();
   if (!task || !isPlannable(task, now) || key !== aheadKey(data.plan, now)) return clean;
   const have = new Set((back.pins ?? []).map((p) => p.id));
-  return {
-    ...clean,
-    plan: [...back.plan.filter((b) => b.start <= now), ...before.filter((b) => b.start > now)].sort(
-      (a, b) => a.start - b.start,
-    ),
-    pins: [...(back.pins ?? []), ...pins.filter((p) => p.start > now && !have.has(p.id))],
-  };
+  return refresh(
+    {
+      ...clean,
+      plan: [
+        ...back.plan.filter((b) => b.start <= now),
+        ...before.filter((b) => b.start > now),
+      ].sort((a, b) => a.start - b.start),
+      pins: [...(back.pins ?? []), ...pins.filter((p) => p.start > now && !have.has(p.id))],
+    },
+    now,
+  );
 }
 
 /** An answer or edit leaves its own «Deshacer»: it takes back only the entries it changed. */
@@ -2552,7 +2552,7 @@ interface SavedPart {
   set: (d: AppData, v: unknown) => AppData;
 }
 
-const savedPart = <T,>(
+const savedPart = <T>(
   id: string,
   get: (d: AppData) => T,
   set: (d: AppData, v: T) => AppData,
@@ -2644,39 +2644,207 @@ function todayStands(start: AppData, v: PlanVersion, at: number): boolean {
   return !v.after || same(ahead(inputsOf(start, v.at).today), ahead(v.after.today));
 }
 
+/** `list` with `x` where it was (`index`; at the end when that is not known). */
+const putBack = <T>(list: T[], x: T, index = list.length): T[] => list.toSpliced(index, 0, x);
+
+/** A deleted materia or rutina back, with everything of it (still to be planned). */
+function activityBack(data: AppData, removed: RemovedActivity, now: number): AppData {
+  const { activity, index, tasks, taskIndexes, checkIns, pins, blocks = [] } = removed;
+  // Back only once, and never over something made since with the same id.
+  if (data.activities.some((a) => a.id === activity.id)) return data;
+  const have = new Set(data.tasks.map((t) => t.id));
+  const back = tasks.filter((t) => !have.has(t.id));
+  const ids = new Set(back.map((t) => t.id));
+  const checked = new Set(data.checkIns.map((c) => c.blockId));
+  return {
+    ...data,
+    // Its place in the history of «Deshacer» is taken: it is back already.
+    planHistory: data.planHistory?.filter((v) => v.removed?.activity.id !== activity.id),
+    removedSubjects: data.removedSubjects?.filter((n) => n !== normalize(activity.name)),
+    activities: [...data.activities.slice(0, index), activity, ...data.activities.slice(index)],
+    tasks: back.reduce(
+      (list, t) => putBack(list, t, taskIndexes?.at(tasks.indexOf(t))),
+      data.tasks,
+    ),
+    checkIns: [
+      ...data.checkIns,
+      ...checkIns.filter((c) => ids.has(c.taskId) && !checked.has(c.blockId)),
+    ],
+    // The blocks already started come back (the ones ahead are planned again).
+    plan: [
+      ...data.plan,
+      ...blocks.filter(
+        (b) => ids.has(b.taskId) && b.start <= now && !data.plan.some((p) => p.id === b.id),
+      ),
+    ],
+    // A pinned block that is still ahead goes back to where it was pinned.
+    pins: [...(data.pins ?? []), ...pins.filter((b) => ids.has(b.taskId) && b.start > now)],
+    ...(removed.splits?.length && {
+      routineSplits: [...(data.routineSplits ?? []), ...removed.splits],
+    }),
+  };
+}
+
+/** The minutes a decision cut from a task, back on top of whatever changed since. */
+function minutesBack(t: AppTask, old: AppTask, record: AppliedDecision) {
+  const after = record.afterMinutes?.[t.id];
+  if (!after) return { minMinutes: old.minMinutes, estimateMinutes: old.estimateMinutes };
+  return {
+    minMinutes: Math.max(0, t.minMinutes + old.minMinutes - after.min),
+    estimateMinutes: Math.max(0, t.estimateMinutes + old.estimateMinutes - after.estimate),
+  };
+}
+
+/** The task `t` without what the decision `record` did to it (`old`: how it was before). */
+function taskBack(t: AppTask, old: AppTask, record: AppliedDecision): AppTask {
+  const until = record.skipUntil?.[t.id];
+  const startAfter = record.startAfter?.[t.id];
+  return {
+    ...t,
+    ...minutesBack(t, old, record),
+    status: old.status,
+    // A routine taken out for the week comes back, unless it was skipped again since.
+    ...(until !== undefined && t.skipUntil === until && { skipUntil: old.skipUntil }),
+    // An earlier start comes back unless the rule was changed since.
+    ...(startAfter && same(t.startAfter, startAfter) && { startAfter: old.startAfter }),
+    // Units this decision left out come back; ones a later decision left out
+    // stay out (whatever was done since stays done).
+    units: t.units.map((u) =>
+      record.skippedUnits?.includes(u.id) ? { ...u, skipped: undefined } : u,
+    ),
+  };
+}
+
+/** Takes the decision `id` back: its tasks, its move and its free time (still to be planned). */
+function decisionBack(data: AppData, id: string): AppData {
+  const record = data.applied?.find((d) => d.id === id);
+  if (!record) return data;
+  // Deleted silos stay deleted and silos dropped since stay dropped.
+  const restore = new Map(undoable(data, record).map((b) => [b.id, b]));
+  const added = new Set(record.addedBlocks);
+  // A later move of the same event that replaced this one now replaces what
+  // this one replaced, so undoing it never brings back an undone move.
+  const relinked = (d: AppliedDecision) =>
+    record.move && d.previousMove && sameMove(d.previousMove, record.move)
+      ? { ...d, previousMove: record.previousMove }
+      : d;
+  return {
+    ...data,
+    // Its place in the history of «Deshacer» is taken: it is back already.
+    planHistory: data.planHistory?.filter((v) => v.decision !== record.id),
+    tasks: data.tasks.map((t) => {
+      const old = restore.get(t.id);
+      return old ? taskBack(t, old, record) : t;
+    }),
+    movedEvents: undoMove(data.movedEvents, record),
+    // Only the decision that lent the free time takes it back: undoing another one
+    // (a «No hacer») leaves a later «Usar tiempo libre» as it is.
+    freeTimeUntil: record.id.startsWith("use-free-time@")
+      ? record.freeTimeUntil
+      : data.freeTimeUntil,
+    plan: data.plan.filter((b) => !added.has(b.id)),
+    applied: data.applied?.filter((d) => d !== record).map(relinked),
+  };
+}
+
+/** The entry of the history that `mine` picks, if it was left today (its plan is still today's). */
+function versionOfToday(data: AppData, now: number, mine: (v: PlanVersion) => boolean) {
+  const day = (at: number) => localParts(data.settings.timezone, at).date;
+  return data.planHistory?.findLast((v) => mine(v) && day(v.at) === day(now));
+}
+
+/** What a version took away or decided, back: a materia, an answer, a decision of the Bandeja. */
+function versionBack(data: AppData, v: PlanVersion, now: number): AppData {
+  if (v.removed) {
+    // What had not begun when it was deleted never took place.
+    const blocks = v.removed.blocks?.filter((b) => b.start <= v.at);
+    return activityBack(data, { ...v.removed, blocks }, now);
+  }
+  if (v.checkIn) return apply(data, { type: "undoCheckIn", id: v.checkIn, now });
+  return v.decision ? decisionBack(data, v.decision) : data;
+}
+
+/** `after` without what was left of the tasks that taking back their creation removed. */
+function withoutGone(before: AppData, after: AppData): AppData {
+  const have = new Set(after.tasks.map((t) => t.id));
+  const gone = new Set(before.tasks.filter((t) => !have.has(t.id)).map((t) => t.id));
+  if (gone.size === 0) return after;
+  const stays = (x: { taskId: string }) => !gone.has(x.taskId);
+  return {
+    ...after,
+    plan: after.plan.filter(stays),
+    pins: after.pins?.filter(stays),
+    checkIns: after.checkIns.filter(stays),
+    applied: pruneApplied(after.applied, (id) => gone.has(id)),
+  };
+}
+
+/** The blocks that had begun, as they go once `v` is taken back (`data`: the rest already is). */
+function begunBack(start: AppData, data: AppData, v: PlanVersion, now: number): PlanBlock[] {
+  const had = new Set(start.plan.map((b) => b.id));
+  const stayed = data.plan.filter((b) => b.start <= now && had.has(b.id));
+  // Only what had begun by the change comes back, and not over what took its time and is over;
+  // what took it and is still in progress gives way.
+  const since = stayed.filter((b) => b.start >= v.at);
+  const over = since.filter((b) => b.end <= now);
+  const came = data.plan.filter(
+    (b) => b.start <= v.at && !had.has(b.id) && !over.some((o) => overlaps(o, b)),
+  );
+  const inPlan = (list: PlanBlock[] | undefined, b: PlanBlock) =>
+    !!list?.some((x) => x.id === b.id);
+  // Put by the change itself to start this very moment: it has not begun yet.
+  const starting = (b: PlanBlock) =>
+    b.start === now && inPlan(v.after?.today, b) && !inPlan(v.today, b);
+  const gives = (b: PlanBlock) =>
+    starting(b) || (since.includes(b) && b.end > now && came.some((c) => overlaps(c, b)));
+  const begun = [...stayed.filter((b) => !gives(b)), ...came];
+  return begun.sort((a, b) => a.start - b.start).map(ownerBack(start, data, v));
+}
+
+/** A block with the materia it had before `v`, if its silo went back to it (not when moved since). */
+function ownerBack(start: AppData, data: AppData, v: PlanVersion) {
+  const owner = (d: AppData) => new Map(d.tasks.map((t) => [t.id, t.activityId]));
+  const [was, is] = [owner(start), owner(data)];
+  return (b: PlanBlock): PlanBlock => {
+    const activityId = v.owners?.[b.id];
+    return activityId && was.get(b.taskId) !== is.get(b.taskId) ? { ...b, activityId } : b;
+  };
+}
+
 /** Takes back the last version of the undo history (`only`: that one, if it is still the last). */
 function undoPlan(start: AppData, only: PlanVersion | undefined, now: number): AppData {
-  const history = start.planHistory ?? [];
-  const v = history.at(-1);
-  if (!v || (only !== undefined && v !== only)) return start;
+  const v = start.planHistory?.at(-1);
+  return !v || (only !== undefined && v !== only) ? start : undoVersion(start, v, now);
+}
+
+/** The entries a version puts back one by one, if it keeps some. */
+const snapOf = (v: PlanVersion): Snapshot | undefined => (v.gone ?? v.logged ?? v.edit)?.snap;
+
+/** Takes back the version `v` of the undo history: only what stands as it left it. */
+function undoVersion(start: AppData, v: PlanVersion, now: number): AppData {
   // A deleted materia or rutina comes back with its silos; what a save changed goes back.
-  const restored = v.removed
-    ? apply(start, { type: "restoreActivity", removed: v.removed, now })
-    : v.checkIn
-      ? apply(start, { type: "undoCheckIn", id: v.checkIn, now })
-      : v.decision
-        ? apply(start, { type: "undoDecision", id: v.decision, now })
-        : start;
+  const restored = versionBack(start, v, now);
   const back = v.saved ? putSavedBack(restored, v.saved) : restored;
-  const snap = v.gone?.snap ?? v.logged?.snap ?? v.edit?.snap;
-  const data = snap ? restoreSnapshot(back, snap, now) : back;
+  const snap = snapOf(v);
+  const data = withoutGone(start, snap ? restoreSnapshot(back, snap, now) : back);
   // What already started stays; today's blocks ahead and the inputs come back.
-  const kept = data.plan.filter((b) => b.start <= now);
+  const begun = begunBack(start, data, v, now);
   // A task deleted since then does not come back with its blocks.
   // Nor does one that is closed, dropped or past its deadline.
   const live = new Set(data.tasks.filter((t) => isPlannable(t, now)).map((t) => t.id));
   const inputs = inputsBack(start, v);
+  const ahead = todayStands(start, v, now)
+    ? v.today.filter((b) => b.start > now && live.has(b.taskId))
+    : data.plan.filter((b) => b.start > now);
   // The wake-up goes back with the day: what it closed as «dormías» is open again.
   return refresh(
     settleSlept(
       {
         ...data,
-        ...(todayStands(start, v, now) && {
-          plan: [...kept, ...v.today.filter((b) => b.start > now && live.has(b.taskId))],
-        }),
+        plan: [...begun, ...ahead],
         ...inputs,
         ...(inputs.pins && { pins: v.pins.filter((b) => live.has(b.taskId)) }),
-        planHistory: history.slice(0, -1),
+        planHistory: start.planHistory?.filter((x) => x !== v),
       },
       now,
     ),

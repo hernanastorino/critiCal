@@ -66,9 +66,10 @@ describe("empty states (SPEC §14)", () => {
   it("Materias without any leads to where they are made", () => {
     const onOpen = vi.fn();
     show(<ActivitySettings onOpen={onOpen} />);
-    expect(screen.getByText(/No tenés materias ni rutinas/)).toBeTruthy();
+    expect(screen.getByText(/No tenés materias/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Ir a Inicio de cuatrimestre" }));
-    fireEvent.click(screen.getByRole("button", { name: "Ir a Rutinas" }));
-    expect(onOpen.mock.calls).toEqual([["semester"], ["routines"]]);
+    // A rutina is not a materia: it is made in «Rutinas», not reached from here.
+    expect(screen.queryByRole("button", { name: "Ir a Rutinas" })).toBeNull();
+    expect(onOpen.mock.calls).toEqual([["semester"]]);
   });
 });

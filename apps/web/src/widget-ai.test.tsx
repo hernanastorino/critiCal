@@ -72,6 +72,34 @@ describe("Scriptable widget", () => {
   });
 });
 
+describe("Claude's code", () => {
+  it("is created hidden, copied and revoked", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+    let works = false;
+    await openSettings((name, body) =>
+      name === "mcp"
+        ? works
+          ? { ok: true, ...(body.action === "create" && { token: "cc_tok" }) }
+          : { ok: false }
+        : { connected: true },
+    );
+    fireEvent.click(screen.getByText("Generar código"));
+    expect(await screen.findByText("No se pudo. Probá de nuevo.")).toBeTruthy();
+    works = true;
+    fireEvent.click(screen.getByText("Generar código"));
+    expect((await screen.findByLabelText("Código para Claude")).getAttribute("type")).toBe(
+      "password",
+    );
+    fireEvent.click(screen.getByText("Copiar código"));
+    expect(await screen.findByText("Código copiado")).toBeTruthy();
+    expect(writeText).toHaveBeenCalledWith("cc_tok");
+    fireEvent.click(screen.getByText("Desconectar a Claude"));
+    expect(await screen.findByText("Claude desconectado")).toBeTruthy();
+    expect(screen.queryByLabelText("Código para Claude")).toBeNull();
+  });
+});
+
 describe("syllabus import", () => {
   it("previews what Gemini read and creates only what is kept", async () => {
     await openSettings((name) =>

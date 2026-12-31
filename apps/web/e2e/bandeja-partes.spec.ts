@@ -32,6 +32,7 @@ test.describe("Bandeja: «Hecho» pregunta las partes", () => {
     await anotar(page).click();
     await expect(toast(page)).toContainText("Anotado como hecho.");
     await expect.poll(() => faltan(page)).not.toEqual(antes);
+    await pasaElDobleToque(page);
     await undo(page);
     await expect(hechos(page)).toHaveCount(2);
     expect(await faltan(page)).toEqual(antes);

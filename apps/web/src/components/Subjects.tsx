@@ -6,7 +6,7 @@ import { useFreshSave } from "../freshSave.js";
 import { isBlank, NAME_MAX, stripInvisible } from "../limits.js";
 import { nextColor, PALETTE, type PlanVersion } from "../model.js";
 import { type RemovedActivity, removedWith, useStore } from "../store.js";
-import { sameName, studyOf, subjectsOf } from "../subjects.js";
+import { keptRoutinesOf, sameName, studyOf, subjectsOf } from "../subjects.js";
 import { isTermSubject, pastSubjectIds } from "../subjectTerm.js";
 import {
   clampMinutes,
@@ -142,18 +142,25 @@ const REMOVED_KEY = Symbol("removed activities");
 export function ActivitySettings({
   onOpen,
   openId,
+  routines = false,
 }: {
   onOpen?: (page: PageId) => void;
-  /** A row that starts open (the Bandeja sends you to edit a routine). */
+  /** A row that starts open (the Bandeja sends you to edit one). */
   openId?: string;
+  /**
+   * The rutinas' rows (colour, sessions, preferred hours), shown in «Rutinas»: a rutina is not
+   * a materia, so «Materias» lists only the rest (SPEC §18, «Rutinas aparte»).
+   */
+  routines?: boolean;
 }) {
   const { data, now, dispatch } = useStore();
   const toast = useToast();
-  // A routine left without its silo (old data) is not in «Rutinas» and not here either.
-  const all = data.activities.filter(
-    (a) =>
-      a.kind !== "rutina" ||
-      data.tasks.some((t) => t.activityId === a.id && t.kind === "habit" && t.status === "active"),
+  // A routine left without its silo (old data) is not in «Rutinas» either.
+  const all = data.activities.filter((a) =>
+    routines
+      ? a.kind === "rutina" &&
+        data.tasks.some((t) => t.activityId === a.id && t.kind === "habit" && t.status === "active")
+      : a.kind !== "rutina",
   );
   // Materias with nothing ahead go to «Anteriores» (SPEC §18): out of the list, a tap away.
   const pastIds = pastSubjectIds(data, now);
@@ -201,11 +208,17 @@ export function ActivitySettings({
     dropDrafts(`activity:${activity.id}`);
     for (const t of removed.tasks) dropEditorDraftOf(t.id);
     const all = recent.current.map((r) => r.removed);
-    const silos = removed.tasks.length;
+    // Its rutinas stay as rutinas of their own (SPEC §18, «Rutinas aparte»).
+    const stays = keptRoutinesOf(data, activity.id);
+    const silos = removed.tasks.length - stays.length;
+    const staysText =
+      stays.length === 0
+        ? ""
+        : `. ${stays.map((t) => `«${clipName(t.title, 24)}»`).join(", ")} ${stays.length === 1 ? "sigue como rutina" : "siguen como rutinas"}`;
     toast.show(
       all.length > 1
         ? `${all.length} eliminadas: ${all.map((r) => clipName(r.activity.name, 24)).join(", ")}`
-        : `${clipName(activity.name)} eliminada${silos ? `, con ${silos === 1 ? "su silo" : `sus ${silos} silos`}` : ""}`,
+        : `${clipName(activity.name)} eliminada${silos ? `, con ${silos === 1 ? "su silo" : `sus ${silos} silos`}` : ""}${staysText}`,
       {
         replaces: REMOVED_KEY,
         undo: () => {
@@ -222,17 +235,17 @@ export function ActivitySettings({
       },
     );
   };
-  return (
-    <Section>
-      <p className="meta">Cada una tiene su color en la semana y en los silos.</p>
-      {subjects.length === 0 && (
+  const rows = (
+    <>
+      {!routines && <p className="meta">Cada una tiene su color en la semana y en los silos.</p>}
+      {!routines && subjects.length === 0 && (
         <p className="meta" id="subjects-empty" tabIndex={-1}>
           {past.length > 0
             ? "No tenés materias de este cuatrimestre. Las de antes están en «Ver anteriores»; las nuevas se crean en «Inicio de cuatrimestre»."
-            : "No tenés materias ni rutinas. Las materias se crean en «Inicio de cuatrimestre» y las rutinas en «Rutinas»."}
+            : "No tenés materias. Se crean en «Inicio de cuatrimestre»."}
         </p>
       )}
-      {subjects.length === 0 && onOpen && (
+      {!routines && subjects.length === 0 && onOpen && (
         <Actions>
           <button
             type="button"
@@ -242,15 +255,6 @@ export function ActivitySettings({
             }}
           >
             Ir a Inicio de cuatrimestre
-          </button>
-          <button
-            type="button"
-            className="btn"
-            onClick={() => {
-              onOpen("routines");
-            }}
-          >
-            Ir a Rutinas
           </button>
         </Actions>
       )}
@@ -310,8 +314,10 @@ export function ActivitySettings({
           )}
         </>
       )}
-    </Section>
+    </>
   );
+  // Inside «Rutinas» the rows sit in that screen's own card.
+  return routines ? rows : <Section>{rows}</Section>;
 }
 
 function ActivityRow({

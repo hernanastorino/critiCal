@@ -12,6 +12,7 @@ import {
   zonedInstant,
 } from "../engine.js";
 import {
+  clipName,
   dayAndTime,
   dayRange,
   hhmmToMinutes,
@@ -20,17 +21,19 @@ import {
   time,
   weekdayShort,
 } from "../format.js";
-import { routineWeekText } from "../friendly.js";
+import { RELEASED_TOAST, routineWeekText } from "../friendly.js";
 import { importToUndo, takeBackImport, undoImportExtras } from "../importUndo.js";
 import { lanes } from "../lanes.js";
 import { deadlineMaxYear } from "../limits.js";
 import type { AppData, AppEvent, PlanVersion } from "../model.js";
 import { type MoveBounds, moveBounds, moveRefusal, pinRefusal } from "../moveBounds.js";
 import {
+  eventsUnder,
   isPinned,
   MEAL_NAMES,
   mealOutOfOrder,
   mealOverPin,
+  mealsDuring,
   mealTimes,
   onFixedOrTrip,
   pinId,
@@ -134,6 +137,10 @@ const PAST_SAID = "Eso ya pasó.";
 const UNDERWAY_SAID = "Ahí está lo que estás haciendo ahora.";
 export const MEAL_ORDER_SAID = "Va antes o después de otra comida: la comida vuelve a su lugar";
 
+/** A meal of `length` minutes goes whole between waking up and bedtime. */
+const awakeSaid = ({ wake, bed }: { wake: number; bed: number }, length: number) =>
+  `Elegí una hora entre las ${minutesToHhmm(wake)} y las ${minutesToHhmm(bed - length)}, cuando estás despierto.`;
+
 /** Hold this long on a block to start dragging it outside edit mode. */
 const LONG_PRESS_MS = 400;
 /** How long the replan button shows its tick. */
@@ -177,7 +184,7 @@ function changedWeek(
   // Meal choices: those only in one of the two lists (by what they say).
   if (v.mealChoices) {
     const key = (c: (typeof now.meals)[number]) =>
-      `${c.date}|${c.kind}|${c.skip ?? ""}|${c.start ?? ""}`;
+      [c.date, c.kind, c.skip, c.start, c.during?.start].join("|");
     const [a, b] = [new Set(v.mealChoices.map(key)), new Set(now.meals.map(key))];
     for (const c of v.mealChoices) if (!b.has(key(c))) days.push(c.date);
     for (const c of now.meals) if (!a.has(key(c))) days.push(c.date);
@@ -278,7 +285,16 @@ export function Week({
   const [replanned, setReplanned] = useState(false);
   const [editing, setEditing] = useState(false);
   useEditEscape(editing, () => setEditing(false));
+  /** The block just moved or pinned, which has a new id: it takes the focus once it is drawn. */
   const [focusId, setFocusId] = useState<string | null>(null);
+  const toFocus = useRef<HTMLButtonElement>(null);
+  // In an effect and not as it is drawn: until then the bubble that pinned it still covers it.
+  // Once: kept, it would pull the focus back on every render (the clock ticks each minute).
+  useEffect(() => {
+    if (!toFocus.current) return;
+    toFocus.current.focus();
+    setFocusId(null);
+  });
   const [drag, setDrag] = useState<Drag | null>(null);
   const dragRef = useRef<Drag | null>(null);
   useLayoutEffect(() => {
@@ -1454,7 +1470,8 @@ export function Week({
                                   (m.at.start - zonedInstant(tz, m.date, 0)) / MINUTE + step * slot;
                                 if (m.date === today && minute < passedUntil(today))
                                   return refuse(PAST_SAID);
-                                if (minute < earliest || minute > latest) return;
+                                if (minute < earliest || minute > latest)
+                                  return refuse(awakeSaid(wakingDay(data, now, m.date), length));
                                 if (mealOutOfOrder(data, now, m.date, m.kind, minute, length))
                                   return refuse(MEAL_ORDER_SAID);
                                 dispatch({
@@ -1551,17 +1568,7 @@ export function Week({
                             : undefined
                       }
                       onPointerLeave={editing && !future ? endPastPress : undefined}
-                      // Once, right after a keyboard move: kept, it would pull focus back on
-                      // every render (the clock ticks each minute).
-                      ref={
-                        b.id === focusId
-                          ? (el) => {
-                              if (!el) return;
-                              el.focus();
-                              setFocusId(null);
-                            }
-                          : undefined
-                      }
+                      ref={b.id === focusId ? toFocus : undefined}
                       onKeyDown={
                         editing && !future
                           ? (e) => {
@@ -1708,10 +1715,12 @@ export function Week({
 
       {bubble && (
         <>
+          {/* For taps and VoiceOver, which has no other way out; the keyboard has Escape. */}
           <button
             type="button"
             className="scrim"
             aria-label="Cerrar"
+            tabIndex={-1}
             onClick={() => setBubble(null)}
           />
           <BubbleCard
@@ -1724,7 +1733,7 @@ export function Week({
             onRelease={(blockId) => {
               dispatch({ type: "unpin", blockId });
               setBubble(null);
-              flash("Soltado · el plan lo reacomodó");
+              flash(RELEASED_TOAST);
             }}
             onPin={(block) => {
               setBubble(null);
@@ -1750,6 +1759,7 @@ export function Week({
             type="button"
             className="scrim"
             aria-label="Cerrar"
+            tabIndex={-1}
             onClick={() => setMealBubble(null)}
           />
           <MealCard
@@ -1927,6 +1937,7 @@ function BubbleCard({
           <p className="more">Abrir evento ›</p>
         </button>
         <PlaceClash event={item.event} />
+        <EventMeals event={item.event} />
         <EventTrip event={item.event} />
       </BubbleDialog>
     );
@@ -2025,6 +2036,48 @@ function BubbleCard({
   );
 }
 
+/** Meal names by kind, read without a computed key. */
+const MEAL_LABELS = new Map(Object.entries(MEAL_NAMES));
+
+/**
+ * The meals eaten during this event (not drawn while an event is at their time), each
+ * with a way to show it again.
+ */
+function EventMeals({ event }: { event: AppEvent }) {
+  const { data, now, dispatch } = useStore();
+  const meals = mealsDuring(data, event).filter((m) => m.at.end > now);
+  if (meals.length === 0) return null;
+  return (
+    <div>
+      {meals.map((m) => {
+        const name = MEAL_LABELS.get(m.kind) ?? "Comida";
+        const her = m.kind === "cena" || m.kind === "merienda";
+        return (
+          <div key={`${m.date}-${m.kind}`} className="bubble-pin">
+            <span>{name} durante este evento</span>
+            <button
+              type="button"
+              className="btn small"
+              aria-label={`Volver a mostrar ${name.toLowerCase()}`}
+              onClick={() => {
+                dispatch({
+                  type: "mealChoice",
+                  date: m.date,
+                  kind: m.kind,
+                  ...(m.start !== undefined ? { start: m.start } : {}),
+                  label: `volver a mostrar ${name.toLowerCase()}`,
+                });
+              }}
+            >
+              {her ? "Mostrarla" : "Mostrarlo"}
+            </button>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 /** The blocks of a day by start time, so a screen reader reads them in the order of the day. */
 function inReadingOrder(groups: (React.ReactElement | null)[][]) {
   return groups
@@ -2119,17 +2172,26 @@ function MealCard({
     return m < wake && m + 1440 + length <= bed ? m + 1440 : m;
   };
   const [moveError, setMoveError] = useState<string | null>(null);
+  // The events at its time: it can be eaten during them, and then it is not drawn.
+  const under = eventsUnder(data, meal.at);
+  const underName =
+    under.length === 1 ? `«${clipName(under.at(0)?.title ?? "", 24)}»` : "esos eventos";
   const today = meal.date === localParts(tz, now).date;
   const dayWord = today ? "Hoy" : `El ${weekdayShort(tz, meal.at.start)}`;
-  const choose = (choice: { start?: number; skip?: boolean }, said: string) => {
+  const choose = (
+    choice: { start?: number; skip?: boolean; during?: { start: number; end: number } },
+    said: string,
+  ) => {
     if (!kind) return;
     const before = data.mealChoices?.find((c) => c.date === meal.date && c.kind === kind);
-    // Skipping a meal that was moved keeps its time, to come back to it.
+    // Skipping a meal that was moved, or eating it during an event, keeps its time, to
+    // come back to it.
+    const kept = choice.skip || choice.during ? before?.start : undefined;
     dispatch({
       type: "mealChoice",
       date: meal.date,
       kind,
-      ...(choice.skip && before?.start !== undefined ? { start: before.start } : {}),
+      ...(kept !== undefined ? { start: kept } : {}),
       ...choice,
     });
     onClose();
@@ -2199,9 +2261,7 @@ function MealCard({
                 // The same time is no move.
                 if (zonedInstant(tz, meal.date, start) === meal.at.start) return onClose();
                 if (start < wake || start + length > bed) {
-                  setMoveError(
-                    `Elegí una hora entre las ${minutesToHhmm(wake)} y las ${minutesToHhmm(bed - length)}, cuando estás despierto.`,
-                  );
+                  setMoveError(awakeSaid({ wake, bed }, length));
                   return;
                 }
                 if (mealOutOfOrder(data, now, meal.date, kind, start, length)) {
@@ -2249,6 +2309,23 @@ function MealCard({
               >
                 {dayWord} no {name.toLowerCase()}
               </button>
+              {under.length > 0 && (
+                <button
+                  type="button"
+                  className="btn small"
+                  aria-label={`${name} durante ${underName}`}
+                  onClick={() => {
+                    const midnight = zonedInstant(tz, meal.date, 0);
+                    const minute = (t: number) => Math.round((t - midnight) / MINUTE);
+                    choose(
+                      { during: { start: minute(meal.at.start), end: minute(meal.at.end) } },
+                      `${name} durante ${underName} · vuelve si ese rato queda libre`,
+                    );
+                  }}
+                >
+                  Durante {underName}
+                </button>
+              )}
               {meal.chosen && (
                 <button
                   type="button"

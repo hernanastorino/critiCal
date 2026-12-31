@@ -93,7 +93,58 @@ function authDown(error: { name?: string; status?: number }): boolean {
   );
 }
 
-const options = { auth: { persistSession: false, autoRefreshToken: false } };
+/** The start of an HTML page's title, to say which page answered in place of the API. */
+function pageTitle(body: string): string {
+  const m = /<title[^>]*>([^<]*)<\/title>/i.exec(body);
+  return (m?.[1] ?? body.slice(0, 60)).replace(/\s+/g, " ").trim().slice(0, 80);
+}
+
+/**
+ * Supabase answers through a proxy that can send back a web page (a Cloudflare error, a
+ * block, a rate limit) instead of the API's JSON. supabase-js then reports only «Unexpected
+ * token '<'» and loses the status. This turns such an answer into the JSON the clients
+ * expect, with the same status, so the error says what answered (status, path, page title)
+ * and a 429 or a 5xx is treated as the service being down, not as a bad link or token.
+ */
+export function readableFetch(inner: typeof fetch = fetch): typeof fetch {
+  return async (input, init) => {
+    const res = await inner(input, init);
+    if (res.ok || (res.headers.get("content-type") ?? "").includes("json")) return res;
+    const body = await res.text().catch(() => "");
+    const retry = res.headers.get("retry-after");
+    const message = whatAnswered(res, pathOf(input), body);
+    const headers = new Headers({ "Content-Type": "application/json" });
+    if (retry) headers.set("Retry-After", retry);
+    return new Response(JSON.stringify({ error_code: NOT_JSON, code: NOT_JSON, message }), {
+      status: res.status,
+      statusText: res.statusText,
+      headers,
+    });
+  };
+}
+
+function pathOf(input: Parameters<typeof fetch>[0]): string {
+  const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+  return new URL(url).pathname;
+}
+
+/** «429 de /auth/v1/verify (text/html): Too Many Requests, reintentar en 30 s». */
+function whatAnswered(res: Response, path: string, body: string): string {
+  const sent = res.headers.get("content-type")?.split(";")[0]?.trim() ?? "";
+  const type = sent === "" ? "sin tipo" : sent;
+  const title = pageTitle(body);
+  const retry = res.headers.get("retry-after");
+  const wait = retry ? `, reintentar en ${retry} s` : "";
+  return `${res.status} de ${path} (${type}): ${title === "" ? "vacío" : title}${wait}`;
+}
+
+/** The code of an answer that came back as a web page instead of JSON. */
+export const NOT_JSON = "non_json_response";
+
+const options = {
+  auth: { persistSession: false, autoRefreshToken: false },
+  global: { fetch: readableFetch() },
+};
 
 /** Service role; callers must check `missing(env)` first. */
 export function adminClient(env: Env): SupabaseClient {
@@ -103,7 +154,7 @@ export function adminClient(env: Env): SupabaseClient {
 function userClient(env: Env, token: string): SupabaseClient {
   return createClient(env.url as string, env.publishable as string, {
     ...options,
-    global: { headers: { Authorization: `Bearer ${token}` } },
+    global: { ...options.global, headers: { Authorization: `Bearer ${token}` } },
   });
 }
 
@@ -116,24 +167,21 @@ export function missing(env: Env, needs: (keyof Env)[] = []): (keyof Env)[] {
  * Acts as a user without their request (webhooks, cron), so RLS and column defaults
  * (`user_id = auth.uid()`) apply exactly as when the app calls: a one-time sign-in
  * link is minted and redeemed server-side for a short-lived session.
+ *
+ * Supabase keeps one sign-in link per user: a link minted for the same user while ours
+ * is on its way (the cron, the other widget, the MCP) replaces it, and ours answers
+ * `otp_expired`. That is a race, not a bad link, so a fresh link is minted after a short,
+ * random wait, a few times. A sign-in service that is down or limiting us (a 429, a 5xx,
+ * a web page instead of JSON) gets one more try after a longer wait, and then
+ * `SignInUnavailable`: more links in a row would only add to the limit.
  */
-export async function actAs(env: Env, uid: string): Promise<Caller> {
+export async function actAs(env: Env, uid: string, wait = pause): Promise<Caller> {
   const admin = adminClient(env);
   const { data: found, error: lookup } = await admin.auth.admin.getUserById(uid);
   const email = found?.user?.email;
   if (lookup || !email) throw lookup ?? new Error("user_without_email");
-  const { data: link, error: linkError } = await admin.auth.admin.generateLink({
-    type: "magiclink",
-    email,
-  });
-  if (linkError) throw linkError;
   const anon = createClient(env.url as string, env.publishable as string, options);
-  const { data, error } = await anon.auth.verifyOtp({
-    type: "email",
-    token_hash: link.properties.hashed_token,
-  });
-  if (error || !data.session) throw error ?? new Error("no_session");
-  const jwt = data.session.access_token;
+  const jwt = await signIn(admin, anon, email, wait);
   return {
     uid,
     user: userClient(env, jwt),
@@ -143,6 +191,72 @@ export async function actAs(env: Env, uid: string): Promise<Caller> {
       await admin.auth.admin.signOut(jwt, "local");
     },
   };
+}
+
+/** The sign-in service did not answer as it should; the same goes for every user now. */
+export class SignInUnavailable extends Error {
+  override name = "SignInUnavailable";
+  constructor(cause: unknown) {
+    const why = (cause as { message?: unknown } | null)?.message;
+    super(`Supabase no deja iniciar sesión: ${typeof why === "string" ? why : String(cause)}`, {
+      cause,
+    });
+  }
+}
+
+/** Mints a sign-in link and redeems it; a lost race mints a new one (see `actAs`). */
+async function signIn(
+  admin: SupabaseClient,
+  anon: SupabaseClient,
+  email: string,
+  wait: typeof pause,
+  attempt = 1,
+  downs = 0,
+): Promise<string> {
+  const { data: link, error: linkError } = await admin.auth.admin.generateLink({
+    type: "magiclink",
+    email,
+  });
+  if (linkError) throw serviceDown(linkError) ? new SignInUnavailable(linkError) : linkError;
+  const { data, error } = await anon.auth.verifyOtp({
+    type: "email",
+    token_hash: link.properties.hashed_token,
+  });
+  if (error && serviceDown(error)) {
+    if (downs + 1 >= DOWN_ATTEMPTS || attempt >= SIGN_IN_ATTEMPTS) {
+      throw new SignInUnavailable(error);
+    }
+    await wait(retryAfter(error) ?? DOWN_WAIT);
+    return signIn(admin, anon, email, wait, attempt + 1, downs + 1);
+  }
+  if (error && attempt < SIGN_IN_ATTEMPTS && error.code === "otp_expired") {
+    await wait(attempt * 150 + Math.random() * 250);
+    return signIn(admin, anon, email, wait, attempt + 1, downs);
+  }
+  if (error || !data.session) throw error ?? new Error("no_session");
+  return data.session.access_token;
+}
+
+/** Tries of `actAs` before giving up: each one mints and redeems a new link. */
+export const SIGN_IN_ATTEMPTS = 4;
+/** Tries while the sign-in service is down or limiting us. */
+export const DOWN_ATTEMPTS = 2;
+/** Wait before trying a service that is down again, unless it says how long. */
+export const DOWN_WAIT = 2000;
+/** The longest `Retry-After` waited for inside one request. */
+const MAX_WAIT = 5000;
+
+const pause = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
+
+/** The sign-in service is down, limiting us, or answered with something that is not its API. */
+function serviceDown(error: { name?: string; status?: number; code?: string }): boolean {
+  return error.code === NOT_JSON || error.name === "AuthUnknownError" || authDown(error);
+}
+
+/** The wait a 429 asks for, when it says one, up to `MAX_WAIT`. */
+function retryAfter(error: { message?: string }): number | undefined {
+  const s = /reintentar en (\d+) s/.exec(error.message ?? "")?.[1];
+  return s ? Math.min(Number(s) * 1000, MAX_WAIT) : undefined;
 }
 
 export async function readBody(req: Request): Promise<Record<string, unknown>> {
@@ -156,8 +270,44 @@ export async function readBody(req: Request): Promise<Record<string, unknown>> {
 }
 
 export async function timeZoneOf(user: SupabaseClient): Promise<string> {
-  const { data } = await user.from("settings").select("data").maybeSingle();
+  const { data, error } = await user.from("settings").select("data").maybeSingle();
+  // Unreadable is not «no zone set»: assuming one would write all-day events at the wrong time.
+  if (error) throw error;
   return (data?.data as { timezone?: string } | null)?.timezone ?? "America/Montevideo";
+}
+
+/** The most rows the database answers with at a time. */
+const PAGE = 1000;
+
+export interface StoredEvent {
+  external_id: string;
+  calendar_id: string | null;
+}
+
+/** Every stored event of `source` that starts from `from` to `to`, a page at a time. */
+export async function storedEvents(
+  user: SupabaseClient,
+  source: string,
+  from: Date,
+  to: Date,
+): Promise<StoredEvent[]> {
+  const rows: StoredEvent[] = [];
+  let full = true;
+  while (full) {
+    const { data, error } = await user
+      .from("calendar_events")
+      .select("external_id, calendar_id")
+      .eq("source", source)
+      .gte("start_at", from.toISOString())
+      .lte("start_at", to.toISOString())
+      .order("external_id")
+      .range(rows.length, rows.length + PAGE - 1);
+    if (error) throw error;
+    const page = data as StoredEvent[];
+    rows.push(...page);
+    full = page.length === PAGE;
+  }
+  return rows;
 }
 
 /** Deletes rows by external id in batches (one huge `in (...)` overflows the URL and fails). */
@@ -174,6 +324,26 @@ export async function deleteByExternalId(
       .in("external_id", ids.slice(i, i + 100));
     if (error) throw error;
   }
+}
+
+/**
+ * After a sync: true when the connection was taken away while it ran, and then what it
+ * imported goes too. Disconnecting forgets the secret first and the data after, so either
+ * this sees the secret gone or that deletes what was written here.
+ */
+export async function forgetIfDisconnected(
+  { uid, user, admin }: Caller,
+  source: "google" | "icloud",
+): Promise<boolean> {
+  const secret = await admin.rpc("get_oauth_token", { p_user: uid, p_provider: source });
+  if (secret.error) throw secret.error;
+  if (typeof secret.data === "string") return false;
+  await pruneCalendars(user, source, []);
+  if (source === "google") {
+    const channels = await admin.from("google_channels").delete().eq("user_id", uid);
+    if (channels.error) throw channels.error;
+  }
+  return true;
 }
 
 /** Forgets calendars (and their events) that the source no longer lists. */

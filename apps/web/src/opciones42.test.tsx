@@ -6,7 +6,7 @@ import { DEMO_KIND_KEY } from "./demoPruebas.js";
 import { zonedInstant } from "./engine.js";
 import { hours } from "./format.js";
 import type { AppData } from "./model.js";
-import { applyOption, decisions, doneMinutes, refreshPlan } from "./planning.js";
+import { applyOption, decisions, doneMinutes, progress, refreshPlan } from "./planning.js";
 import { applySheet, openSheet } from "./repartir.js";
 import { loadDemo, reducer } from "./store.js";
 
@@ -60,7 +60,12 @@ describe.each(["pruebas", "demo"] as const)("opciones desde la hoja: demo %s", (
         // The sheet leaves the figures the option leaves.
         const kept = (d: AppData) => d.tasks.find((t) => t.id === task.id);
         expect(kept(viaSheet)?.minMinutes).toBe(kept(direct)?.minMinutes);
-        expect(kept(viaSheet)?.estimateMinutes).toBe(kept(direct)?.estimateMinutes);
+        // What the plan reserves for it is the same: with temas that add up to less than the
+        // estimate, the sheet opens on their sum (see `openSheet`), so the estimate it saves
+        // can be lower while the time left, the lesser of both, is not.
+        const left = (d: AppData) => progress(d, now).find((p) => p.task.id === task.id);
+        expect(left(viaSheet)?.remainingMinutes).toBe(left(direct)?.remainingMinutes);
+        expect(left(viaSheet)?.minRemainingMinutes).toBe(left(direct)?.minRemainingMinutes);
         // What it promised for its own task: its minimum is covered.
         if (o.kind === "lower-minimum" || o.kind === "minimum-viable")
           expect(lacks(viaSheet, now)).not.toContain(task.id);

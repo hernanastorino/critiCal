@@ -24,6 +24,7 @@ import { useStore } from "../store.js";
 import { pastSubjectIds } from "../subjectTerm.js";
 import { ATTRIBUTION } from "../transit.js";
 import { Account } from "./Account.js";
+import { AgentSetup } from "./AgentSetup.js";
 import { Appearance, useUi } from "./Appearance.js";
 import { Archived } from "./Archived.js";
 import { Backup } from "./Backup.js";
@@ -66,6 +67,7 @@ export type PageId =
   | "calendars"
   | "notifications"
   | "widget"
+  | "agent"
   | "ai"
   | "invites"
   | "backup"
@@ -103,6 +105,7 @@ const KEYWORDS: Record<PageId, string> = {
   calendars:
     "calendarios google icloud apple sincronizar reconectar id contrasena especifica de app ocupado",
   notifications: "notificaciones avisos recordatorio push hora planificacion semanal domingo",
+  agent: "claude ia asistente mcp código token conectar temas estudio",
   widget: "widget scriptable silos pantalla de inicio script",
   ai: "ia gemini clave google ai studio",
   invites: "invitaciones invitar email amigos acceso",
@@ -593,6 +596,7 @@ export function Settings({
           icon: I.grid,
           content: <WidgetSetup />,
         },
+        !!sync && { id: "agent", title: "Claude", icon: I.book, content: <AgentSetup /> },
         !!sync && { id: "ai", title: "Tu IA (Gemini)", icon: I.spark, content: <GeminiKey /> },
       ],
     },

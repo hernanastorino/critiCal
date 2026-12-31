@@ -108,6 +108,7 @@ export interface AppTask {
   /**
    * Set with endedAt when the import dropped it (its event stopped being an evaluation).
    * Still equal to endedAt: the user has not touched it since, so it may come back.
+   * On an active task: the user recovered it, so it stays even without its event.
    */
   autoDroppedAt?: number;
   /**
@@ -285,7 +286,7 @@ export interface AppData {
   movedEvents?: { eventId: string; from: number; start: number; end: number }[];
   /** Upcoming tentative events last seen, to notice one that falls through. */
   tentativeSeen?: { id: string; title: string; start: number; end: number }[];
-  /** A plan B was turned down: today's blocks stay as they are until then (end of day). */
+  /** A plan B or a rearrangement was turned down: today's blocks stay as they are until then (end of day). */
   tentativeHoldUntil?: number;
   /** What the plan looked like before each reorganization, newest last (up to 20). */
   planHistory?: PlanVersion[];
@@ -302,6 +303,11 @@ export interface AppData {
    * decides again.
    */
   subjectChoices?: SubjectChoice[];
+  /**
+   * Rutinas that came out of a materia they used to hang from (SPEC §18, «Rutinas aparte»):
+   * the Bandeja asks once whether that materia can go. Answered, the entry goes.
+   */
+  routineSplits?: RoutineSplit[];
   /**
    * The saved bus routes (SPEC §15) as a backup file carries them (SPEC §18.20). They live
    * in their own table: the store never holds them, only the file and the import do.
@@ -439,6 +445,16 @@ export function pruneApplied(
   });
 }
 
+/** `wanted` when it is one of the palette and no activity has it; otherwise `nextColor`. */
+export function freeColor(activities: readonly { color: string }[], wanted?: string): string {
+  const used = new Set(activities.map((a) => a.color.toLowerCase()));
+  const ok =
+    !!wanted &&
+    PALETTE.some((c) => c.toLowerCase() === wanted.toLowerCase()) &&
+    !used.has(wanted.toLowerCase());
+  return ok && wanted ? wanted : nextColor(activities);
+}
+
 /** First palette colour no activity uses yet, so every subject looks different. */
 export function nextColor(activities: readonly { color: string }[]): string {
   const used = new Set(activities.map((a) => a.color.toLowerCase()));
@@ -473,6 +489,12 @@ export function stableId(seed: string): string {
     .join("");
   // Version 8 ("custom") and RFC 4122 variant bits, so it is a valid UUID.
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-8${hex.slice(13, 16)}-${((Number.parseInt(hex[16] ?? "0", 16) & 3) | 8).toString(16)}${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+}
+
+/** A rutina (`routine`) taken out of the materia it hung from (`from`), both activity ids. */
+export interface RoutineSplit {
+  routine: string;
+  from: string;
 }
 
 export function newId(): string {
@@ -545,6 +567,8 @@ export interface PlanVersion {
   decision?: string;
   /** An answer or edit: undoing it puts back only the entries it changed (`Snapshot`). */
   edit?: { snap: Snapshot };
+  /** The materia each block had, by block id, when the change gave them another («Juntar»). */
+  owners?: Record<string, string>;
   /**
    * The plan's inputs right after the change: an input is put back only while it still
    * stands as the change left it, so what was decided elsewhere since is never undone.
@@ -572,10 +596,14 @@ export interface RemovedActivity {
   /** Where it was in the list, to go back to the same place. */
   index: number;
   tasks: AppTask[];
+  /** Where each of `tasks` was in the list; versions from before this was kept do not have it. */
+  taskIndexes?: number[];
   checkIns: AppData["checkIns"];
   pins: NonNullable<AppData["pins"]>;
   /** Its blocks in the plan; versions from before this was kept do not have them. */
   blocks?: PlanBlock[];
+  /** What the Bandeja still asked about it as the materia of a rutina that came out of it. */
+  splits?: RoutineSplit[];
 }
 
 /**

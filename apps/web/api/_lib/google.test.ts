@@ -129,6 +129,30 @@ describe("google helpers", () => {
     expect(d.update).toEqual([{ ...block("keep"), google_event_id: "g1" }]);
     expect(d.remove).toEqual(["g2"]);
   });
+
+  it("keeps one event per block when two syncs created it at once, the same in any order", () => {
+    const block = {
+      id: "b",
+      task_id: "t",
+      start_at: "s",
+      end_at: "e",
+      level: "ok",
+      google_event_id: "g9",
+    };
+    const twin = (id: string) => ({
+      id,
+      extendedProperties: { private: { criticalBlock: "b" } },
+    });
+    for (const existing of [
+      [twin("g1"), twin("g9"), twin("g5")],
+      [twin("g9"), twin("g5"), twin("g1")],
+    ]) {
+      const d = diffPlan([block], existing);
+      expect(d.create).toEqual([]);
+      expect(d.update.map((b) => b.google_event_id)).toEqual(["g1"]);
+      expect(d.remove).toEqual(["g5", "g9"]);
+    }
+  });
 });
 
 describe("plan events and Google's API", () => {

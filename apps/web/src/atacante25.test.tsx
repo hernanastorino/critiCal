@@ -66,15 +66,15 @@ describe("Lugares: largo de dirección y alias", () => {
     expect(screen.queryByLabelText(/^Nombre/)).toBeNull();
   });
 
-  it("el importador rechaza una dirección de más de 300 caracteres", () => {
+  it("el importador rechaza una dirección de más de 200 caracteres, el tope de la base", () => {
     const d: AppData = {
       ...demoData(NOW),
-      places: [{ id: "p1", name: "Facu", aliases: [], address: "x".repeat(301) }],
+      places: [{ id: "p1", name: "Facu", aliases: [], address: "x".repeat(201) }],
     };
     expect(errorOf(roundTrip(d))).toMatch(/dirección/);
     const ok = {
       ...d,
-      places: [{ id: "p1", name: "Facu", aliases: [], address: "x".repeat(300) }],
+      places: [{ id: "p1", name: "Facu", aliases: [], address: "x".repeat(200) }],
     };
     expect(errorOf(roundTrip(ok))).toBe("");
   });

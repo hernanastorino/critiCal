@@ -155,6 +155,10 @@ async function saveRefused(
   return { refused: refused.length, others: otherRows(writes, refused, tasks) > 0, stuck };
 }
 
+/** `data` with the weeks of history that came in after `mark`. */
+const withArrived = (data: AppData, weeks: readonly Chunk[], mark: number): AppData =>
+  weeks.slice(mark).reduce(mergeChunk, data);
+
 const nothing = (w: Writes) => !w.upserts.length && !w.inserts.length && !w.deletes.length;
 
 /** Signed-in app: loads from Supabase, writes every change back, syncs calendars. */
@@ -193,6 +197,8 @@ export function Connected({
   const replace = useRef<((d: AppData) => void) | null>(null);
   // The history beyond the first weeks, coming in week by week; null once all of it is here.
   const progressive = useRef<Progressive | null>(null);
+  // The weeks that came in, in order: a copy worked out from an older one adds the later ones.
+  const arrived = useRef<Chunk[]>([]);
   // While true this device holds only part of the history: that is not worth keeping as its copy.
   const partial = useRef(false);
   // The server's clock when `stored` was last known to be up to date; null: the next reload loads everything.
@@ -232,6 +238,7 @@ export function Connected({
         apply: (chunk) => {
           // Both copies get the rows in one go, so the difference between them never
           // shows a week that has not come yet as deleted.
+          arrived.current.push(chunk);
           if (stored.current) stored.current = mergeChunk(stored.current, chunk);
           if (latest.current) latest.current = mergeChunk(latest.current, chunk);
           pour.current?.(chunk);
@@ -341,17 +348,21 @@ export function Connected({
     };
   }, []);
   const pushTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  /** Shows what the database holds, unless this device changed something in the meantime. */
-  const restoreFromServer = useCallback(async () => {
+  /**
+   * Shows what the database holds; false if this device changed something in the meantime
+   * (that has to be written first). If the network fails, the next sync shows it.
+   */
+  const restoreFromServer = useCallback(async (): Promise<boolean> => {
     const before = changes.current;
     const fresh = owned(await loadData(client));
-    if (changes.current !== before || !stored.current || !latest.current) return;
-    if (!nothing(diffData(stored.current, latest.current))) return;
+    if (!stored.current || !latest.current) return true;
+    if (changes.current !== before) return false;
     endLoad();
     stored.current = fresh;
     latest.current = fresh;
     replace.current?.(fresh);
     if (alive.current) void keep(uid, fresh, fresh);
+    return true;
   }, [client, uid, owned, endLoad, keep]);
   /** Writes what is pending; true once the database has everything this device has. */
   const flush = useCallback(
@@ -367,6 +378,8 @@ export function Connected({
         let wrote = false;
         let rebased = false;
         let rejected = 0;
+        // The screen still shows what the database refused.
+        let refusedShown = false;
         let others = false;
         let stuck = false;
         try {
@@ -377,7 +390,14 @@ export function Connected({
             // is not a save (and must not release the unsaved hold).
             if (stored.current === null) return false;
             const writes = diffData(stored.current, target);
-            if (nothing(writes)) break;
+            const mark = arrived.current.length;
+            if (nothing(writes)) {
+              // What the database refused goes back to how it was on screen (SPEC §14):
+              // everything it took is saved, so its copy is exactly what this device should
+              // show. An edit made while reading it is written too, and then read again.
+              if (!refusedShown || (await restoreFromServer().catch(() => true))) break;
+              continue;
+            }
             try {
               await applyWrites(client, writes);
             } catch (e) {
@@ -404,20 +424,15 @@ export function Connected({
               if (!isPermanent(e)) throw e;
               const r = await saveRefused(client, stored.current, target, writes, e);
               rejected += r.refused;
+              refusedShown = true;
               others ||= r.others;
               stuck ||= r.stuck;
             }
-            stored.current = target;
+            stored.current = withArrived(target, arrived.current, mark);
             wrote = true;
-            if (alive.current && !partial.current) void keep(uid, latest.current ?? target, target);
+            if (alive.current && !partial.current)
+              void keep(uid, latest.current ?? target, stored.current);
           }
-          // What the database refused goes back to how it was on screen (SPEC §14): everything
-          // it took is saved, so its copy is exactly what this device should show. An edit
-          // made while reading it is kept, and the next sync brings the rest back.
-          if (rejected > 0)
-            await restoreFromServer().catch(() => {
-              // The network failed: the next sync shows the database's copy.
-            });
           setStatus((s) => (s.pending || s.offline ? { ...s, pending: false, offline: false } : s));
           hold("unsaved", false);
           if (rejected > 0)
@@ -543,6 +558,7 @@ export function Connected({
         syncedAt={syncedAt}
         latest={latest}
         changes={changes}
+        arrived={arrived}
         owned={owned}
       >
         <SaveRefused
@@ -624,6 +640,7 @@ function SyncProvider({
   syncedAt,
   latest,
   changes,
+  arrived,
   owned,
   children,
 }: {
@@ -645,6 +662,7 @@ function SyncProvider({
   syncedAt: React.MutableRefObject<number | null>;
   latest: React.MutableRefObject<AppData | null>;
   changes: React.MutableRefObject<number>;
+  arrived: React.RefObject<Chunk[]>;
   owned: (d: AppData) => AppData;
   children: React.ReactNode;
 }) {
@@ -690,16 +708,33 @@ function SyncProvider({
     // Changes still waiting (offline) must not be overwritten by the server's copy.
     if (!nothing(diffData(stored.current, latest.current))) return;
     const base = stored.current;
+    const mark = arrived.current.length;
     const { data, at, whole } = await loadFresh(client, base, syncedAt.current);
-    const fresh = owned(data);
+    // The weeks of history that came in meanwhile are not in `base`.
+    const fresh = owned(whole ? data : withArrived(data, arrived.current, mark));
     // An edit made while loading is not in `fresh`: keep it; the next sync reloads.
     if (changes.current !== before) return;
     // Only a whole copy makes the weeks still on their way unnecessary.
     if (whole) endLoad();
     syncedAt.current = at ?? syncedAt.current;
     stored.current = fresh;
+    // Together with its baseline: until React shows it, another save or reload would take
+    // the old copy for this device's changes and write it over the new one.
+    latest.current = fresh;
     dispatch({ type: "replace", data: fresh });
-  }, [client, dispatch, flush, stored, latest, changes, owned, setStatus, endLoad, syncedAt]);
+  }, [
+    client,
+    dispatch,
+    flush,
+    stored,
+    latest,
+    changes,
+    arrived,
+    owned,
+    setStatus,
+    endLoad,
+    syncedAt,
+  ]);
   /**
    * One reload at a time (mount, interval, foreground can overlap): an older merge's
    * writes must never land after a newer one set the baseline. Each call waits for

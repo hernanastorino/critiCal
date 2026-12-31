@@ -1,7 +1,9 @@
 // What «Mi semana» checks and shows for the times and minutes typed in it.
-import { isFigure, isWhole } from "./components/fields.js";
 import { awakeProblem } from "./dayLength.js";
+import type { DaySettings, Meal, MealKind } from "./engine.js";
+import { clampMinutes, isFigure, isWhole } from "./figures.js";
 import { hhmmToMinutes, minutesToHhmm, parseClock } from "./format.js";
+import { mealsOf } from "./planning.js";
 
 export interface WeekFormValues {
   wake: string;
@@ -135,14 +137,19 @@ function freeProblems(form: WeekFormValues): WeekProblem[] {
 }
 
 /** Breakfast, lunch, snack and dinner in that order (the later one never before). */
-function orderProblems(meals: PlacedMeal[], form: WeekFormValues): WeekProblem[] {
+function orderProblems(
+  meals: PlacedMeal[],
+  form: WeekFormValues,
+  asleep: ReadonlySet<string>,
+): WeekProblem[] {
   const wake = hhmmToMinutes(form.wake);
   const at = (m: PlacedMeal) => (m.start < wake ? m.start + 1440 : m.start);
   return meals.flatMap((m, i) => {
     const before = meals[i - 1];
     if (!before || at(m) >= at(before)) return [];
-    // The earlier meal is the one wrong (before waking up: «cae cuando estás dormido»).
-    if (before.start < wake && m.start >= wake) return [];
+    // The earlier meal is the one wrong (before waking up: «cae cuando estás dormido»). One
+    // after midnight and before going to bed is not: the later one is out of order.
+    if (before.start < wake && asleep.has(before.field)) return [];
     return [
       {
         message: `${m.field} (${minutesToHhmm(m.start)}) no puede ir antes que ${before.field.toLowerCase()} (${minutesToHhmm(before.start)}): las comidas van en orden, de desayuno a cena.`,
@@ -165,12 +172,13 @@ function clockProblems(form: WeekFormValues): WeekProblem[] {
       },
     ];
   const meals = placedMeals(form);
-  const asleep = [...asleepProblems(meals, form), ...freeProblems(form)];
+  const inSleep = asleepProblems(meals, form);
+  const asleep = [...inSleep, ...freeProblems(form)];
   // Said after what is about the meals and the free time, which fall asleep first in a day that is not one.
   const tooLong = asleep.length === 0 ? awakeProblem(form.wake, form.bed) : null;
   return [
     ...asleep,
-    ...orderProblems(meals, form),
+    ...orderProblems(meals, form, new Set(inSleep.flatMap((p) => p.fields))),
     ...(tooLong ? [{ message: tooLong, fields: ["Me levanto", "Me acuesto"] }] : []),
   ];
 }
@@ -185,3 +193,57 @@ export const clockText = (v: string) => {
   const m = parseClock(v);
   return m === null ? v : minutesToHhmm(m);
 };
+
+/** The form that edits a day. */
+export function formOf(d: DaySettings) {
+  const meals = mealsOf(d);
+  const [breakfast, lunch, snack, dinner] = (
+    ["desayuno", "almuerzo", "merienda", "cena"] as const
+  ).map((k) => meals.find((m) => m.kind === k));
+  return {
+    wake: minutesToHhmm(d.wake),
+    morning: String(d.morningMinutes ?? 0),
+    breakfast: minutesToHhmm(breakfast?.start ?? d.wake),
+    breakfastMin: String(breakfast ? breakfast.end - breakfast.start : 0),
+    lunch: minutesToHhmm(lunch?.start ?? 780),
+    lunchMin: String(lunch ? lunch.end - lunch.start : 0),
+    snack: minutesToHhmm(snack?.start ?? 1050),
+    snackMin: String(snack ? snack.end - snack.start : 0),
+    dinner: minutesToHhmm(dinner?.start ?? 1260),
+    dinnerMin: String(dinner ? dinner.end - dinner.start : 0),
+    freeFrom: minutesToHhmm(d.freeFrom),
+    bed: minutesToHhmm(d.bed),
+  };
+}
+
+/** The day a form without problems says (see `weekProblems`). */
+export function dayOf(form: WeekFormValues): DaySettings {
+  const wake = hhmmToMinutes(form.wake);
+  const bed = hhmmToMinutes(form.bed);
+  // Going to bed after midnight: what comes after midnight belongs to the same day
+  // (dinner at 00:45 is 24:45, not this morning).
+  const late = (m: number) => (bed < wake && m < wake ? m + 1440 : m);
+  const meal = (kind: MealKind, at: string, minutes: string): Meal => ({
+    kind,
+    start: hhmmToMinutes(at),
+    // At most 4 h: a 99999-minute breakfast would not even fit a backup.
+    end: hhmmToMinutes(at) + (clampMinutes(minutes, 0, 240) ?? 0),
+  });
+  const meals = [
+    meal("desayuno", form.breakfast, form.breakfastMin),
+    meal("almuerzo", form.lunch, form.lunchMin),
+    meal("merienda", form.snack, form.snackMin),
+    meal("cena", form.dinner, form.dinnerMin),
+  ].filter((m) => m.end > m.start);
+  return {
+    wake,
+    morningMinutes: clampMinutes(form.morning, 0, 240) ?? 0,
+    bed,
+    meals: meals.map((m) => ({
+      ...m,
+      start: late(m.start),
+      end: late(m.start) + (m.end - m.start),
+    })),
+    freeFrom: late(hhmmToMinutes(form.freeFrom)),
+  };
+}

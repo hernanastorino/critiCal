@@ -1,4 +1,5 @@
 import { eventRole, normalize, visibleEvents } from "./calendars.js";
+import { standingAnswers } from "./checkInLog.js";
 import {
   addDays,
   type CalendarEvent,
@@ -12,6 +13,7 @@ import {
   joinList,
   localParts,
   type Meal,
+  type MealChoice,
   type MealKind,
   type MealTime,
   MINUTE,
@@ -115,7 +117,8 @@ export function sleptBlockIds(data: AppData): Set<string> {
 /** The oldest standing record's date that declares each part, per task. */
 function declaredBy(data: AppData): Map<string, Map<string, number>> {
   const declared = new Map<string, Map<string, number>>();
-  for (const c of standingCheckIns(data)) {
+  // With the date of the answer itself, not of the copy that «Deshacer» wrote of it.
+  for (const c of standingAnswers(data.checkIns)) {
     const mine = declared.get(c.taskId) ?? new Map<string, number>();
     for (const id of c.unitIds) {
       const at = mine.get(id);
@@ -217,7 +220,7 @@ export function blockStartOf(data: AppData, c: CheckIn): number {
 /** Minutes really worked on a task, from check-ins. */
 export function doneMinutes(data: AppData, taskId: string, since = 0): number {
   return standingCheckIns(data)
-    .filter((c) => c.taskId === taskId && blockStartOf(data, c) >= since)
+    .filter((c) => c.taskId === taskId && (since <= 0 || blockStartOf(data, c) >= since))
     .reduce((sum, c) => sum + c.minutesDone, 0);
 }
 
@@ -498,6 +501,48 @@ const scaled = (task: AppTask, minutes: number, ratio: number) =>
   Math.min(taskTotal(task), Math.round(minutes * ratio));
 
 /**
+ * Minutes of a routine's blocks of the week `weekAt` is in that are over and not answered
+ * yet: like `routineDone`, they count as done until the user says otherwise (SPEC §5.8),
+ * so the plan does not ask the same session again each time a block ends. A «No lo hice»
+ * gives the session back. 0 for anything that is not a routine.
+ */
+function unansweredMinutes(data: AppData, task: AppTask, now: number, weekAt: number): number {
+  if (!isRoutine(data, task)) return 0;
+  const tz = data.settings.timezone;
+  const monday = zonedInstant(tz, weekStart(tz, weekAt), 0);
+  const end = endOfWeek(tz, weekAt);
+  return pendingConfirmations(data, now)
+    .filter((b) => b.taskId === task.id && b.start >= monday && b.start < end)
+    .reduce((sum, b) => sum + (b.end - b.start) / MINUTE, 0);
+}
+
+/**
+ * A routine's blocks that already ended, in the last day, and were not marked as not done:
+ * they take that day's session (one a day, SPEC §5.8), so no other one is planned the same
+ * day. Only a «No lo hice» frees the day, and then another session goes in if it still fits.
+ */
+export function routineWorkBehind(data: AppData, now: number): PlanBlock[] {
+  const missed = new Set(
+    standingCheckIns(data).flatMap((c) => (c.status === "missed" ? [c.blockId] : [])),
+  );
+  return data.plan.filter((b) => {
+    if (b.end > now || b.end <= now - 1440 * MINUTE || missed.has(b.id)) return false;
+    const task = data.tasks.find((t) => t.id === b.taskId);
+    return !!task && isRoutine(data, task);
+  });
+}
+
+/**
+ * What counts toward a delivery's minimum is what lowers «Faltan»: with parts, the parts done
+ * (by hand or by a record; minutes logged without parts move neither); without, the minutes
+ * logged.
+ */
+const minimumDone = (task: AppTask, logged: number): number =>
+  task.units.length > 0
+    ? task.units.filter((u) => !u.skipped && u.doneAt).reduce((n, u) => n + u.estimateMinutes, 0)
+    : logged;
+
+/**
  * What is left of each active task: its unmarked parts adjusted by the materia's learned
  * effort ratio (what the plan reserves, so «Faltan» and the calendar agree), or its estimate
  * minus what was logged. `weekAt`: an instant of the week the weekly habits are counted in (default `now`).
@@ -526,7 +571,10 @@ export function progress(data: AppData, now: number, weekAt = now): TaskProgress
               ? task.minMinutes
               : sessionsOf(data, task, now, weekAt) * (task.sessionMinutes ?? 0);
         const since = zonedInstant(tz, weekStart(tz, weekAt), 0);
-        const left = Math.max(0, total - doneMinutes(data, task.id, since));
+        const left = Math.max(
+          0,
+          total - doneMinutes(data, task.id, since) - unansweredMinutes(data, task, now, weekAt),
+        );
         return {
           task,
           totalMinutes: total,
@@ -536,9 +584,7 @@ export function progress(data: AppData, now: number, weekAt = now): TaskProgress
         };
       }
       // Hours and check-ins are both block time, break included (SPEC §18.17).
-      const done = standingCheckIns(data)
-        .filter((c) => c.taskId === task.id)
-        .reduce((sum, c) => sum + c.minutesDone, 0);
+      const done = doneMinutes(data, task.id);
       const total = taskTotal(task);
       const capLeft = Math.max(0, total - done);
       // With parts, what is left is the parts still unmarked (left out ones are neither
@@ -553,14 +599,7 @@ export function progress(data: AppData, now: number, weekAt = now): TaskProgress
                 .reduce((sum, u) => sum + u.estimateMinutes, 0),
             )
           : capLeft;
-      // What counts toward the minimum is what lowers «Faltan»: with parts, the parts done
-      // (by hand or by a record; minutes logged without parts move neither); without, the minutes.
-      const doneMin =
-        task.units.length > 0
-          ? task.units
-              .filter((u) => !u.skipped && u.doneAt)
-              .reduce((n, u) => n + u.estimateMinutes, 0)
-          : done;
+      const doneMin = minimumDone(task, done);
       const ratio = task.units.length > 0 ? effortRatio(effort, task.activityId) : undefined;
       const left = ratio === undefined ? remaining : scaled(task, remaining, ratio);
       return {
@@ -823,11 +862,67 @@ function overridesFor(data: AppData, now: number, from: number, to: number) {
   // Meals skipped or moved by hand ride along in that day's override, merged into the
   // one already there (a late night, a holiday): consumers keep one override per day.
   const byDate = new Map(base.map((o) => [o.date, o]));
-  for (const { date, ...meal } of data.mealChoices ?? []) {
+  const busy = data.mealChoices?.some((c) => c.during) ? eventsOverMeals(data) : [];
+  for (const { date, ...choice } of data.mealChoices ?? []) {
     const o = byDate.get(date);
+    const meal = duringNow(data.settings.timezone, busy, date, choice);
     byDate.set(date, { ...o, date, meals: [...(o?.meals ?? []), meal] });
   }
   return [...byDate.values()];
+}
+
+/** The events a meal can be eaten during: busy ones at a time of day (not all-day). */
+function eventsOverMeals(data: AppData) {
+  return plannerEvents(data).filter((e) => e.busy && !e.allDay);
+}
+
+/** Where a meal eaten during events was, as an instant (`during` is in minutes of `date`). */
+function duringSpan(tz: string, date: string, during: MinuteRange): Interval {
+  return { start: zonedInstant(tz, date, during.start), end: zonedInstant(tz, date, during.end) };
+}
+
+/**
+ * A meal eaten during events, as the planner reads it: not there while any busy event
+ * still overlaps where it was; once that time is free, the choice it had before (its
+ * time moved by hand, or none) and the usual rules again.
+ */
+function duringNow(
+  tz: string,
+  busy: readonly Interval[],
+  date: string,
+  choice: MealChoice,
+): MealChoice {
+  const { during, ...rest } = choice;
+  if (!during) return choice;
+  const span = duringSpan(tz, date, during);
+  return busy.some((e) => overlaps(e, span)) ? { ...rest, skip: true } : rest;
+}
+
+/** The busy events (not all-day) at the time of `at`: those a meal there can be eaten during. */
+export function eventsUnder(data: AppData, at: Interval): AppEvent[] {
+  return visibleEvents(data).filter((e) => e.busy && !e.allDay && overlaps(e, at));
+}
+
+/** A meal eaten during `event` that is not shown because of it (or of another event then). */
+export interface MealDuring {
+  date: string;
+  kind: MealKind;
+  /** Where it was moved by hand before, to come back to. */
+  start?: number;
+  /** Where it was when it was set to be eaten during the event. */
+  at: Interval;
+}
+
+/** The meals eaten during `event` (where they were overlaps it), still hidden by an event. */
+export function mealsDuring(data: AppData, event: { start: number; end: number }): MealDuring[] {
+  const tz = data.settings.timezone;
+  const busy = eventsOverMeals(data);
+  return (data.mealChoices ?? []).flatMap(({ date, kind, during, start }) => {
+    if (!during) return [];
+    const span = duringSpan(tz, date, during);
+    if (!overlaps(span, event) || !busy.some((e) => overlaps(e, span))) return [];
+    return [{ date, kind, at: span, ...(start !== undefined ? { start } : {}) }];
+  });
 }
 
 /**
@@ -1269,6 +1364,7 @@ export function missedMeals(data: AppData, now: number): MealTime[] {
 
 export function scheduleInput(data: AppData, now: number, frozen: PlanBlock[]): ScheduleInput {
   const tasks = toEngineTasks(data, now);
+  const behind = routineWorkBehind(data, now);
   // Reach the furthest deadline so its capacity (and slack) is complete.
   const horizonEnd = Math.min(
     now + MAX_HORIZON_DAYS * 1440 * MINUTE,
@@ -1283,17 +1379,23 @@ export function scheduleInput(data: AppData, now: number, frozen: PlanBlock[]): 
     events: plannerEvents(data),
     travel: travelOptions(data),
     frozen,
+    ...(behind.length > 0 ? { pastWork: behind } : {}),
     overrides: overridesFor(data, now, now, horizonEnd),
     allowFreeTime: (data.freeTimeUntil ?? 0) > now,
     maxActivitiesPerDay: (data.relaxContextUntil ?? 0) > now ? Number.POSITIVE_INFINITY : undefined,
   };
 }
 
+export interface PlanResult extends ScheduleResult {
+  /** What the Bandeja asks about, when it is not all of it (`inboxResult`). */
+  inbox?: ScheduleResult;
+}
+
 export interface Refresh {
   plan: PlanBlock[];
   proposal?: Proposal;
   input: ScheduleInput;
-  result: ScheduleResult;
+  result: PlanResult;
 }
 
 /**
@@ -1500,7 +1602,13 @@ function nextWeekRoutines(
   );
   if (habits.size === 0) return none;
   // Counted as the first moment of that week: a routine left out «this week only» is back.
-  const weekData = { ...data, tasks: data.tasks.filter((t) => habits.has(t.id)) };
+  // Its blocks already in the plan are a guess being made again, not sessions over: seen
+  // from Monday noon they would read as done and unanswered.
+  const weekData = {
+    ...data,
+    tasks: data.tasks.filter((t) => habits.has(t.id)),
+    plan: data.plan.filter((b) => b.start < monday),
+  };
   const tasks = toEngineTasks(weekData, monday + 720 * MINUTE).map((t) => ({
     ...t,
     earliestStart: Math.max(t.earliestStart ?? 0, monday),
@@ -1525,10 +1633,17 @@ function nextWeekRoutines(
   return { blocks, missing };
 }
 
-/** What the next week's routines could not place counts as missing, like anything that does not fit. */
-function withMissing(result: ScheduleResult, missing: Map<string, number>): ScheduleResult {
-  if (missing.size === 0) return result;
-  const status = result.status.map((s) => {
+const fits = (status: ScheduleResult["status"]) => status.every((s) => s.minDeficit === 0);
+
+/**
+ * What the next week's routines could not place counts as missing, like anything that does
+ * not fit. One that asks nothing more of this week has no status yet: it gets one.
+ */
+function withMissing(result: ScheduleResult, missing: Map<string, number>): PlanResult {
+  // A routine that fell behind is not reported as missing, so it is not why the plan fails
+  // to fit either: it fits when no minimum is left short, this week or the next.
+  if (missing.size === 0) return { ...result, feasible: fits(result.status) };
+  const lacking = (s: ScheduleResult["status"][number]) => {
     const m = missing.get(s.taskId) ?? 0;
     return m > 0
       ? {
@@ -1538,9 +1653,23 @@ function withMissing(result: ScheduleResult, missing: Map<string, number>): Sche
           level: "critical" as const,
         }
       : s;
-  });
-  return { ...result, status };
+  };
+  const known = new Set(result.status.map((s) => s.taskId));
+  const none = { scheduledMinutes: 0, minDeficit: 0, targetDeficit: 0, slack: 0 };
+  const added = [...missing.keys()]
+    .filter((taskId) => !known.has(taskId))
+    .map((taskId) => lacking({ taskId, ...none, level: "ok" }));
+  const own = result.status.map(lacking);
+  const status = [...own, ...added];
+  const inbox = { ...result, status: own, feasible: result.feasible || fits(own) };
+  return { ...result, status, feasible: fits(status), inbox };
 }
+
+/**
+ * The plan as the Bandeja asks about it: while this week fits, what only next week's
+ * routines lack is not asked until that week comes (SPEC §5).
+ */
+export const inboxResult = (result: PlanResult): ScheduleResult => result.inbox ?? result;
 
 /** When today's bedtime is, if an override sets it (as the planner reads it: at or before waking is after midnight). */
 function bedInstant(
@@ -1591,16 +1720,35 @@ function lateRoutines(data: AppData, result: ScheduleResult): ScheduleResult {
   };
 }
 
+/**
+ * The blocks without the ones on top of another. Two writers (two devices, or one and the
+ * server) that re-plan at once leave the blocks of both plans in the database: the one that
+ * starts first stays, the same on every device, and the other is planned again.
+ */
+function apart(blocks: PlanBlock[], now: number): PlanBlock[] {
+  const kept: PlanBlock[] = [];
+  const order = (a: PlanBlock, b: PlanBlock) =>
+    Number(b.start <= now) - Number(a.start <= now) || a.start - b.start || (a.id < b.id ? -1 : 1);
+  for (const b of [...blocks].sort(order)) if (!kept.some((k) => overlaps(k, b))) kept.push(b);
+  return kept.length === blocks.length ? blocks : kept;
+}
+
 export function refreshPlan(data: AppData, now: number): Refresh {
   const tz = data.settings.timezone;
   const todayEnd = endOfDay(tz, now);
   const active = new Set(data.tasks.filter((t) => isRunning(t, now)).map((t) => t.id));
   const busy = visibleEvents(data).filter((e) => e.busy && !e.allDay);
   const past = data.plan.filter((b) => b.end <= now);
-  const today = data.plan.filter((b) => b.end > now && b.start < todayEnd && active.has(b.taskId));
+  // The block in progress stays also when its task was just closed, archived or paused.
+  const known = new Set(data.tasks.map((t) => t.id));
+  const stays = (b: PlanBlock) => active.has(b.taskId) || (b.start <= now && known.has(b.taskId));
+  const today = data.plan.filter((b) => b.end > now && b.start < todayEnd && stays(b));
   // Blocks the user placed by hand stay exactly where they are.
-  const pins = (data.pins ?? []).filter((b) => b.end > now && active.has(b.taskId));
-  const unpinned = today.filter((b) => !isPinned(b) && !pins.some((p) => overlaps(p, b)));
+  const pins = (data.pins ?? []).filter((b) => b.end > now && stays(b));
+  // One in progress stays also under a pin that lands on it.
+  const covered = (b: PlanBlock) => b.start > now && pins.some((p) => overlaps(p, b));
+  const loose = today.filter((b) => !isPinned(b) && !covered(b));
+  const unpinned = apart(loose, now);
   // Days kept for another materia's exam count as taken, like a busy event (also for
   // blocks of tasks with nothing left to plan).
   const kept = keptDays(data, now);
@@ -1658,18 +1806,13 @@ export function refreshPlan(data: AppData, now: number): Refresh {
   const held = next.blocks.map((b) => ({ ...b, taskId: `${b.taskId}#next` }));
   const main = schedule({ ...input, frozen: [...keep, ...held] });
   const placed = main.blocks.filter((b) => !b.taskId.endsWith("#next"));
-  const settled = withMissing(
+  const result = withMissing(
     lateRoutines(data, {
       ...main,
       blocks: [...placed, ...next.blocks].sort((a, b) => a.start - b.start),
     }),
     next.missing,
   );
-  // A routine that fell behind is not reported as missing, so it is not why the plan fails
-  // to fit either: it fits when no minimum is left short.
-  const result = settled.feasible
-    ? settled
-    : { ...settled, feasible: settled.status.every((s) => s.minDeficit === 0) };
   const plan = [...past, ...result.blocks.map((b) => ({ ...b, frozen: undefined }))];
   if (conflicts.length === 0) return { plan, input, result };
 
@@ -1845,13 +1988,18 @@ function simulated(
     ...option,
     label: named,
     get result() {
-      real ??= settledPlan(after, from.now).result;
+      real ??= inboxResult(settledPlan(after, from.now).result);
       return real;
     },
   };
 }
 
+/** What a plan lacks of all it was asked. */
+const lackOf = (r: ScheduleResult) => r.status.reduce((sum, s) => sum + s.targetDeficit, 0);
+
 /**
+ * With every minimum met, «Usar tiempo libre» promises more of the targets: with no free
+ * time that helps, it would change nothing and is not offered.
  * «Quedarme con el mínimo» promises the targets are covered. When the cut cannot be made
  * in the tasks (with parts, what is left is measured by them, so a lower estimate changes
  * nothing), choosing it would only say «Listo» and leave the plan as it was: it is not
@@ -1862,6 +2010,8 @@ function keepsItsPromise(
   result: ScheduleResult,
   option: PlanOption,
 ): boolean {
+  if (option.kind === "use-free-time")
+    return !result.feasible || lackOf(option.result) < lackOf(result);
   if (option.kind !== "minimum-only") return true;
   // Tasks with no minimum are not cut (cutting them to 0 is «No hacer»).
   const cuttable = new Set(input.tasks.filter((t) => t.minRemainingMinutes > 0).map((t) => t.id));
@@ -1921,7 +2071,8 @@ function relaxRecommendations(
   if ((data.relaxContextUntil ?? 0) > now) return [];
   const until = endOfDay(data.settings.timezone, now);
   const relaxedData = { ...data, relaxContextUntil: until };
-  const plan = refreshPlan(relaxedData, now);
+  const { input, result: planned } = refreshPlan(relaxedData, now);
+  const relaxed = inboxResult(planned);
   const free = (r: ScheduleResult) =>
     r.blocks
       .filter((b) => b.soft && !b.frozen)
@@ -1930,9 +2081,9 @@ function relaxRecommendations(
     r.status
       .filter((s) => !impossible.includes(s.taskId))
       .reduce((sum, s) => sum + s.targetDeficit, 0);
-  const savedFree = Math.round(free(result) - free(plan.result));
-  const savedDeficit = Math.round(lack(result) - lack(plan.result));
-  const fixes = !result.feasible && plan.result.feasible;
+  const savedFree = Math.round(free(result) - free(relaxed));
+  const savedDeficit = Math.round(lack(result) - lack(relaxed));
+  const fixes = !result.feasible && relaxed.feasible;
   const reasons = [
     ...(fixes ? ["llegás a todos los mínimos"] : []),
     ...(savedFree > 0 ? [`te ahorrás ${hours(savedFree)} de tiempo libre`] : []),
@@ -1943,18 +2094,19 @@ function relaxRecommendations(
     {
       id: "relax-context",
       message: `Si mezclás más materias por día, ${joinList(reasons)}.`,
-      input: plan.input,
-      result: plan.result,
+      input,
+      result: relaxed,
     },
   ];
 }
 
 export function decisions(
   input: ScheduleInput,
-  result: ScheduleResult,
+  planned: PlanResult,
   /** With the user's data, the options are checked to do what they say. */
   from?: { data: AppData; now: number },
 ): Decisions {
+  const result = inboxResult(planned);
   const impossible = result.feasible ? [] : selfShort(input, result);
   const offered = result.feasible
     ? targetOptions(input, result)
@@ -2184,14 +2336,7 @@ function estimateAfter(task: AppTask, old: Task, next: Task) {
 
 /** The stored minimum that leaves what the option previewed (what was done counts in it). */
 function minimumAfter(data: AppData, task: AppTask, next: Task): number {
-  const done =
-    task.kind === "habit"
-      ? 0
-      : Math.ceil(
-          standingCheckIns(data)
-            .filter((c) => c.taskId === task.id)
-            .reduce((s, c) => s + c.minutesDone, 0),
-        );
+  const done = task.kind === "habit" ? 0 : Math.ceil(minimumDone(task, doneMinutes(data, task.id)));
   // Quarter hours (as the sliders): the minimum down.
   const exact = Math.round(next.minRemainingMinutes) + done;
   const minimum = floorStep(exact) || exact;

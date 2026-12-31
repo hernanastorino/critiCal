@@ -2,6 +2,7 @@
 import { needsNewIds, withNewIds } from "./backupIds.js";
 import { backupProblem, dropBadExtras } from "./backupNamed.js";
 import { dayProblem, settingsProblem, shapeOk, weekProblem } from "./backupRules.js";
+import { stateFits } from "./backupSize.js";
 import { cleanBackupTexts } from "./backupText.js";
 import { type BusRoute, backupRoute } from "./busRoutes.js";
 import {
@@ -13,11 +14,14 @@ import {
   deadlineMaxYear,
   eventLengthOk,
   eventTimeInRange,
+  SYNC_COLOR_MAX,
+  SYNC_LINK_MAX,
+  SYNC_LOCATION_MAX,
   stripInvisible,
   UNIT_MINUTES_MAX,
   UNIT_MINUTES_MIN,
 } from "./limits.js";
-import { type AppData, PALETTE } from "./model.js";
+import { type AppCalendar, type AppData, type AppEvent, PALETTE } from "./model.js";
 import { withHandMarks } from "./planning.js";
 import { markLegacyStudy } from "./subjects.js";
 
@@ -331,6 +335,31 @@ function dataProblem(raw: Task, now: number): string | null {
  */
 export const BEFORE_CREATION_DATES = Date.UTC(2000, 0, 1);
 
+/** A long title, place or link is cut, as the calendar sync cuts them: the rest is kept. */
+const cutEvent = (e: AppEvent): AppEvent => ({
+  ...e,
+  title: e.title.slice(0, BACKUP_TEXT_MAX),
+  ...(e.location && { location: e.location.slice(0, SYNC_LOCATION_MAX) }),
+  ...(e.link && { link: e.link.slice(0, SYNC_LINK_MAX) }),
+});
+
+/** A «colour» longer than the database holds is no colour: the calendar stays without one. */
+const withShortColor = (c: AppCalendar): AppCalendar =>
+  (c.color?.length ?? 0) > SYNC_COLOR_MAX ? { ...c, color: undefined } : c;
+
+/**
+ * A past meal at a place that is not in the file (deleted since, or typed by hand) is left
+ * without one: the database would refuse the row.
+ */
+function withKnownPlaces(d: AppData): AppData {
+  if (!d.mealRuns) return d;
+  const known = new Set((d.places ?? []).map((p) => p.id));
+  const mealRuns = d.mealRuns.map((r) =>
+    r.placeId === undefined || known.has(r.placeId) ? r : { ...r, placeId: undefined },
+  );
+  return { ...d, mealRuns };
+}
+
 /** `d` as the account's: new ids when needed, and every habit with a creation date. */
 function ownedBy(d: AppData, account: string): AppData {
   const fresh = needsNewIds(d, account) ? withNewIds(d) : d;
@@ -340,6 +369,25 @@ function ownedBy(d: AppData, account: string): AppData {
       : t,
   );
   return { ...fresh, tasks, owner: account };
+}
+
+/** The data with its texts, routes and colors as the app writes them. */
+const tidied = (d: AppData): AppData => ({
+  ...d,
+  ...(d.busRoutes && { busRoutes: withoutRepeatedRoutes(d.busRoutes) }),
+  tasks: withEmptyDeliveriesDone(d.tasks),
+  events: d.events.map(cutEvent),
+  ...(d.calendars && { calendars: d.calendars.map(withShortColor) }),
+});
+
+/** The data within what the database takes for the account's state; undefined if it can't be. */
+function lightened(d: AppData, dropped: string[]): AppData | undefined {
+  if (stateFits(d)) return d;
+  // The undo history is the first to go: without it nothing of the person's is missing.
+  const light = { ...d, planHistory: undefined };
+  if (!stateFits(light)) return undefined;
+  dropped.push("el historial del plan (ocupaba demasiado)");
+  return light;
 }
 
 /**
@@ -361,20 +409,16 @@ export function parseBackup(
   const d = clean as unknown as AppData;
   const error = problem ?? linksProblem(d);
   if (error) return { error };
-  // A long event title is cut on import: the calendar sends them, and the rest is kept.
-  const events = d.events.map((e) =>
-    e.title.length > BACKUP_TEXT_MAX ? { ...e, title: e.title.slice(0, BACKUP_TEXT_MAX) } : e,
-  );
   // A file from before `doneByHand` is read with the migration's rule, against its own records.
   // Parts that say «declared by a record» when no record of the file declares them are read as
   // by hand later, in `importCandidate`, once the records made after the backup are counted.
-  const whole = withHandMarks({
-    ...d,
-    ...(d.busRoutes && { busRoutes: withoutRepeatedRoutes(d.busRoutes) }),
-    tasks: withEmptyDeliveriesDone(d.tasks),
-    events,
-  });
-  const marked = read.version < 2 ? markLegacyStudy(whole) : whole;
+  const light = lightened(withHandMarks(tidied(d)), dropped);
+  if (!light)
+    return {
+      error: "El respaldo tiene demasiadas propuestas, bloques fijados o cambios guardados.",
+    };
+  const placed = withKnownPlaces(light);
+  const marked = read.version < 2 ? markLegacyStudy(placed) : placed;
   const { account } = options;
   const data = account === undefined ? marked : ownedBy(marked, account);
   return dropped.length > 0 ? { data, dropped } : { data };

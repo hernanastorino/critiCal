@@ -82,7 +82,7 @@ describe("a routine's preferred hours outside its valid hours", () => {
     act(() => {
       fireEvent.click(screen.getByRole("button", { name: "Editar rutina" }));
     });
-    expect(onRoutine).toHaveBeenCalledWith("gym");
+    expect(onRoutine).toHaveBeenCalledWith("gym", "routines");
   });
 
   it("counts in the rows the tab and the widget show", () => {
