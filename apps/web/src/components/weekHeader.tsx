@@ -59,14 +59,19 @@ function RangeTitle({ week, range, titleRef }: HeaderProps) {
           type="button"
           className="range-today"
           title="Volver a esta semana"
-          aria-label={`${range.label}. Volver a esta semana`}
+          aria-label={`${range.label}. Ir a hoy`}
           onClick={() => {
             setOffset(0);
             // The button goes with the other week: the title keeps the focus.
             requestAnimationFrame(() => titleRef.current?.focus());
           }}
         >
-          {text}
+          {range.days}
+          {/* Says the title is tappable: back to this week, from any other one. */}
+          <span className="range-year">
+            {range.year && `${range.year} · `}
+            <span className="range-back">Ir a hoy</span>
+          </span>
         </button>
       )}
     </h1>

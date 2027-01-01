@@ -135,7 +135,7 @@ describe("meals with no room", () => {
     expect(screen.getByText(/Todo ocupado cerca\. Quedó a las 13:00/)).toBeTruthy();
     fireEvent.click(screen.getByText("Ver el día"));
     // Next week: lunch every day, Tuesday's on top of the event, at its usual time.
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("9 – 15 nov");
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("9 – 15 novIr a hoy");
     expect(labels().filter((l) => l?.startsWith("Almuerzo"))).toHaveLength(7);
   });
 
