@@ -1,6 +1,6 @@
 // Shared generators for the backup and saving properties: valid accounts, and a database that
 // refuses what the migrations refuse (an oracle written from supabase/migrations, not from the app).
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { createElement } from "react";
 import type { BackupRoute } from "../busRoutes.js";
 import { type SyncApi, useSync } from "../Connected.js";

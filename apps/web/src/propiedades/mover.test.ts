@@ -1,5 +1,5 @@
 // Moving blocks by hand: where a drag or a key can land, what refuses it and what is drawn.
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { demoData, TIMEZONE } from "../demo.js";
 import { DEMO_KIND_KEY, pruebasData } from "../demoPruebas.js";
@@ -26,8 +26,8 @@ const overlap = (a: Busy, b: Busy) => a.start < b.end && b.start < a.end;
 
 describe("carriles de la semana", () => {
   // PRs: #78
-  it("lo que se pisa nunca comparte columna, y no se usan más columnas que las necesarias", () => {
-    fc.assert(
+  it("lo que se pisa nunca comparte columna, y no se usan más columnas que las necesarias", async () => {
+    await fc.assert(
       fc.property(fc.array(spanArb, { maxLength: 12 }), (spans) => {
         const keyed = spans.map((s, i) => ({ ...s, key: `k${i}` }));
         const out = lanes(keyed);
@@ -70,9 +70,9 @@ const allFits = (c: Landing) =>
 
 describe("dónde cae un bloque", () => {
   // PRs: #114, #317
-  it("con el dedo o en otro día cae libre y lo más cerca posible, o en ningún lado", () => {
+  it("con el dedo o en otro día cae libre y lo más cerca posible, o en ningún lado", async () => {
     let landed = 0;
-    fc.assert(
+    await fc.assert(
       fc.property(caseArb, (c) => {
         const got = nearestFree(c.minute, c.duration, c.busy, c.slot, c.min, c.min + c.room);
         const other = keyboardLanding(
@@ -99,8 +99,8 @@ describe("dónde cae un bloque", () => {
   });
 
   // PRs: #114, #317
-  it("un paso de flecha en el mismo día cae justo ahí o no se mueve", () => {
-    fc.assert(
+  it("un paso de flecha en el mismo día cae justo ahí o no se mueve", async () => {
+    await fc.assert(
       fc.property(caseArb, (c) => {
         const got = keyboardLanding(
           c.minute,
@@ -117,7 +117,7 @@ describe("dónde cae un bloque", () => {
   });
 
   // PRs: #121
-  it("al soltar en la grilla queda en una columna, en hora de grilla y dentro de lo visible", () => {
+  it("al soltar en la grilla queda en una columna, en hora de grilla y dentro de lo visible", async () => {
     const arb = fc.record({
       x: fc.integer({ min: -200, max: 900 }),
       y: fc.integer({ min: -200, max: 900 }),
@@ -125,7 +125,7 @@ describe("dónde cae un bloque", () => {
       span: fc.integer({ min: 300, max: 700 }),
       duration: fc.integer({ min: 15, max: 240 }),
     });
-    fc.assert(
+    await fc.assert(
       fc.property(arb, ({ x, y, from, span, duration }) => {
         const columns = [0, 1, 2].map((i) => ({
           date: `d${i}`,
@@ -167,7 +167,7 @@ const task = (deadline: number | undefined): AppTask => ({
 
 describe("límites de un movimiento a mano", () => {
   // PRs: #121, #153
-  it("se rechaza solo lo que rompe un límite, y el motivo nombra el que se rompe", () => {
+  it("se rechaza solo lo que rompe un límite, y el motivo nombra el que se rompe", async () => {
     const arb = fc.record({
       day: dayArb,
       academic: fc.boolean(),
@@ -178,7 +178,7 @@ describe("límites de un movimiento a mano", () => {
       edge: fc.option(fc.record({ which: fc.nat(2), by: fc.integer({ min: -30, max: 30 }) })),
       minutes: fc.integer({ min: 15, max: 180 }),
     });
-    fc.assert(
+    await fc.assert(
       fc.property(arb, (c) => {
         const base = demoData(NOW);
         const date = addDays(TODAY, c.ahead);
@@ -241,9 +241,9 @@ describe("fijar un bloque", () => {
   // PRs: #59
   it(
     "queda exacto donde se soltó y nada fijado queda debajo; lo desplazado vuelve al plan",
-    () => {
+    async () => {
       let onTop = 0;
-      fc.assert(
+      await fc.assert(
         fc.property(fc.nat(40), fc.nat(40), whenArb, (a, b, when) => {
           const first = pin(planned, a, instant(when)).next;
           const others = ahead(first).filter((x) => !isPinned(x));
@@ -268,11 +268,11 @@ describe("fijar un bloque", () => {
   // PRs: #335
   it(
     "una rutina soltada donde se deja queda en el plan; donde no puede, se dice por qué",
-    () => {
+    async () => {
       let kept = 0;
       let refused = 0;
       const days = fc.array(fc.boolean(), { minLength: 7, maxLength: 7 });
-      fc.assert(
+      await fc.assert(
         fc.property(days, whenArb, (off, when) => {
           const gym: AppData = {
             ...demoData(NOW),
@@ -318,13 +318,13 @@ describe("el plan de hoy y el de la demo", () => {
   // PRs: #307
   it(
     "con una hora de acostarse para hoy, aun ya pasada, ningún bloque de hoy termina después",
-    () => {
+    async () => {
       let passed = 0;
       const arb = fc.record({
         hour: fc.integer({ min: 9, max: 21 }),
         half: fc.integer({ min: 25, max: 46 }),
       });
-      fc.assert(
+      await fc.assert(
         fc.property(arb, ({ hour, half }) => {
           const now = zonedInstant(TIMEZONE, TODAY, hour * 60);
           const bed = half * 30;
@@ -353,8 +353,8 @@ describe("el plan de hoy y el de la demo", () => {
   // PRs: #386
   it(
     "la Demo de pruebas planifica al menos un Gym en la semana, se cargue cuando se cargue",
-    () => {
-      fc.assert(
+    async () => {
+      await fc.assert(
         fc.property(loadArb, (halves) => {
           const now = zonedInstant(TIMEZONE, "2026-11-16", 0) + halves * 30 * 60_000;
           const data = replanned(pruebasData(now), now);
@@ -371,11 +371,11 @@ describe("el plan de hoy y el de la demo", () => {
 
   it(
     "la Demo de pruebas abierta como la abre la app tiene un Gym en la semana, también un jueves",
-    () => {
+    async () => {
       localStorage.setItem(DEMO_KIND_KEY, "pruebas");
       const anyTime = fc.integer({ min: 0, max: 7 * 48 - 1 });
       const thursday = fc.integer({ min: 3 * 48, max: 4 * 48 - 1 });
-      fc.assert(
+      await fc.assert(
         fc.property(fc.oneof(anyTime, thursday), (halves) => {
           const monday = zonedInstant(TIMEZONE, "2026-11-16", 0);
           const now = monday + halves * 30 * 60_000;

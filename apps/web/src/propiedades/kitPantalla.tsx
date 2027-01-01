@@ -2,7 +2,7 @@
 
 import type { RenderResult } from "@testing-library/react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { expect } from "vitest";
 import { ToastProvider } from "../components/Toast.js";
 import { demoData, TIMEZONE } from "../demo.js";

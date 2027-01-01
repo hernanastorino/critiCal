@@ -1,5 +1,5 @@
 // The arrows that move a block or a meal in the week's edit mode.
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   closePage,

@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { checkFeasibility, type Demand } from "./feasibility.js";
 
@@ -35,13 +35,13 @@ describe("checkFeasibility", () => {
     expect(r.slack.x).toBe(10);
   });
 
-  it("property: adding demand never increases any slack", () => {
+  it("property: adding demand never increases any slack", async () => {
     const demandArb = fc.record({
       id: fc.uuid(),
       deadline: fc.integer({ min: 0, max: 10_000 }),
       minRemaining: fc.integer({ min: 0, max: 2_000 }),
     });
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.uniqueArray(demandArb, { selector: (d) => d.id, maxLength: 20 }),
         demandArb,
@@ -55,8 +55,8 @@ describe("checkFeasibility", () => {
     );
   });
 
-  it("property: feasible iff every slack is non-negative", () => {
-    fc.assert(
+  it("property: feasible iff every slack is non-negative", async () => {
+    await fc.assert(
       fc.property(
         fc.array(
           fc.record({

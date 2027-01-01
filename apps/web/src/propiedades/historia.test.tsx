@@ -1,6 +1,6 @@
 // What outlives a screen: the system's back in Ajustes, what was typed and not saved, a new
 // version taking over, and the screen that shows when something breaks.
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { type Dispatch, type SetStateAction, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App.js";
@@ -454,8 +454,8 @@ describe("cuando algo se rompe", () => {
   }, 180_000);
 
   // PRs: #54
-  it("el mensaje de un error de la base se lee tal cual, venga como Error o como objeto", () => {
-    fc.assert(
+  it("el mensaje de un error de la base se lee tal cual, venga como Error o como objeto", async () => {
+    await fc.assert(
       fc.property(fc.string(), fc.dictionary(fc.string(), fc.string()), (message, extra) => {
         expect(errorMessage({ ...extra, message })).toBe(message);
         expect(errorMessage(new Error(message))).toBe(message);

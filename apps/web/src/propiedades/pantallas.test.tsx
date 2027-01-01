@@ -1,6 +1,6 @@
 // A walk over the whole app as a person takes it: any control that can be reached, tapped,
 // tapped twice, typed in, Escape, «Deshacer»; after each step the screen must still hold up.
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { afterEach, describe, expect, it } from "vitest";
 import type { AppData } from "../model.js";
 import { closePage, controls, installInert, nameOf, quickStartArb } from "./kitG.js";

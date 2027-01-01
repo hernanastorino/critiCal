@@ -1,6 +1,6 @@
 // The pure rules behind the forms: what they accept, the backup and the planner take too,
 // and what they refuse comes with a message for its field.
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { exportJson, parseBackup } from "../backup.js";
 import { detectedRole } from "../calendars.js";
@@ -186,10 +186,10 @@ describe("Mi semana", () => {
   // PRs: #69, #105, #135, #136, #253
   it(
     "acepta exactamente los días posibles, y lo aceptado se vuelve a mostrar y a importar igual",
-    () => {
+    async () => {
       let accepted = 0;
       let refused = 0;
-      fc.assert(
+      await fc.assert(
         fc.property(anyWeekArb, (form) => {
           const problems = weekProblems(form);
           expect(problems.length === 0, JSON.stringify(problems)).toBe(dayIsValid(form));
@@ -213,9 +213,9 @@ describe("Mi semana", () => {
   );
 
   // PRs: #254, #268
-  it("marca de una vez todos los campos mal escritos", () => {
+  it("marca de una vez todos los campos mal escritos", async () => {
     const wrong = fc.uniqueArray(fc.constantFrom(...KEYS), { minLength: 1, maxLength: 6 });
-    fc.assert(
+    await fc.assert(
       fc.property(goodWeekArb, wrong, (base, keys) => {
         const meal = (k: string) => MEALS.find((m) => m.at === k || m.minutes === k);
         const bad = keys.map((k) => {
@@ -244,9 +244,9 @@ describe("Mi semana", () => {
   });
 
   // PRs: #300
-  it("una comida puesta antes de levantarse se le marca a ella, no a otra", () => {
+  it("una comida puesta antes de levantarse se le marca a ella, no a otra", async () => {
     let cases = 0;
-    fc.assert(
+    await fc.assert(
       fc.property(goodWeekArb, fc.constantFrom(...MEALS), fc.nat(10_000), (base, meal, n) => {
         const wake = clockOf(base.wake);
         const awake = (clockOf(base.bed) - wake + 1440) % 1440;
@@ -271,8 +271,8 @@ describe("Mi semana", () => {
   });
 
   // PRs: #137, #134
-  it("el largo del día se acepta entre 4 y 22 h, sea cual sea la hora", () => {
-    fc.assert(
+  it("el largo del día se acepta entre 4 y 22 h, sea cual sea la hora", async () => {
+    await fc.assert(
       fc.property(clockArb(), fc.integer({ min: 1, max: 1440 }), (wake, awake) => {
         const bed = minutesToHhmm(wake.minutes + awake);
         expect(awakeProblem(wake.text, bed) === null).toBe(awake >= 240 && awake <= 1320);
@@ -282,8 +282,8 @@ describe("Mi semana", () => {
   });
 
   // PRs: #307
-  it("una hora de acostarse de hoy se rechaza cuando ya pasó, y la de la madrugada no", () => {
-    fc.assert(
+  it("una hora de acostarse de hoy se rechaza cuando ya pasó, y la de la madrugada no", async () => {
+    await fc.assert(
       fc.property(clockArb(), clockArb(), fc.integer({ min: 0, max: 1439 }), (wake, bed, now) => {
         const passed = bed.minutes > wake.minutes && bed.minutes <= now;
         expect(bedPassedProblem(wake.text, bed.text, now) !== null).toBe(passed);
@@ -293,10 +293,10 @@ describe("Mi semana", () => {
   });
 
   // PRs: #296, #115
-  it("sumar y sacar un día no cambia el borrador, y lo escrito sigue ahí al volver", () => {
+  it("sumar y sacar un día no cambia el borrador, y lo escrito sigue ahí al volver", async () => {
     const week = emptyData().settings.week;
     const days = fc.subarray([0, 1, 2, 3, 4, 5, 6], { minLength: 1, maxLength: 6 });
-    fc.assert(
+    await fc.assert(
       fc.property(days, days, fc.nat(6), fc.integer({ min: 1, max: 200 }), (a, b, n, m) => {
         const dayAt = (i: number) => {
           const day = week.at(i);
@@ -374,9 +374,9 @@ describe("franjas de una rutina", () => {
   // PRs: #151, #174
   it(
     "una franja aceptada deja algún día y entra una sesión en la grilla; el respaldo la toma",
-    () => {
+    async () => {
       let accepted = 0;
-      fc.assert(
+      await fc.assert(
         fc.property(hoursFormArb, sessionArb, (form, session) => {
           const read = readHours(form, session);
           if (read.problems.length) {
@@ -401,7 +401,7 @@ describe("franjas de una rutina", () => {
   );
 
   // PRs: #300
-  it("avisa que la franja preferida no se cruza solo si ningún día la cruza", () => {
+  it("avisa que la franja preferida no se cruza solo si ningún día la cruza", async () => {
     const range = fc
       .tuple(fc.integer({ min: 0, max: 46 }), fc.integer({ min: 1, max: 20 }))
       .map(([a, n]) => ({ start: a * 30, end: Math.min(1440, (a + n) * 30) }));
@@ -409,7 +409,7 @@ describe("franjas de una rutina", () => {
     const own = fc.oneof(day, fc.constant(null));
     const hoursArb = fc.record({ all: day, days: fc.array(own, { minLength: 7, maxLength: 7 }) });
     let misfits = 0;
-    fc.assert(
+    await fc.assert(
       fc.property(hoursArb, range, (hours, preferred) => {
         const days = Object.fromEntries(
           hours.days.flatMap((r, i) => (r === undefined ? [] : [[i, r]])),
@@ -471,10 +471,10 @@ const withTasks = (tasks: AppTask[], kind: "materia" | "rutina" = "materia"): Ap
 
 describe("hábitos y materias", () => {
   // PRs: #121, #194
-  it("un hábito aceptado entra en la semana despierta y el respaldo lo toma", () => {
+  it("un hábito aceptado entra en la semana despierta y el respaldo lo toma", async () => {
     const week = emptyData().settings.week;
     let accepted = 0;
-    fc.assert(
+    await fc.assert(
       fc.property(numberArb, numberArb, fc.boolean(), (times, minutes, routine) => {
         const room = awakeWeekMinutes(week);
         const found = habitProblems(times, minutes, room, routine);
@@ -493,8 +493,8 @@ describe("hábitos y materias", () => {
   // PRs: #194
   it(
     "una materia con cualquier estudio semanal, pasada a rutina, se exporta e importa",
-    () => {
-      fc.assert(
+    async () => {
+      await fc.assert(
         fc.property(fc.integer({ min: 1, max: 168 * 60 }), (minutes) => {
           const id = "11111111-1111-4111-8111-111111111111";
           const studied = reducer(withTasks([]), {
@@ -521,8 +521,8 @@ describe("hábitos y materias", () => {
   );
 
   // PRs: #322
-  it("una sesión que no cae en la grilla se muestra como lo que de verdad ocupa", () => {
-    fc.assert(
+  it("una sesión que no cae en la grilla se muestra como lo que de verdad ocupa", async () => {
+    await fc.assert(
       fc.property(fc.integer({ min: 1, max: 360 }), (minutes) => {
         const reserved = Math.ceil(minutes / 30) * 30;
         const shown = sessionShown(minutes, 30);
@@ -536,9 +536,9 @@ describe("hábitos y materias", () => {
   });
 
   // PRs: #322
-  it("lo detectado se cuenta igual aunque su evento ya no esté", () => {
+  it("lo detectado se cuenta igual aunque su evento ya no esté", async () => {
     const role = fc.constantFrom("parcial", "entrega", "presentacion" as const);
-    fc.assert(
+    await fc.assert(
       fc.property(fc.array(role, { minLength: 1, maxLength: 5 }), (roles) => {
         const tasks = roles.map(
           (r, i): AppTask => ({
@@ -563,13 +563,13 @@ describe("partes", () => {
   // PRs: #138
   it(
     "toda parte que el campo acepta tiene nombre visible y el respaldo la toma",
-    () => {
+    async () => {
       const nameArb = fc.constantFrom(
         ...["Práctico 5", "B", "x".repeat(80), "x".repeat(81), "", "  "],
         ...["\u200b", " \u2066\u202e ", "Prá\u200bctico"],
       );
       let accepted = 0;
-      fc.assert(
+      await fc.assert(
         fc.property(nameArb, fc.integer({ min: -10, max: 200_000 }), (name, n) => {
           const part = parseUnit(`${name} (${n})`);
           if (!part || "error" in part) return;
@@ -596,13 +596,13 @@ describe("partes", () => {
   );
 
   // PRs: #138
-  it("un programa importado no crea partes de 0 y el respaldo toma lo que crea", () => {
+  it("un programa importado no crea partes de 0 y el respaldo toma lo que crea", async () => {
     const hrs = fc.oneof(
       fc.constantFrom(0, 0.1, 0.2, 200, 1e9, -3),
       fc.double({ min: 0, max: 50 }),
     );
     const units = fc.array(hrs, { minLength: 1, maxLength: 6 });
-    fc.assert(
+    await fc.assert(
       fc.property(units, (list) => {
         const read = clean({
           subject: "Álgebra",
@@ -650,12 +650,12 @@ const delivery = (units: AppTask["units"] = []): AppTask => ({
 
 describe("Repartir tiempo", () => {
   // PRs: #331
-  it("el mínimo que se ve es siempre el elegido, recortado al total del momento", () => {
+  it("el mínimo que se ve es siempre el elegido, recortado al total del momento", async () => {
     const step = fc.tuple(
       fc.constantFrom("slide", "type", "min"),
       fc.integer({ min: 0, max: 100 }).map((n) => n * 15),
     );
-    fc.assert(
+    await fc.assert(
       fc.property(fc.array(step, { maxLength: 12 }), (steps) => {
         let sheet = openSheet(delivery());
         let pick = 300;
@@ -672,7 +672,7 @@ describe("Repartir tiempo", () => {
   });
 
   // PRs: #331
-  it("un reparto aceptado no deja temas nuevos sin nombre, repetidos ni larguísimos", () => {
+  it("un reparto aceptado no deja temas nuevos sin nombre, repetidos ni larguísimos", async () => {
     const name = fc.constantFrom(
       ...["Límites", "limites", " LÍMITES ", "Series", "", "   ", "a".repeat(80), "a".repeat(81)],
       ...["\u200b", "\u2060 \u202e", "Ser\u200bies"],
@@ -680,7 +680,7 @@ describe("Repartir tiempo", () => {
     const fold = (t: string) =>
       t.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, " ").trim();
     let accepted = 0;
-    fc.assert(
+    await fc.assert(
       fc.property(fc.array(name, { minLength: 1, maxLength: 4 }), (names) => {
         const sheet: Sheet = names.reduce(
           (s, n, i) => addRow(s, n, `n${i}`),
@@ -704,8 +704,8 @@ describe("Repartir tiempo", () => {
   });
 
   // PRs: #348
-  it("dice si entra aunque la tarea todavía no tenga materia o la materia no exista", () => {
-    fc.assert(
+  it("dice si entra aunque la tarea todavía no tenga materia o la materia no exista", async () => {
+    await fc.assert(
       fc.property(
         fc.constantFrom("", "new", "huérfana"),
         fc.integer({ min: 1, max: 400 }),
@@ -725,13 +725,13 @@ const daysIn = (y: number, m: number) => new Date(Date.UTC(y, m, 0)).getUTCDate(
 
 describe("fechas", () => {
   // PRs: #65, #134
-  it("una fecha que no existe o fuera de 2000–2031 se rechaza con un mensaje", () => {
+  it("una fecha que no existe o fuera de 2000–2031 se rechaza con un mensaje", async () => {
     const year = fc.oneof(
       fc.integer({ min: 1990, max: 2040 }),
       fc.constantFrom(1, 1999, 9999, 200_000),
     );
     const parts = fc.tuple(year, fc.integer({ min: 1, max: 13 }), fc.integer({ min: 1, max: 32 }));
-    fc.assert(
+    await fc.assert(
       fc.property(parts, ([y, m, d]) => {
         const text = `${String(y).padStart(4, "0")}-${two(m)}-${two(d)}`;
         const real = y <= 9999 && m <= 12 && d <= daysIn(y, m);
@@ -744,9 +744,9 @@ describe("fechas", () => {
   });
 
   // PRs: #134
-  it("los feriados de un rango aceptado son de ese rango", () => {
+  it("los feriados de un rango aceptado son de ese rango", async () => {
     const date = fc.integer({ min: 0, max: 11_600 }).map((n) => addDays("2000-01-01", n));
-    fc.assert(
+    await fc.assert(
       fc.property(date, date, (a, b) => {
         const [from, to] = a <= b ? [a, b] : [b, a];
         expect(dateError(from, NOW)).toBeNull();
@@ -757,8 +757,8 @@ describe("fechas", () => {
   });
 
   // PRs: #349
-  it("la fecha límite de una entrega nueva es a las 23:59 del tercer día", () => {
-    fc.assert(
+  it("la fecha límite de una entrega nueva es a las 23:59 del tercer día", async () => {
+    await fc.assert(
       fc.property(instantArb, (now) => {
         const due = localParts(TIMEZONE, defaultDeadline(TIMEZONE, now));
         expect(due).toMatchObject({
@@ -771,8 +771,8 @@ describe("fechas", () => {
   });
 
   // PRs: #208
-  it("la planificación semanal resume de lunes a domingo la semana que sigue", () => {
-    fc.assert(
+  it("la planificación semanal resume de lunes a domingo la semana que sigue", async () => {
+    await fc.assert(
       fc.property(instantArb, (now) => {
         const days = weekToPlan(emptyData(), now);
         const today = localParts(TIMEZONE, now).date;
@@ -786,12 +786,12 @@ describe("fechas", () => {
   });
 
   // PRs: #236
-  it("«Tu semana tipo» cuenta solo las rutinas que siguen activas", () => {
+  it("«Tu semana tipo» cuenta solo las rutinas que siguen activas", async () => {
     const routine = fc.record({
       status: fc.constantFrom("active", "done", "dropped" as const),
       paused: fc.boolean(),
     });
-    fc.assert(
+    await fc.assert(
       fc.property(fc.array(routine, { maxLength: 6 }), (list) => {
         const activities = list.map((_, i) => ({
           ...(withTasks([], "rutina").activities[0] as AppData["activities"][number]),
@@ -823,11 +823,11 @@ const optionArb = fc.record({
 
 describe("lo que promete una opción", () => {
   // PRs: #291, #343, #346, #360
-  it("no promete llegar a todo si algo queda afuera, ni dice «todo menos» de nada", () => {
+  it("no promete llegar a todo si algo queda afuera, ni dice «todo menos» de nada", async () => {
     const left = fc.option(fc.array(fc.constantFrom("Parcial", "Gym"), { maxLength: 2 }), {
       nil: null,
     });
-    fc.assert(
+    await fc.assert(
       fc.property(optionArb, fc.boolean(), left, (o, met, noFit) => {
         const option = { ...o, label: `Usar tiempo libre ${o.share} % para llegar` };
         const line = optionLine(option, met, noFit);
@@ -843,8 +843,8 @@ describe("lo que promete una opción", () => {
   });
 
   // PRs: #69, #135
-  it("isBlank dice que no se ve nada solo cuando stripInvisible no deja nada", () => {
-    fc.assert(
+  it("isBlank dice que no se ve nada solo cuando stripInvisible no deja nada", async () => {
+    await fc.assert(
       fc.property(messyTextArb, (text) => {
         expect(isBlank(text)).toBe(looksBlank(text));
         expect(stripInvisible(text) === "").toBe(looksBlank(text));

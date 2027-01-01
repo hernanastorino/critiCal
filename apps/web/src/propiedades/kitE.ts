@@ -1,5 +1,5 @@
 // Generators shared by the property tests of forms, text, places and dragging.
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { TIMEZONE } from "../demo.js";
 import { zonedInstant } from "../engine.js";
 

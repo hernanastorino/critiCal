@@ -1,5 +1,5 @@
 // What the database answers in pages, and the errors it gives when a turn or a notice is noted.
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { notifyUser } from "./_lib/push.js";
 import { finishSync } from "./_lib/report.js";

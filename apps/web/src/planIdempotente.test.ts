@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { afterEach, describe, expect, it } from "vitest";
 import { TIMEZONE } from "./demo.js";
 import { DEMO_KIND_KEY } from "./demoPruebas.js";
@@ -58,9 +58,9 @@ describe.each(["pruebas", "demo"] as const)("refresh es idempotente: demo %s", (
   }, 120_000);
 
   // Propiedad: para datos y `now` cualesquiera, replanificar dos veces = una vez.
-  it("propiedad: tareas y hora cualesquiera, refresh² == refresh", () => {
+  it("propiedad: tareas y hora cualesquiera, refresh² == refresh", async () => {
     const monday = zonedInstant(TIMEZONE, "2026-11-23", 7 * 60 + 1);
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.integer({ min: 0, max: 7 * 24 * 60 - 1 }),
         fc.array(fc.boolean(), { minLength: 40, maxLength: 40 }),

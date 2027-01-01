@@ -1,6 +1,6 @@
 // The random walk over the rendered app: which control is pressed next, how, and what must
 // hold on the screen after each step.
-import fc from "fast-check";
+import * as fc from "fast-check";
 import type { AppData } from "../model.js";
 import {
   controls,

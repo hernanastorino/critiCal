@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { maxLogMinutes } from "../components/TaskDetail.js";
 import { emptyData } from "../demo.js";
@@ -215,8 +215,8 @@ function follow(
 
 describe("partes y registros", () => {
   // PRs: #154, #155, #156
-  it("una parte está hecha si se marcó a mano o la declara el registro vigente de algún bloque, y nada más", () => {
-    fc.assert(
+  it("una parte está hecha si se marcó a mano o la declara el registro vigente de algún bloque, y nada más", async () => {
+    await fc.assert(
       fc.property(ops, (list) => {
         follow(list, (d, m) => {
           const units = taskOf(d).units;
@@ -230,8 +230,8 @@ describe("partes y registros", () => {
   }, 180_000);
 
   // PRs: #155
-  it("los registros no se editan ni se borran: cada acción solo agrega", () => {
-    fc.assert(
+  it("los registros no se editan ni se borran: cada acción solo agrega", async () => {
+    await fc.assert(
       fc.property(ops, (list) => {
         follow(list, (d, _m, was) => {
           expect(d.checkIns.slice(0, was.checkIns.length)).toEqual(was.checkIns);
@@ -242,8 +242,8 @@ describe("partes y registros", () => {
   }, 180_000);
 
   // PRs: #155, #156
-  it("solo es novedad (y se festeja) lo que contestó la persona, no lo que escribe Deshacer", () => {
-    fc.assert(
+  it("solo es novedad (y se festeja) lo que contestó la persona, no lo que escribe Deshacer", async () => {
+    await fc.assert(
       fc.property(ops, (list) => {
         follow(list, (d, _m, was) => {
           const added = d.checkIns.slice(was.checkIns.length);
@@ -258,9 +258,9 @@ describe("partes y registros", () => {
   }, 180_000);
 
   // PRs: #154, #156
-  it("el orden en que llegan los registros no cambia las partes, lo hecho ni lo que falta", () => {
-    fc.assert(
-      fc.property(ops, fc.infiniteStream(fc.nat(997)), (list, keys) => {
+  it("el orden en que llegan los registros no cambia las partes, lo hecho ni lo que falta", async () => {
+    await fc.assert(
+      fc.property(ops, fc.iterator(fc.nat(997)), (list, keys) => {
         let last = oneDelivery();
         follow(list, (d) => {
           last = d;
@@ -311,9 +311,9 @@ const asked = (d: AppData, now: number) => new Map(toEngineTasks(d, now).map((t)
 
 describe("lo que falta y lo hecho", () => {
   // PRs: #130, #133, #280, #283, #332, #343, #346
-  it("el mínimo pendiente no supera lo que falta, ni lo que falta el total, y el plan reserva lo que se muestra", () => {
+  it("el mínimo pendiente no supera lo que falta, ni lo que falta el total, y el plan reserva lo que se muestra", async () => {
     let withParts = 0;
-    fc.assert(
+    await fc.assert(
       fc.property(lately, ({ now, data }) => {
         const engine = asked(data, now);
         for (const p of progress(data, now)) {
@@ -336,9 +336,9 @@ describe("lo que falta y lo hecho", () => {
   }, 180_000);
 
   // PRs: #130, #133, #343, #346
-  it("con partes y sin nada aprendido, falta lo que suman las que no están marcadas y el total es la suma de todas", () => {
+  it("con partes y sin nada aprendido, falta lo que suman las que no están marcadas y el total es la suma de todas", async () => {
     let cases = 0;
-    fc.assert(
+    await fc.assert(
       fc.property(lately, ({ now, data }) => {
         for (const p of progress(data, now)) {
           const { units, estimateMinutes, kind } = p.task;
@@ -356,9 +356,9 @@ describe("lo que falta y lo hecho", () => {
   }, 180_000);
 
   // PRs: #130, #280
-  it("anotar solo minutos no mueve lo que falta de una entrega con partes, y marcar una parte sin minutos no mueve el de las demás", () => {
+  it("anotar solo minutos no mueve lo que falta de una entrega con partes, y marcar una parte sin minutos no mueve el de las demás", async () => {
     let cases = 0;
-    fc.assert(
+    await fc.assert(
       fc.property(lately, fc.nat(99), fc.integer({ min: 1, max: 8 }), ({ now, data }, n, k) => {
         const open = (t: AppTask) => t.units.find((u) => !u.doneAt && !u.skipped);
         const task = at(
@@ -384,11 +384,11 @@ describe("lo que falta y lo hecho", () => {
   }, 180_000);
 
   // PRs: #131, #154
-  it("lo contestado cuenta enseguida, entero, en la semana en que empieza el bloque y en ninguna otra", () => {
+  it("lo contestado cuenta enseguida, entero, en la semana en que empieza el bloque y en ninguna otra", async () => {
     let cases = 0;
     let lateAnswers = 0;
     const late = fc.constantFrom(0, 0, 3, 7);
-    fc.assert(
+    await fc.assert(
       fc.property(accounts, late, fc.nat(99), fc.nat(120), (s, days, n, minutes) => {
         const now = s.now + days * DAY;
         const data = refreshed(s.data, now);
@@ -413,9 +413,9 @@ describe("lo que falta y lo hecho", () => {
   }, 180_000);
 
   // PRs: #120, #308, #366
-  it("«Falta / asignado»: la misma unidad en los dos, nunca falta más de lo asignado, y el orden no depende del total", () => {
+  it("«Falta / asignado»: la misma unidad en los dos, nunca falta más de lo asignado, y el orden no depende del total", async () => {
     let seen = 0;
-    fc.assert(
+    await fc.assert(
       fc.property(lately, fc.nat(99), fc.integer({ min: 1, max: 40 }), ({ now, data }, n, k) => {
         const rows = weekLeft(data, now);
         seen += rows.length;
@@ -442,9 +442,9 @@ describe("lo que falta y lo hecho", () => {
   }, 180_000);
 
   // PRs: #314
-  it("«Le dediqué» no acepta más minutos que los que se está despierto ese día", () => {
+  it("«Le dediqué» no acepta más minutos que los que se está despierto ese día", async () => {
     const hour = fc.integer({ min: 0, max: 47 });
-    fc.assert(
+    await fc.assert(
       fc.property(accounts, hour, hour, fc.boolean(), (s, wake, bed, today) => {
         fc.pre(wake !== bed);
         const date = localParts(TZ, s.now).date;
@@ -464,9 +464,9 @@ describe("lo que falta y lo hecho", () => {
 
 describe("lo que se guarda", () => {
   // PRs: #138
-  it("repartir una entrega en temas da esa cantidad de partes, todas de un minuto o más", () => {
+  it("repartir una entrega en temas da esa cantidad de partes, todas de un minuto o más", async () => {
     const estimate = fc.integer({ min: 1, max: 600 });
-    fc.assert(
+    await fc.assert(
       fc.property(
         estimate,
         fc.integer({ min: 1, max: 500 }),
@@ -489,7 +489,7 @@ describe("lo que se guarda", () => {
   }, 180_000);
 
   // PRs: #247
-  it("un nombre escrito se guarda con todas sus letras y sin caracteres invisibles ni espacios de más", () => {
+  it("un nombre escrito se guarda con todas sus letras y sin caracteres invisibles ni espacios de más", async () => {
     const odd = fc.constantFrom(" ", "  ", "\u200b", "\u202e", "\u2060", "\ufeff", "\u00ad", "\t");
     const typed = fc
       .array(fc.oneof(fc.constantFrom("a", "Ñ", "é", "3", "¿"), odd), { maxLength: 12 })
@@ -509,7 +509,7 @@ describe("lo que se guarda", () => {
       { type: "saveTask", task: { ...task, title: name }, activity: { ...subject, name } },
       { type: "savePlace", place: { id: "p", name, aliases: [] } },
     ];
-    fc.assert(
+    await fc.assert(
       fc.property(typed, fc.nat(5), (name, which) => {
         const step = at(saving(name), which);
         if (!step) return;
@@ -528,7 +528,7 @@ describe("lo que se guarda", () => {
   }, 180_000);
 
   // PRs: #32, #69, #146, #246, #312, #21
-  it("cada tarea tiene su materia, ningún id se repite, los colores no se repiten y una rutina y su silo llevan un solo nombre", () => {
+  it("cada tarea tiene su materia, ningún id se repite, los colores no se repiten y una rutina y su silo llevan un solo nombre", async () => {
     const edits = chosen([
       "renombrar",
       "renombrar",
@@ -546,7 +546,7 @@ describe("lo que se guarda", () => {
     });
     let renamed = 0;
     let removed = 0;
-    fc.assert(
+    await fc.assert(
       fc.property(accounts, saves, (s, list) => {
         let d = s.data;
         for (const { e, asNew, n } of list) {
@@ -567,11 +567,11 @@ describe("lo que se guarda", () => {
   }, 180_000);
 
   // PRs: #21
-  it("con materias que entran en la paleta, no queda ningún color repetido y nadie cambia el suyo de más", () => {
+  it("con materias que entran en la paleta, no queda ningún color repetido y nadie cambia el suyo de más", async () => {
     const color = fc
       .record({ c: fc.constantFrom(...PALETTE), low: fc.boolean() })
       .map(({ c, low }) => (low ? c.toLowerCase() : c));
-    fc.assert(
+    await fc.assert(
       fc.property(fc.array(color, { maxLength: PALETTE.length }), (list) => {
         const out = uniqueColors(list.map((c) => ({ color: c }))).map((x) => x.color.toLowerCase());
         expect(new Set(out).size).toBe(list.length);
@@ -585,9 +585,9 @@ describe("lo que se guarda", () => {
   });
 
   // PRs: #334
-  it("el estudio semanal que se escribe es el que se guarda, se muestra y se reserva", () => {
+  it("el estudio semanal que se escribe es el que se guarda, se muestra y se reserva", async () => {
     const amount = fc.integer({ min: 1, max: 40 }).map((n) => n * 15);
-    fc.assert(
+    await fc.assert(
       fc.property(accounts, fc.array(amount, { minLength: 1, maxLength: 3 }), (s, list) => {
         for (const minutes of list) {
           const d = act(s.data, { type: "weeklyStudy", activityId: "his", minutes }, s.now);
@@ -602,12 +602,12 @@ describe("lo que se guarda", () => {
   }, 180_000);
 
   // PRs: #27, #322
-  it("cambiar las horas de lo detectado solo toca lo que nadie aceptó, y volver a ellas no revive nada", () => {
+  it("cambiar las horas de lo detectado solo toca lo que nadie aceptó, y volver a ellas no revive nada", async () => {
     let waiting = 0;
     let settled = 0;
     const review = chosen(["revisar", "revisar", "cerrar o archivar", "editar tarea"]);
     const hours = fc.record({ estimate: fc.integer({ min: 1, max: 20 }), min: fc.nat(2) });
-    fc.assert(
+    await fc.assert(
       fc.property(accounts, fc.array(review, { maxLength: 4 }), hours, (s, edits, h) => {
         const data = after(s, edits);
         const parcial = { estimate: h.estimate * 60, min: h.min * 30, priority: 2 };
@@ -633,14 +633,14 @@ describe("lo que se guarda", () => {
   }, 180_000);
 
   // PRs: #309
-  it("los minutos de un viaje se cambian en su lugar de la lista, y olvidarlos los borra", () => {
+  it("los minutos de un viaje se cambian en su lugar de la lista, y olvidarlos los borra", async () => {
     const place = fc.constantFrom("casa", "facu", "club");
     const edit = fc.record({
       from: place,
       to: place,
       minutes: fc.option(fc.integer({ min: 0, max: 200 }), { nil: undefined }),
     });
-    fc.assert(
+    await fc.assert(
       fc.property(fc.array(edit, { minLength: 1, maxLength: 12 }), (edits) => {
         let d = refreshed(emptyData(), NOW);
         // A Map keeps the place of a key that is written again.
@@ -663,13 +663,13 @@ describe("lo que se guarda", () => {
   }, 180_000);
 
   // PRs: #274
-  it("renombrar un lugar no desvincula los eventos que lo nombraban", () => {
+  it("renombrar un lugar no desvincula los eventos que lo nombraban", async () => {
     let linked = 0;
     const names = fc.array(fc.constantFrom("Sede A", "Sede B", "Sede C"), {
       minLength: 1,
       maxLength: 3,
     });
-    fc.assert(
+    await fc.assert(
       fc.property(accounts, names, (s, list) => {
         let d = s.data;
         const at = (x: AppData) => x.events.map((e) => placeOfEvent(x, e)?.id);

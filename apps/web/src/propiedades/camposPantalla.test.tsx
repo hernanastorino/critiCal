@@ -1,6 +1,6 @@
 // What the rendered forms keep: names, places, dates, the task editor and Repartir.
 import { cleanup, fireEvent, screen } from "@testing-library/react";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { Places } from "../components/Places.js";
 import { ActivitySettings, Routines } from "../components/Preferences.js";
@@ -94,8 +94,8 @@ describe("nombres escritos", () => {
   // PRs: #90, #135, #204, #225, #231, #249
   it.each([...NAME_DOORS.keys()])(
     "%s: el nombre guardado se ve, no se repite y no lleva caracteres invisibles",
-    (door) => {
-      fc.assert(
+    async (door) => {
+      await fc.assert(
         fc.property(newName, (name) => {
           NAME_DOORS.get(door)?.(name);
           checkNames(data());
@@ -109,12 +109,12 @@ describe("nombres escritos", () => {
   // PRs: #236, #247, #296
   it(
     "una materia «+ Nueva…» que ya existe recibe la entrega; una nueva queda como materia",
-    () => {
+    async () => {
       const typed = fc.constantFrom(
         ...["cálculo ii", "  Cálculo   II ", "PROGRAMACIÓN", "Química"],
         "Dibujo",
       );
-      fc.assert(
+      await fc.assert(
         fc.property(typed, (name) => {
           open(<TaskEditor onClose={() => undefined} />);
           newTask();
@@ -138,8 +138,8 @@ describe("nombres escritos", () => {
   // PRs: #204, #225, #296
   it(
     "un título largo se dice en vez de cortarse, y el aviso recorta lo que repite",
-    () => {
-      fc.assert(
+    async () => {
+      await fc.assert(
         fc.property(fc.integer({ min: 41, max: 120 }), (n) => {
           open(<TaskEditor onClose={() => undefined} />);
           newTask();
@@ -212,10 +212,10 @@ describe("Lugares", () => {
   // PRs: #69, #103, #118, #231, #246, #254, #309
   it(
     "lo guardado no repite nombres ni alias, no tiene invisibles y lo demás se dice",
-    () => {
+    async () => {
       const one = fc.tuple(placeName, addressField, aliasList);
       let kept = 0;
-      fc.assert(
+      await fc.assert(
         fc.property(one, one, (a, b) => {
           open(<Places />, { ...demoData(NOW), places: [] });
           addPlace(...a);
@@ -243,7 +243,7 @@ describe("Inicio de cuatrimestre", () => {
   // PRs: #118, #134, #136, #225
   it(
     "guarda solo un cuatrimestre posible: de más de un día, hasta 12 meses y sin terminar",
-    () => {
+    async () => {
       // Ends placed around each limit: the same day, today and a year on.
       const near = (n: number) => fc.integer({ min: n - 3, max: n + 3 });
       const length = fc.oneof(near(0), near(366), fc.integer({ min: -400, max: 500 }));
@@ -255,7 +255,7 @@ describe("Inicio de cuatrimestre", () => {
         { weight: 2, arbitrary: fc.tuple(anyDate, anyDate) },
       );
       let saved = 0;
-      fc.assert(
+      await fc.assert(
         fc.property(pair, ([start = "", end = ""]) => {
           open(<Semester />);
           const before = data();
@@ -287,8 +287,8 @@ describe("Inicio de cuatrimestre", () => {
   // PRs: #135, #225
   it(
     "un parcial con la fecha pasada o vacía, o sin materia, no se agrega y marca su campo",
-    () => {
-      fc.assert(
+    async () => {
+      await fc.assert(
         fc.property(anyDate, fc.boolean(), (day, materia) => {
           open(<Semester />);
           const before = data();
@@ -316,8 +316,8 @@ describe("Ajustes › Hoy", () => {
   // PRs: #131, #134, #307
   it(
     "un día imposible o una hora de acostarse ya pasada se dicen, sin NaN, y no se guardan",
-    () => {
-      fc.assert(
+    async () => {
+      await fc.assert(
         fc.property(sideArb, sideArb, (wake, bed) => {
           open(<Settings onClose={() => undefined} />);
           const before = data();
@@ -369,14 +369,14 @@ describe("editor de tareas", () => {
   // PRs: #135, #156, #236, #298, #334, #346, #351
   it(
     "editar sin tocar las horas las deja como estaban, y con partes el total es su suma",
-    () => {
+    async () => {
       const part = fc.integer({ min: 1, max: 400 });
       const arb = fc.record({
         estimate: fc.integer({ min: 1, max: 60_000 }),
         parts: fc.array(part, { maxLength: 3 }),
         study: fc.boolean(),
       });
-      fc.assert(
+      await fc.assert(
         fc.property(arb, ({ estimate, parts, study }) => {
           const units = parts.map((m, i) => ({ id: `u${i}`, title: `P${i}`, estimateMinutes: m }));
           const total = parts.length ? parts.reduce((a, b) => a + b, 0) : estimate;
@@ -405,10 +405,10 @@ describe("editor de tareas", () => {
 
   it(
     "«Puedo empezar» sin materia elegida, o con una nueva, no tumba el formulario",
-    () => {
+    async () => {
       const materia = fc.constantFrom("", "new");
       const mode = fc.constantFrom("before", "in", "date", "now");
-      fc.assert(
+      await fc.assert(
         fc.property(materia, mode, (picked, start) => {
           open(<TaskEditor onClose={() => undefined} />);
           type("Materia o actividad", picked);
@@ -424,8 +424,8 @@ describe("editor de tareas", () => {
   // PRs: #204
   it(
     "tocar «Guardar» varias veces deja una sola tarea",
-    () => {
-      fc.assert(
+    async () => {
+      await fc.assert(
         fc.property(fc.integer({ min: 2, max: 4 }), (taps) => {
           open(<TaskEditor onClose={() => undefined} />);
           newTask();
@@ -443,8 +443,8 @@ describe("editor de tareas", () => {
   // PRs: #135
   it(
     "una parte escrita y sin agregar se guarda con la entrega",
-    () => {
-      fc.assert(
+    async () => {
+      await fc.assert(
         fc.property(fc.integer({ min: 1, max: 600 }), (minutes) => {
           open(<TaskEditor onClose={() => undefined} />);
           newTask();
@@ -463,8 +463,8 @@ describe("editor de tareas", () => {
   // PRs: #115, #225, #307
   it(
     "una fecha límite ya pasada se avisa antes y al guardar, sin bloquear",
-    () => {
-      fc.assert(
+    async () => {
+      await fc.assert(
         fc.property(fc.integer({ min: 1, max: 60 * 24 * 90 }), (ago) => {
           open(<TaskEditor onClose={() => undefined} />);
           newTask();
@@ -487,9 +487,9 @@ describe("Repartir tiempo", () => {
   // PRs: #356
   it(
     "el campo Horas entiende los mismos formatos y redondea al cuarto de hora",
-    () => {
+    async () => {
       const style = fc.constantFrom("h", ":", "h m", "wide");
-      fc.assert(
+      await fc.assert(
         fc.property(fc.integer({ min: 4, max: 999 }), fc.nat(59), style, (h, m, how) => {
           let got = 0;
           const task = { ...taskBase, activityId: "x" };

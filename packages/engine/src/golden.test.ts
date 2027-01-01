@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { buildSlots, placeMeals } from "./availability.js";
 import { infeasibilityOptions, recommendations } from "./options.js";
@@ -159,8 +159,8 @@ const PLANS = 150;
 const OPTIONS = 40;
 const MEALS = 150;
 
-const inputs = fc.sample(inputArb, { seed: SEED, numRuns: PLANS });
-const eventSets = fc.sample(fc.array(eventMaker, { maxLength: 60 }), {
+const inputs = await fc.sample(inputArb, { seed: SEED, numRuns: PLANS });
+const eventSets = await fc.sample(fc.array(eventMaker, { maxLength: 60 }), {
   seed: SEED,
   numRuns: MEALS,
 });

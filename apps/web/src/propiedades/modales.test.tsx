@@ -1,6 +1,6 @@
 // The pieces every sheet and notice of the app is made of, against small models of what a person
 // sees: the pile of open sheets, the pile of notices, and a save tapped more than once.
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { type Dispatch, type SetStateAction, useRef, useState } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { isGhostTap, noteClosed, notePress, useModal } from "../components/modal.js";
@@ -486,9 +486,9 @@ describe("toques repetidos", () => {
   }, 180_000);
 
   // PRs: #207
-  it("tras cerrar una hoja, solo se descarta el toque real que cae enseguida en el mismo lugar", () => {
+  it("tras cerrar una hoja, solo se descarta el toque real que cae enseguida en el mismo lugar", async () => {
     const spot = fc.integer({ min: 0, max: 800 });
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.record({
           x: spot,

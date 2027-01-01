@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { PLAN_KEYS, PROPOSAL_KEYS, SORT_KEYS } from "../components/useUndoable.js";
 import { localParts } from "../engine.js";
@@ -71,9 +71,9 @@ const anyList = fc.oneof(
 
 describe("la flecha ↶", () => {
   // PRs: #54, #104, #105, #174, #204, #275, #286, #308, #309, #314, #319
-  it("cada acción deja una sola entrada con nombre, y ↶ las deshace de a una dejando todo como estaba", () => {
+  it("cada acción deja una sola entrada con nombre, y ↶ las deshace de a una dejando todo como estaba", async () => {
     let undone = 0;
-    fc.assert(
+    await fc.assert(
       fc.property(starts, anyList, fc.boolean(), (s, list, clash) => {
         const stack: Entry[] = [];
         const from = clash ? withClash(s.data, s.now, "choque") : s.data;
@@ -93,9 +93,9 @@ describe("la flecha ↶", () => {
   const again = chosen([...EDITS.keys()].filter((k) => k !== "avance"));
 
   // PRs: #153, #336
-  it("repetir una acción que ya no cambia nada no deja otra entrada", () => {
+  it("repetir una acción que ya no cambia nada no deja otra entrada", async () => {
     let repeated = 0;
-    fc.assert(
+    await fc.assert(
       fc.property(accounts, again, (s, c) => {
         const step = stepOf(s.data, s.now, c);
         if (!step) return;
@@ -111,9 +111,9 @@ describe("la flecha ↶", () => {
   }, 180_000);
 
   // PRs: #336
-  it("dejar una comida donde está, contestando la Bandeja, no deja entrada", () => {
+  it("dejar una comida donde está, contestando la Bandeja, no deja entrada", async () => {
     let answered = 0;
-    fc.assert(
+    await fc.assert(
       fc.property(accounts, fc.nat(20), (s, n) => {
         const meals = mealTimes(s.data, s.now, s.now, s.now + 48 * HOUR);
         const m = at(
@@ -135,9 +135,9 @@ describe("la flecha ↶", () => {
   }, 180_000);
 
   // PRs: #314
-  it("deshacer la hora de levantarse vuelve a preguntar por lo que cerró como «dormías»", () => {
+  it("deshacer la hora de levantarse vuelve a preguntar por lo que cerró como «dormías»", async () => {
     let closed = 0;
-    fc.assert(
+    await fc.assert(
       fc.property(accounts, fc.nat(9), fc.nat(3), (s, n, late) => {
         const { date } = localParts(TZ, s.now);
         const over = pendingConfirmations(s.data, s.now).filter(
@@ -159,9 +159,9 @@ describe("la flecha ↶", () => {
   }, 180_000);
 
   // PRs: #54, #115
-  it("↶ no trae bloques ni fijados por delante de lo que otro dispositivo borró o cerró", () => {
+  it("↶ no trae bloques ni fijados por delante de lo que otro dispositivo borró o cerró", async () => {
     let had = 0;
-    fc.assert(
+    await fc.assert(
       fc.property(accounts, fc.nat(99), fc.nat(9), fc.boolean(), (s, m, n, erased) => {
         const step = stepOf(s.data, s.now, { name: "fijar varios", p: { a: m, b: n, c: 0 } });
         if (step?.type !== "pinAll") return;
@@ -187,7 +187,7 @@ describe("la flecha ↶", () => {
   }, 180_000);
 
   // PRs: #324
-  it("un toque que cambia varias cosas deja una sola entrada, y ↶ las devuelve todas", () => {
+  it("un toque que cambia varias cosas deja una sola entrada, y ↶ las devuelve todas", async () => {
     let taps = 0;
     const parts = chosen([
       "editar tarea",
@@ -200,7 +200,7 @@ describe("la flecha ↶", () => {
       "estudio semanal",
       "título de clase",
     ]);
-    fc.assert(
+    await fc.assert(
       fc.property(starts, fc.array(parts, { minLength: 2, maxLength: 4 }), (s, list) => {
         const actions = list.flatMap((c) => stepOf(s.data, s.now, c) ?? []);
         const label = "Guardar todo junto";
@@ -217,8 +217,8 @@ describe("la flecha ↶", () => {
   }, 180_000);
 
   // PRs: #319, #324
-  it("lo automático (replanificar, cálculos de traslado) no toca la pila, y salir la vacía", () => {
-    fc.assert(
+  it("lo automático (replanificar, cálculos de traslado) no toca la pila, y salir la vacía", async () => {
+    await fc.assert(
       fc.property(accounts, anyEdit, fc.nat(90), fc.nat(9), (s, c, minutes, n) => {
         const step = stepOf(s.data, s.now, c);
         const d = step ? act(s.data, step, s.now) : s.data;
@@ -239,10 +239,10 @@ describe("la flecha ↶", () => {
   }, 180_000);
 
   // PRs: #308
-  it("borrar una dirección no deja su texto en la pila", () => {
+  it("borrar una dirección no deja su texto en la pila", async () => {
     const spots = chosen(["dirección", "borrar lugar", "minutos en auto", "Mi semana"]);
     let kept = 0;
-    fc.assert(
+    await fc.assert(
       fc.property(accounts, fc.array(spots, { minLength: 1, maxLength: 4 }), (s, list) => {
         const d = list.reduce((x, c) => {
           const step = stepOf(x, s.now, c);
@@ -347,9 +347,9 @@ function checkList(lists: readonly (readonly { id: string }[])[], label: string)
 
 describe("«Deshacer» de un aviso", () => {
   // PRs: #139, #319
-  it("deja todo como antes de la respuesta y saca su entrada de la pila", () => {
+  it("deja todo como antes de la respuesta y saca su entrada de la pila", async () => {
     let undone = 0;
-    fc.assert(
+    await fc.assert(
       fc.property(asking, ({ s, c }) => {
         const a = answer(s.data, s.now, c);
         if (!a) return;
@@ -368,7 +368,7 @@ describe("«Deshacer» de un aviso", () => {
   }, 180_000);
 
   // PRs: #157, #161
-  it("conserva lo que se agregó, editó o borró después, y avisa si algo no pudo volver", () => {
+  it("conserva lo que se agregó, editó o borró después, y avisa si algo no pudo volver", async () => {
     const later = chosen([
       "editar tarea",
       "renombrar",
@@ -380,7 +380,7 @@ describe("«Deshacer» de un aviso", () => {
     ]);
     let undone = 0;
     let conflicts = 0;
-    fc.assert(
+    await fc.assert(
       fc.property(asking, fc.array(later, { minLength: 1, maxLength: 3 }), ({ s, c }, edits) => {
         const a = answer(s.data, s.now, c);
         if (!a || ANSWERS.get(c.name) === PROPOSAL_KEYS) return;
@@ -413,9 +413,9 @@ describe("«Deshacer» de un aviso", () => {
   }, 180_000);
 
   // PRs: #270, #308
-  it("contestar un bloque y deshacerlo deja el plan idéntico", () => {
+  it("contestar un bloque y deshacerlo deja el plan idéntico", async () => {
     let undone = 0;
-    fc.assert(
+    await fc.assert(
       fc.property(starts, chosen(["contestar", "corregir"]), fc.nat(50), (s, c, minutes) => {
         const step = stepOf(s.data, s.now, c);
         if (step?.type !== "checkIn" || !step.checkIn.id) return;
@@ -434,9 +434,9 @@ describe("«Deshacer» de un aviso", () => {
   }, 180_000);
 
   // PRs: #319
-  it("eliminar una materia o rutina y deshacerlo deja todo idéntico, también lo pasado", () => {
+  it("eliminar una materia o rutina y deshacerlo deja todo idéntico, también lo pasado", async () => {
     let past = 0;
-    fc.assert(
+    await fc.assert(
       fc.property(starts, fc.nat(20), chosen(["contestar", "avance"]), (s, n, c) => {
         const answer = stepOf(s.data, s.now, c);
         const d = answer ? act(s.data, answer, s.now) : s.data;
@@ -480,9 +480,9 @@ const undoDecision = (d: AppData, id: string, now: number) =>
 
 describe("deshacer una decisión", () => {
   // PRs: #27, #111, #131, #276
-  it("dos decisiones deshechas en cualquier orden dejan todo como estaba, y una sola deja la otra", () => {
+  it("dos decisiones deshechas en cualquier orden dejan todo como estaba, y una sola deja la otra", async () => {
     let pairs = 0;
-    fc.assert(
+    await fc.assert(
       fc.property(tight, fc.nat(20), fc.nat(20), fc.boolean(), (s, m, n, firstBack) => {
         const one = decide(s.data, s.now, m);
         if (!one) return;
@@ -513,10 +513,10 @@ describe("deshacer una decisión", () => {
 
   const CLOSED = ["cerrar o archivar", "terminar o borrar rutina", "borrar materia"];
   // PRs: #27, #35
-  it("no revive lo cerrado o borrado después ni pisa lo que se editó en otras tareas", () => {
+  it("no revive lo cerrado o borrado después ni pisa lo que se editó en otras tareas", async () => {
     const later = chosen(["editar tarea", "tarea nueva", ...CLOSED]);
     let checked = 0;
-    fc.assert(
+    await fc.assert(
       fc.property(
         tight,
         fc.nat(20),
@@ -555,10 +555,10 @@ describe("deshacer una decisión", () => {
   }
 
   // PRs: #319
-  it("↶ no vuelve a poner lo que ya se había deshecho aparte", () => {
+  it("↶ no vuelve a poner lo que ya se había deshecho aparte", async () => {
     let checked = 0;
     const plans = ["mover bloque", "fijar acá", "comida", "ajustar día"];
-    fc.assert(
+    await fc.assert(
       fc.property(tight, chosen(plans), (s, c) => {
         const free = act(s.data, { type: "applyOption", optionId: "use-free-time" }, s.now);
         const step = stepOf(free, s.now, c);
@@ -577,9 +577,9 @@ describe("deshacer una decisión", () => {
 
 describe("archivar y recuperar", () => {
   // PRs: #396
-  it("recuperar enseguida lo archivado deja el mismo plan por delante", () => {
+  it("recuperar enseguida lo archivado deja el mismo plan por delante", async () => {
     let checked = 0;
-    fc.assert(
+    await fc.assert(
       fc.property(starts, fc.nat(20), (s, n) => {
         const task = at(
           s.data.tasks.filter((t) => t.status === "active" && !t.needsReview),
@@ -610,8 +610,8 @@ describe("archivar y recuperar", () => {
   const aheadOf = (d: AppData, now: number) => d.plan.filter((b) => b.start > now);
 
   // PRs: #105
-  it("una comida sacada ese día vuelve a la hora a la que se la había movido", () => {
-    fc.assert(
+  it("una comida sacada ese día vuelve a la hora a la que se la había movido", async () => {
+    await fc.assert(
       fc.property(accounts, fc.nat(2), fc.integer({ min: 32, max: 84 }), (s, k, quarter) => {
         const kind = at(["desayuno", "almuerzo", "cena"] as const, k) ?? "cena";
         const date = new Date(s.now + 24 * HOUR).toLocaleDateString("en-CA", { timeZone: TZ });

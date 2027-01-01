@@ -1,6 +1,6 @@
 // Shared by the property tests of the app's state: whole starting points (both demos and small
 // made-up accounts) and commands, which turn random numbers into an action that is valid there.
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { defaultSettings, demoData, emptyData, TIMEZONE } from "../demo.js";
 import { pruebasData } from "../demoPruebas.js";
 import { type Activity, addDays, localParts, type PlanBlock, zonedInstant } from "../engine.js";

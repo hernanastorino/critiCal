@@ -1,6 +1,6 @@
 // The small problems that came up while fixing the ones the properties found.
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { exportJson, parseBackup } from "../backup.js";
 import { jsonbBytes, STATE_BYTES_MAX, stateFits } from "../backupSize.js";
@@ -158,8 +158,8 @@ describe("los nombres que se aprenden", () => {
     { minLength: 1, maxLength: 70 },
   );
 
-  it("un lugar nunca pasa los topes de la base, y un texto que entró lo nombra", () => {
-    fc.assert(
+  it("un lugar nunca pasa los topes de la base, y un texto que entró lo nombra", async () => {
+    await fc.assert(
       fc.property(texts, (list) => {
         let d: AppData = { ...emptyData(), places: [place()] };
         for (const text of list) {
@@ -179,10 +179,10 @@ describe("los nombres que se aprenden", () => {
     );
   });
 
-  it("una materia tampoco, y el último que aprendió queda", () => {
+  it("una materia tampoco, y el último que aprendió queda", async () => {
     const base = demoData(NOW);
     const id = base.activities.find((a) => a.kind !== "rutina")?.id ?? "";
-    fc.assert(
+    await fc.assert(
       fc.property(texts, (list) => {
         let d = base;
         for (const text of list) {
@@ -200,7 +200,7 @@ describe("los nombres que se aprenden", () => {
 });
 
 describe("borrar un lugar", () => {
-  it("lo saca de las comidas pasadas, que quedan; deshacerlo lo devuelve", () => {
+  it("lo saca de las comidas pasadas, que quedan; deshacerlo lo devuelve", async () => {
     const run = fc.record({
       meal: fc.constantFrom("almuerzo", "cena", "merienda"),
       weekday: fc.nat(6),
@@ -209,7 +209,7 @@ describe("borrar un lugar", () => {
       end: fc.constant(840),
       placeId: fc.constantFrom("p", "q", undefined),
     });
-    fc.assert(
+    await fc.assert(
       fc.property(fc.array(run, { maxLength: 6 }), (list) => {
         const mealRuns = list as MealRun[];
         const start: AppData = {
@@ -235,8 +235,8 @@ describe("borrar un lugar", () => {
 describe("el respaldo y los topes de la base", () => {
   const read = (d: AppData) => parseBackup(exportJson(d, NOW));
 
-  it("un id de evento o de calendario más largo que el tope no entra; uno justo, sí", () => {
-    fc.assert(
+  it("un id de evento o de calendario más largo que el tope no entra; uno justo, sí", async () => {
+    await fc.assert(
       fc.property(
         fc.integer({ min: -3, max: 3 }),
         fc.constantFrom("id", "calendarId"),
@@ -259,7 +259,7 @@ describe("el respaldo y los topes de la base", () => {
     expect(got).toMatchObject({ dropped: ["calendarios (1)"], data: { calendars: [] } });
   });
 
-  it("propuestas que la base no tomaría no entran; el historial solo se deja afuera", () => {
+  it("propuestas que la base no tomaría no entran; el historial solo se deja afuera", async () => {
     const proposals = (n: number) =>
       Array.from({ length: n }, (_, i) => ({
         id: `p${i}`,
@@ -268,7 +268,7 @@ describe("el respaldo y los topes de la base", () => {
         conflicts: [],
         createdAt: NOW,
       }));
-    fc.assert(
+    await fc.assert(
       fc.property(fc.integer({ min: 1, max: 160 }), (n) => {
         const d = { ...emptyData(), proposals: proposals(n) };
         const got = read(d);
@@ -281,8 +281,8 @@ describe("el respaldo y los topes de la base", () => {
     );
   });
 
-  it("lo que ocupa nunca se cuenta de menos que su texto sin comillas ni separadores", () => {
-    fc.assert(
+  it("lo que ocupa nunca se cuenta de menos que su texto sin comillas ni separadores", async () => {
+    await fc.assert(
       fc.property(fc.jsonValue(), (v) => {
         const text = JSON.stringify(v).replace(
           /true|false|null|\\u[0-9a-f]{4}|[\\"[\]{},:\d.e+-]/g,

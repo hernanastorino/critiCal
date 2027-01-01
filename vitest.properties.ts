@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { expect, vi } from "vitest";
 
 // Property tests draw the same cases on every run, so a red CI always means the change under

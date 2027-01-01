@@ -1,5 +1,5 @@
 // How far a person got with a delivery, and the minutes of a trip, as they type them.
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { afterEach, describe, expect, it } from "vitest";
 import { MinutesInput } from "../components/Places.js";
 import {
