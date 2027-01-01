@@ -564,7 +564,7 @@ textarea[aria-invalid="true"] {
 .pill.meal.skipped {
   background: none;
   outline: 1px dashed color-mix(in srgb, var(--meal) 60%, transparent);
-  opacity: 70%;
+  opacity: 0.7;
 }
 
 .pill.meal {
@@ -582,7 +582,7 @@ textarea[aria-invalid="true"] {
 }
 
 .pill.past {
-  opacity: 40%;
+  opacity: 0.4;
 }
 
 /* A block's short name: drawn only by the Liquid Glass look (glass.css). */
@@ -625,12 +625,12 @@ textarea[aria-invalid="true"] {
 .week.critical-mode .pill {
   background: var(--glass-strong);
   box-shadow: none;
-  opacity: 55%;
+  opacity: 0.55;
 }
 
 .week.critical-mode .pill.planned.critical {
   background: var(--critical);
-  opacity: 100%;
+  opacity: 1;
   box-shadow: 0 2px 10px color-mix(in srgb, var(--critical) 45%, transparent);
 }
 
@@ -1003,13 +1003,13 @@ textarea[aria-invalid="true"] {
 @keyframes up {
   from {
     transform: translateY(40px);
-    opacity: 0%;
+    opacity: 0;
   }
 }
 
 @keyframes fade-in {
   from {
-    opacity: 0%;
+    opacity: 0;
   }
 }
 
@@ -1018,7 +1018,7 @@ textarea[aria-invalid="true"] {
 @keyframes rise {
   from {
     transform: translateY(12px);
-    opacity: 0%;
+    opacity: 0;
   }
 }
 
@@ -1074,7 +1074,7 @@ textarea[aria-invalid="true"] {
 
 /* The hours of a day that is «No ese día» do not count: they fade. */
 .routine-hours input:disabled {
-  opacity: 35%;
+  opacity: 0.35;
 }
 
 /* An icon next to text (Marks in icons.tsx): sized with the text and sitting on its line. */
@@ -1114,7 +1114,7 @@ textarea[aria-invalid="true"] {
 
 .btn:disabled,
 .btn[aria-disabled="true"] {
-  opacity: 45%;
+  opacity: 0.45;
 }
 
 .btn.done {
@@ -1209,7 +1209,7 @@ input[type="radio"]:checked {
 
 input[type="checkbox"]:disabled,
 input[type="radio"]:disabled {
-  opacity: 45%;
+  opacity: 0.45;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -1672,13 +1672,13 @@ input[type="radio"]:disabled {
 /* A week whose rows are still on their way: grey columns, not an empty (free-looking) week. */
 .week.unloaded .day {
   background: var(--line);
-  opacity: 50%;
+  opacity: 0.5;
   animation: pulse 1s ease-in-out infinite alternate;
 }
 
 @keyframes pulse {
   from {
-    opacity: 25%;
+    opacity: 0.25;
   }
 }
 
@@ -1807,14 +1807,14 @@ input[type="radio"]:disabled {
 @keyframes settings-in {
   from {
     transform: translateX(28%);
-    opacity: 0%;
+    opacity: 0;
   }
 }
 
 @keyframes settings-back {
   from {
     transform: translateX(-14%);
-    opacity: 40%;
+    opacity: 0.4;
   }
 }
 
@@ -1827,7 +1827,7 @@ input[type="radio"]:disabled {
 
 @keyframes settings-fade {
   from {
-    opacity: 0%;
+    opacity: 0;
   }
 }
 
@@ -2072,7 +2072,7 @@ input[type="datetime-local"] {
 }
 
 .swatch.taken {
-  opacity: 35%;
+  opacity: 0.35;
 }
 
 /* ---------- Edit mode ---------- */
@@ -2104,7 +2104,7 @@ input[type="datetime-local"] {
 
 /* The original stays put, faded; the ghost shows the snapped landing slot. */
 .pill.dragging {
-  opacity: 30%;
+  opacity: 0.3;
   transition: none;
 }
 
@@ -2126,7 +2126,7 @@ input[type="datetime-local"] {
 
 /* Blocks the plan will move out of the way of the one being dropped. */
 .pill.planned.displaced {
-  opacity: 30%;
+  opacity: 0.3;
 }
 
 .week.dragging-on {
@@ -2147,7 +2147,7 @@ input[type="datetime-local"] {
   left: 0;
   right: 0;
   border-top: 1px solid var(--critical);
-  opacity: 75%;
+  opacity: 0.75;
 }
 
 .loupe {
@@ -2329,7 +2329,7 @@ input[type="datetime-local"] {
 /* ---------- Weekly silos ---------- */
 
 .silo.off .tank {
-  opacity: 35%;
+  opacity: 0.35;
   filter: grayscale(0.6);
 }
 
@@ -2553,7 +2553,7 @@ input[type="datetime-local"] {
   outline: 2px solid var(--focus);
   outline-offset: -2px;
   box-shadow: 0 0 0 4px var(--focus-halo);
-  opacity: 100%;
+  opacity: 1;
   z-index: 5;
 }
 
@@ -3700,7 +3700,7 @@ input.rep-name {
 }
 
 .rep-track input[type="range"]:disabled {
-  opacity: 50%;
+  opacity: 0.5;
 }
 
 .rep-track input[type="range"]:focus-visible {
@@ -3793,7 +3793,7 @@ input.rep-name {
 }
 
 .rep-time:disabled {
-  opacity: 50%;
+  opacity: 0.5;
 }
 
 .rep-warn {
@@ -3931,7 +3931,7 @@ input.rep-name {
 .routine-week-day[aria-pressed="false"] {
   color: var(--ink-soft);
   text-decoration: line-through;
-  opacity: 60%;
+  opacity: 0.6;
 }
 
 .routine-week-hours {

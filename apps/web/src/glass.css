@@ -688,7 +688,7 @@
 }
 
 :root[data-ui="glass"] .pill.past {
-  opacity: 38%;
+  opacity: 0.38;
 }
 
 :root[data-ui="glass"] .pill.planned.critical {
@@ -1037,7 +1037,7 @@
 @keyframes glass-settings-in {
   from {
     left: 28%;
-    opacity: 0%;
+    opacity: 0;
   }
 }
 
@@ -1051,7 +1051,7 @@
 
 @keyframes glass-fade-in {
   from {
-    opacity: 0%;
+    opacity: 0;
   }
 }
 
