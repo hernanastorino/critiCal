@@ -3913,7 +3913,7 @@ input.rep-name {
 
 .routine-week-link svg {
   fill: none;
-  stroke: currentColor;
+  stroke: currentcolor;
   stroke-width: 2.2;
   stroke-linecap: round;
 }
