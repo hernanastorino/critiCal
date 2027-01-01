@@ -234,7 +234,7 @@ const icsStamp = (t: number) =>
 
 /** One invented iCloud calendar ("Facultad (local)") with two events. */
 function fakeICloud(now: () => number) {
-  return async (url: URL, init: RequestInit): Promise<Response> => {
+  const answer = (url: URL, init: RequestInit): Response => {
     const auth = new Headers(init.headers).get("authorization") ?? "";
     const [, password = ""] = atob(auth.replace(/^Basic\s+/i, "")).split(":");
     if (!APP_PASSWORD.test(password)) return new Response("", { status: 401 });
@@ -290,6 +290,7 @@ function fakeICloud(now: () => number) {
     }
     return new Response("", { status: 404 });
   };
+  return (url: URL, init: RequestInit): Promise<Response> => Promise.resolve(answer(url, init));
 }
 
 /** A stable point around Montevideo for each address; "inexistente" is not found. */

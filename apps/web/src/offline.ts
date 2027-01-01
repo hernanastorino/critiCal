@@ -161,7 +161,7 @@ export async function clearLocal(): Promise<void> {
 
 /** Failures that mean "no connection right now", not a bug. */
 export function isOffline(e: unknown): boolean {
-  if (globalThis.navigator?.onLine === false) return true;
+  if (!(globalThis.navigator?.onLine ?? true)) return true;
   const msg = e instanceof Error ? e.message : String((e as { message?: unknown })?.message ?? e);
   return /failed to fetch|load failed|networkerror|network request failed/i.test(msg);
 }

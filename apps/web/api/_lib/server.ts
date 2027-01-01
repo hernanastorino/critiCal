@@ -204,6 +204,30 @@ export class SignInUnavailable extends Error {
   }
 }
 
+/** Mints a sign-in link and redeems it. */
+async function redeemNewLink(admin: SupabaseClient, anon: SupabaseClient, email: string) {
+  const { data: link, error: linkError } = await admin.auth.admin.generateLink({
+    type: "magiclink",
+    email,
+  });
+  if (linkError) throw serviceDown(linkError) ? new SignInUnavailable(linkError) : linkError;
+  return anon.auth.verifyOtp({ type: "email", token_hash: link.properties.hashed_token });
+}
+
+/** How long to wait out an outage before the next try; throws once there are no more tries. */
+function outageWait(error: { message?: string }, attempt: number, downs: number): number {
+  if (downs + 1 >= DOWN_ATTEMPTS || attempt >= SIGN_IN_ATTEMPTS) {
+    throw new SignInUnavailable(error);
+  }
+  return retryAfter(error) ?? DOWN_WAIT;
+}
+
+/** The token of a redeemed link, or why there is none. */
+function accessToken(session: { access_token: string } | null, error: Error | null): string {
+  if (error || !session) throw error ?? new Error("no_session");
+  return session.access_token;
+}
+
 /** Mints a sign-in link and redeems it; a lost race mints a new one (see `actAs`). */
 async function signIn(
   admin: SupabaseClient,
@@ -213,28 +237,16 @@ async function signIn(
   attempt = 1,
   downs = 0,
 ): Promise<string> {
-  const { data: link, error: linkError } = await admin.auth.admin.generateLink({
-    type: "magiclink",
-    email,
-  });
-  if (linkError) throw serviceDown(linkError) ? new SignInUnavailable(linkError) : linkError;
-  const { data, error } = await anon.auth.verifyOtp({
-    type: "email",
-    token_hash: link.properties.hashed_token,
-  });
+  const { data, error } = await redeemNewLink(admin, anon, email);
   if (error && serviceDown(error)) {
-    if (downs + 1 >= DOWN_ATTEMPTS || attempt >= SIGN_IN_ATTEMPTS) {
-      throw new SignInUnavailable(error);
-    }
-    await wait(retryAfter(error) ?? DOWN_WAIT);
+    await wait(outageWait(error, attempt, downs));
     return signIn(admin, anon, email, wait, attempt + 1, downs + 1);
   }
   if (error && attempt < SIGN_IN_ATTEMPTS && error.code === "otp_expired") {
     await wait(attempt * 150 + Math.random() * 250);
     return signIn(admin, anon, email, wait, attempt + 1, downs);
   }
-  if (error || !data.session) throw error ?? new Error("no_session");
-  return data.session.access_token;
+  return accessToken(data.session, error);
 }
 
 /** Tries of `actAs` before giving up: each one mints and redeems a new link. */
