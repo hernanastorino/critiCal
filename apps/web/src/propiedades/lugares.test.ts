@@ -1,6 +1,6 @@
 // Saved places and event addresses, what the calendars turn into, and materias with their
 // rutinas.
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { exportJson, parseBackup } from "../backup.js";
 import { importFromCalendars, normalize } from "../calendars.js";
@@ -70,8 +70,8 @@ const place = (id: string, name: string, extra: Partial<Place> = {}): Place => (
 
 describe("lugares: nombres y alias", () => {
   // PRs: #103, #246
-  it("un nombre o alias de otro lugar se reconoce aunque se escriba distinto", () => {
-    fc.assert(
+  it("un nombre o alias de otro lugar se reconoce aunque se escriba distinto", async () => {
+    await fc.assert(
       fc.property(nameArb, nameArb, variantArb, fc.boolean(), (name, alias, v, asAlias) => {
         const places = [place("a", name, { aliases: [`${alias} bis`] })];
         const typed = vary(asAlias ? `${alias} bis` : name, v);
@@ -85,9 +85,9 @@ describe("lugares: nombres y alias", () => {
   });
 
   // PRs: #254
-  it("tras cualquier serie de renombres ningún lugar se llama a sí mismo ni como otro", () => {
+  it("tras cualquier serie de renombres ningún lugar se llama a sí mismo ni como otro", async () => {
     const edit = fc.record({ who: fc.nat(2), name: nameArb, v: variantArb });
-    fc.assert(
+    await fc.assert(
       fc.property(fc.array(edit, { maxLength: 8 }), (edits) => {
         let data = emptyData();
         for (const e of edits) {
@@ -121,8 +121,8 @@ const addressArb = fc.oneof(
 
 describe("lugares: reconocer una ubicación", () => {
   // PRs: #103
-  it("la dirección, el nombre o un alias exactos de un lugar lo encuentran, con emojis también", () => {
-    fc.assert(
+  it("la dirección, el nombre o un alias exactos de un lugar lo encuentran, con emojis también", async () => {
+    await fc.assert(
       fc.property(addressArb, addressArb, fc.nat(2), (address, other, which) => {
         fc.pre(address !== other);
         const mine = place("a", "Uno", { address, aliases: ["Alias de uno"] });
@@ -136,9 +136,9 @@ describe("lugares: reconocer una ubicación", () => {
   });
 
   // PRs: #209
-  it("una ubicación que solo menciona el nombre de un lugar es otro lugar", () => {
+  it("una ubicación que solo menciona el nombre de un lugar es otro lugar", async () => {
     const more = fc.constantFrom("de la abuela", "de Marta", "del centro", "nueva", "II", "de Ana");
-    fc.assert(
+    await fc.assert(
       fc.property(fc.constantFrom("Casa", "Facu", "Club"), more, fc.boolean(), (name, x, front) => {
         const places = [place("a", name, { aliases: [`${name} linda`] })];
         const text = front ? `Lo ${x} ${name}` : `${name} ${x}`;
@@ -162,8 +162,8 @@ describe("lugares: reconocer una ubicación", () => {
   };
 
   // PRs: #419
-  it("la misma dirección escrita de otra forma es el mismo lugar; otro número de puerta, no", () => {
-    fc.assert(
+  it("la misma dirección escrita de otra forma es el mismo lugar; otro número de puerta, no", async () => {
+    await fc.assert(
       fc.property(street, fc.integer({ min: 100, max: 9000 }), written, written, (s, n, a, b) => {
         const places = [place("a", "Uno", { address: write(s, n, a) })];
         expect(sameAddress(write(s, n, a), write(s, n, b))).toBe(true);
@@ -175,11 +175,11 @@ describe("lugares: reconocer una ubicación", () => {
   });
 
   // PRs: #419
-  it("un pin a menos de 60 m de un lugar guardado es ese lugar", () => {
+  it("un pin a menos de 60 m de un lugar guardado es ese lugar", async () => {
     const home = place("h", "Casa", { isHome: true });
     const facu = place("f", "Facu", { lat: -34.9, lon: -56.15 });
     let near = 0;
-    fc.assert(
+    await fc.assert(
       fc.property(fc.integer({ min: -300, max: 300 }), (metres) => {
         const event: AppEvent = {
           id: "e",
@@ -214,8 +214,8 @@ const minutesArb = fc.option(fc.integer({ min: 1, max: 90 }), { nil: undefined }
 
 describe("lugares: traslados", () => {
   // PRs: #313
-  it("un par sin minutos usa la vuelta o una estimación de 5 minutos o más, nunca 0", () => {
-    fc.assert(
+  it("un par sin minutos usa la vuelta o una estimación de 5 minutos o más, nunca 0", async () => {
+    await fc.assert(
       fc.property(coord, coord, minutesArb, minutesArb, (a, b, there, back) => {
         const places = [place("a", "A", { ...a, isHome: true }), place("b", "B", b)];
         const travelTimes = [
@@ -233,8 +233,8 @@ describe("lugares: traslados", () => {
   });
 
   // PRs: #274
-  it("un viaje en ómnibus con un extremo sin coordenadas se pide calcular, con minutos a mano", () => {
-    fc.assert(
+  it("un viaje en ómnibus con un extremo sin coordenadas se pide calcular, con minutos a mano", async () => {
+    await fc.assert(
       fc.property(fc.boolean(), fc.boolean(), fc.boolean(), (bus, located, typed) => {
         const at = located ? { lat: -34.9, lon: -56.15 } : {};
         const places = [
@@ -305,9 +305,9 @@ function follow(state: string[], kind: string, at: number) {
 
 describe("lugares: direcciones de eventos", () => {
   // PRs: #419
-  it("una dirección nueva se pregunta hasta que se responde, y olvidada no vuelve", () => {
+  it("una dirección nueva se pregunta hasta que se responde, y olvidada no vuelve", async () => {
     let asked = 0;
-    fc.assert(
+    await fc.assert(
       fc.property(fc.array(spotStep, { maxLength: 8 }), (steps) => {
         let data = spotsData();
         let state = ["unknown", "unknown", "unknown"];
@@ -391,9 +391,9 @@ const figures = (t: AppTask | undefined) =>
 
 describe("importar calendarios", () => {
   // PRs: #194
-  it("lo que crea la importación pasa el respaldo, y repetirla no cambia nada", () => {
+  it("lo que crea la importación pasa el respaldo, y repetirla no cambia nada", async () => {
     let made = 0;
-    fc.assert(
+    await fc.assert(
       fc.property(eventsArb, (events) => {
         const once = run(imported(events));
         made += once.tasks.length;
@@ -406,9 +406,9 @@ describe("importar calendarios", () => {
   });
 
   // PRs: #124
-  it("reimportar no recrea la materia que se eliminó", () => {
+  it("reimportar no recrea la materia que se eliminó", async () => {
     let removed = 0;
-    fc.assert(
+    await fc.assert(
       fc.property(eventsArb, fc.nat(4), fc.boolean(), (events, which, classes) => {
         // The calendar sync cuts titles at 300 characters.
         const base = imported(events.map((e) => ({ ...e, title: e.title.slice(0, 300) })));
@@ -438,9 +438,9 @@ describe("importar calendarios", () => {
     expect(removed).toBeGreaterThan(20);
   });
 
-  it("reimportar respeta las horas, la prioridad y la fecha que puso la persona", () => {
+  it("reimportar respeta las horas, la prioridad y la fecha que puso la persona", async () => {
     let edited = 0;
-    fc.assert(
+    await fc.assert(
       fc.property(eventsArb, fc.nat(100), (events, n) => {
         const first = run(imported(events));
         const task = first.tasks.at(0);
@@ -514,8 +514,8 @@ function alone(data: AppData, ids: string[]) {
 
 describe("materias y rutinas", () => {
   // PRs: #424, #426
-  it("un hábito que no es estudio semanal queda como rutina propia, aun al borrar su materia", () => {
-    fc.assert(
+  it("un hábito que no es estudio semanal queda como rutina propia, aun al borrar su materia", async () => {
+    await fc.assert(
       fc.property(
         activityKinds,
         fc.array(habitArb, { maxLength: 5 }),
@@ -540,8 +540,8 @@ describe("materias y rutinas", () => {
   });
 
   // PRs: #118, #433
-  it("una rutina nunca se ofrece como materia, se cargue la demo cuando se cargue", () => {
-    fc.assert(
+  it("una rutina nunca se ofrece como materia, se cargue la demo cuando se cargue", async () => {
+    await fc.assert(
       fc.property(instantArb, (now) => {
         const data = demoData(now);
         const habitOnly = data.activities.filter((a) => {
@@ -559,9 +559,9 @@ describe("materias y rutinas", () => {
   // PRs: #421
   it(
     "el estudio semanal de una materia sin nada hace más de 4 semanas no se planifica",
-    () => {
+    async () => {
       const study = { owner: 0, study: true, status: "active" };
-      fc.assert(
+      await fc.assert(
         fc.property(fc.integer({ min: 1, max: 400 }), (ago) => {
           fc.pre(ago !== 28);
           const base = school(["materia", "materia", "materia"], [study]);
@@ -594,8 +594,8 @@ const noBidi = (s: string) => BIDI.every((c) => !s.includes(c));
 
 describe("nombres", () => {
   // PRs: #225, #231
-  it("ningún nombre guardado conserva caracteres que den vuelta el texto", () => {
-    fc.assert(
+  it("ningún nombre guardado conserva caracteres que den vuelta el texto", async () => {
+    await fc.assert(
       fc.property(bidiName, (name) => {
         const actions: Action[] = [
           { type: "saveRoutine", name, sessionsPerWeek: 1, sessionMinutes: 60, now: NOW },

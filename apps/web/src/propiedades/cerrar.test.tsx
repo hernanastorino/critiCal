@@ -1,5 +1,5 @@
 // What a person typed and did not save: closing asks first, and only then.
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   closePage,

@@ -1,6 +1,6 @@
 // The Bandeja: every answer says what it did, can be taken back whole, and leaves the keyboard
 // on something, whatever the day, the card and the way it was tapped.
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   closePage,

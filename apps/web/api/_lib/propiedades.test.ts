@@ -1,5 +1,5 @@
 import { Buffer } from "node:buffer";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { emptyData } from "../../src/demo.js";
 import type { AppData, AppTask } from "../../src/model.js";
@@ -72,9 +72,9 @@ describe("el cupo en memoria", () => {
   // PRs: #134, #186
   it("deja pasar N por ventana y lo de una clave nunca reinicia lo de otra reciente", {
     timeout: 60_000,
-  }, () => {
+  }, async () => {
     let crowded = 0;
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.integer({ min: 1, max: 6 }),
         fc.integer({ min: 4, max: 20 }),
@@ -296,10 +296,10 @@ describe("el widget", () => {
   // PRs: #235
   it("no lista entregables con el vencimiento pasado, aunque les quede tiempo", {
     timeout: 60_000,
-  }, () => {
+  }, async () => {
     let overdue = 0;
     let listed = 0;
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.nat(14 * 24 * 60),
         fc.array(due, { minLength: 1, maxLength: 4 }),

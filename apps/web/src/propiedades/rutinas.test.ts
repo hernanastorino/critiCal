@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { addDays, localParts, zonedInstant } from "../engine.js";
 import type { AppData, AppEvent, AppTask } from "../model.js";
@@ -60,9 +60,9 @@ describe("rutinas", () => {
   const replies = fc.array(fc.nat(2), { maxLength: 6 });
 
   // PRs: #300, #302, #308, #312, #434
-  it("«Entra N de M»: N son las sesiones de la semana que no se perdieron, hechas, pasadas o por venir, y nunca son más que las pedidas", () => {
+  it("«Entra N de M»: N son las sesiones de la semana que no se perdieron, hechas, pasadas o por venir, y nunca son más que las pedidas", async () => {
     let behind = 0;
-    fc.assert(
+    await fc.assert(
       fc.property(some, replies, fc.constantFrom(0, 1, 3), (s, how, days) => {
         const now = s.now + days * DAY;
         const d = answered(refreshed(s.data, now), now, how);
@@ -87,8 +87,8 @@ describe("rutinas", () => {
   }, 180_000);
 
   // PRs: #147, #308
-  it("la semana en que se crea, una rutina no pide más sesiones que los días que quedan, y la siguiente las pide todas", () => {
-    fc.assert(
+  it("la semana en que se crea, una rutina no pide más sesiones que los días que quedan, y la siguiente las pide todas", async () => {
+    await fc.assert(
       fc.property(
         accounts,
         fc.integer({ min: 1, max: 7 }),
@@ -111,8 +111,8 @@ describe("rutinas", () => {
   }, 180_000);
 
   // PRs: #366
-  it("la semana en que se crea, el estudio semanal pide la parte de los días que quedan, y la siguiente entero", () => {
-    fc.assert(
+  it("la semana en que se crea, el estudio semanal pide la parte de los días que quedan, y la siguiente entero", async () => {
+    await fc.assert(
       fc.property(accounts, fc.integer({ min: 2, max: 40 }), (s, quarters) => {
         const minutes = quarters * 15;
         const study: AppTask = {
@@ -141,9 +141,9 @@ describe("rutinas", () => {
   }, 180_000);
 
   // PRs: #284, #366
-  it("sin nada más que hacer, entran todas las sesiones que caben en los días que quedan, también si se atrasó", () => {
+  it("sin nada más que hacer, entran todas las sesiones que caben en los días que quedan, también si se atrasó", async () => {
     let whole = 0;
-    fc.assert(
+    await fc.assert(
       fc.property(some, fc.integer({ min: 1, max: 7 }), (s, times) => {
         const base = routinesOf(s.data, s.now).at(0);
         const own = s.data.activities.find((a) => a.id === base?.activityId);
@@ -169,9 +169,9 @@ describe("rutinas", () => {
   }, 180_000);
 
   // PRs: #218, #222, #434
-  it("la semana próxima tiene todas sus sesiones, o dice cuánto falta, y el estudio no se las saca", () => {
+  it("la semana próxima tiene todas sus sesiones, o dice cuánto falta, y el estudio no se las saca", async () => {
     let sessions = 0;
-    fc.assert(
+    await fc.assert(
       fc.property(busy, replies, (s, how) => {
         const d = answered(s.data, s.now, how);
         const next = mondayOf(s.now) + 7 * DAY;
@@ -199,9 +199,9 @@ describe("rutinas", () => {
 
 describe("lo que se cuenta por fecha", () => {
   // PRs: #395
-  it("las horas despierto hasta una fecha son la suma de las de cada día", () => {
+  it("las horas despierto hasta una fecha son la suma de las de cada día", async () => {
     const quarter = 15 * MIN;
-    fc.assert(
+    await fc.assert(
       fc.property(accounts, fc.integer({ min: 1, max: 13 * 96 }), fc.nat(5), (s, span, day) => {
         const date = addDays(dateOf(s.now), day);
         const overrides = [{ date, wake: 10 * 60, bed: 23 * 60 }];
@@ -226,11 +226,11 @@ describe("lo que se cuenta por fecha", () => {
   }, 180_000);
 
   // PRs: #353
-  it("si para llegar a algo hay que salir antes de levantarse, se avisa, y si no, no", () => {
+  it("si para llegar a algo hay que salir antes de levantarse, se avisa, y si no, no", async () => {
     let warned = 0;
     let quiet = 0;
     const lead = fc.integer({ min: 0, max: 16 });
-    fc.assert(
+    await fc.assert(
       fc.property(accounts, fc.integer({ min: 1, max: 6 }), lead, (s, day, quarters) => {
         const date = addDays(dateOf(s.now), day);
         const wake = s.data.settings.week.at(0)?.wake ?? 0;
@@ -256,8 +256,8 @@ describe("lo que se cuenta por fecha", () => {
   }, 180_000);
 
   // PRs: #238
-  it("lo que vence desde el lunes de esta semana no está entre lo anterior", () => {
-    fc.assert(
+  it("lo que vence desde el lunes de esta semana no está entre lo anterior", async () => {
+    await fc.assert(
       fc.property(accounts, fc.array(fc.integer({ min: -400, max: 400 })), (s, hours) => {
         const task = s.data.tasks.find((t) => t.kind === "deliverable");
         if (!task) return;

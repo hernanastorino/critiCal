@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { type Activity, overlaps, type PlanBlock, type PlanOption, schedule } from "../engine.js";
 import { hours } from "../format.js";
@@ -126,9 +126,9 @@ const taskIn = (d: AppData, id?: string) => d.tasks.find((t) => t.id === id);
 
 describe("lo que ofrece la Bandeja cuando no se llega a todo", () => {
   // PRs: #120, #276, #302, #360
-  it("lo que promete una opción es lo que pasa al elegirla: los mismos bloques y lo mismo que falta", () => {
+  it("lo que promete una opción es lo que pasa al elegirla: los mismos bloques y lo mismo que falta", async () => {
     let checked = 0;
-    fc.assert(
+    await fc.assert(
       fc.property(situation, (x) => {
         const { now, taken } = worked(x);
         for (const { option, after } of taken) {
@@ -148,9 +148,9 @@ describe("lo que ofrece la Bandeja cuando no se llega a todo", () => {
   }, 180_000);
 
   // PRs: #136, #283, #347
-  it("toda opción sirve: algo queda con menos faltante, nada con más, y sin una rutina se llega a todo", () => {
+  it("toda opción sirve: algo queda con menos faltante, nada con más, y sin una rutina se llega a todo", async () => {
     let drops = 0;
-    fc.assert(
+    await fc.assert(
       fc.property(fc.oneof(situation, crowdedOut), (x) => {
         const { now, data, plan: full, taken } = worked(x);
         const plan = { ...full, result: inboxResult(full.result) };
@@ -205,11 +205,11 @@ describe("lo que ofrece la Bandeja cuando no se llega a todo", () => {
     });
 
   // PRs: #120, #298, #343
-  it("lo que ya se eligió no se vuelve a ofrecer, ni lo que lo contradice, y al deshacerlo sí", () => {
+  it("lo que ya se eligió no se vuelve a ofrecer, ni lo que lo contradice, y al deshacerlo sí", async () => {
     let again = 0;
     const own = ["lower-minimum", "minimum-viable", "drop"];
     const ways = ["use-free-time", "minimum-only"];
-    fc.assert(
+    await fc.assert(
       fc.property(situation, fc.nat(20), (x, n) => {
         const { now, taken, asked } = worked(x);
         const share = n % 2 ? taken.find((t) => t.option.kind === "proportional") : undefined;
@@ -245,7 +245,7 @@ describe("lo que ofrece la Bandeja cuando no se llega a todo", () => {
   }, 180_000);
 
   // PRs: #131, #298
-  it("una opción cambia solo lo que dice, en minutos enteros, nunca a cero ni más de lo que había", () => {
+  it("una opción cambia solo lo que dice, en minutos enteros, nunca a cero ni más de lo que había", async () => {
     const FIELDS = new Map([
       ["use-free-time", []],
       ["move-event", []],
@@ -258,7 +258,7 @@ describe("lo que ofrece la Bandeja cuando no se llega a todo", () => {
       ["drop", ["status", "skipUntil"]],
     ]);
     let cuts = 0;
-    fc.assert(
+    await fc.assert(
       fc.property(situation, (x) => {
         const { data, taken } = worked(x);
         for (const { option, after } of taken) {
@@ -296,9 +296,9 @@ describe("lo que ofrece la Bandeja cuando no se llega a todo", () => {
   }
 
   // PRs: #131, #276, #332
-  it("el mínimo que nombra una opción es el que después muestran la ficha y el plan", () => {
+  it("el mínimo que nombra una opción es el que después muestran la ficha y el plan", async () => {
     let named = 0;
-    fc.assert(
+    await fc.assert(
       fc.property(situation, (x) => {
         const { now, taken } = worked(x);
         for (const { option, after } of taken) {
@@ -320,9 +320,9 @@ describe("lo que ofrece la Bandeja cuando no se llega a todo", () => {
   }, 180_000);
 
   // PRs: #298, #302
-  it("de lo que se dice que no entra, ninguna opción ofrecida lo deja entrar, y solo se dice de lo que no entraría ni solo", () => {
+  it("de lo que se dice que no entra, ninguna opción ofrecida lo deja entrar, y solo se dice de lo que no entraría ni solo", async () => {
     let none = 0;
-    fc.assert(
+    await fc.assert(
       fc.property(situation, (x) => {
         const { now, plan, asked, taken } = worked(x);
         for (const id of asked.noFits) {
@@ -343,9 +343,9 @@ describe("lo que ofrece la Bandeja cuando no se llega a todo", () => {
   }, 180_000);
 
   // PRs: #276
-  it("el plan no llega solo cuando a algo le falta para su mínimo, también de la semana próxima", () => {
+  it("el plan no llega solo cuando a algo le falta para su mínimo, también de la semana próxima", async () => {
     let next = 0;
-    fc.assert(
+    await fc.assert(
       fc.property(fc.oneof(tight, accounts), ({ now, data }) => {
         const { result } = settledPlan(data, now);
         expect(result.feasible).toBe(lacking(result).length === 0);
@@ -357,9 +357,9 @@ describe("lo que ofrece la Bandeja cuando no se llega a todo", () => {
   }, 180_000);
 
   // PRs: #111
-  it("ninguna decisión saca una rutina para siempre: la semana siguiente vuelve", () => {
+  it("ninguna decisión saca una rutina para siempre: la semana siguiente vuelve", async () => {
     let routines = 0;
-    fc.assert(
+    await fc.assert(
       fc.property(situation, (x) => {
         const { now, data, taken } = worked(x);
         const habits = data.tasks.filter((t) => t.kind === "habit" && t.status === "active");
@@ -378,9 +378,9 @@ describe("lo que ofrece la Bandeja cuando no se llega a todo", () => {
   }, 180_000);
 
   // PRs: #35
-  it("no queda ninguna decisión cuyos silos ya no están", () => {
+  it("no queda ninguna decisión cuyos silos ya no están", async () => {
     let emptied = 0;
-    fc.assert(
+    await fc.assert(
       fc.property(situation, fc.nat(20), fc.boolean(), (x, n, whole) => {
         const { now, taken } = worked(x);
         const one = at(taken, n);
@@ -427,9 +427,9 @@ describe("lo que ofrece la Bandeja cuando no se llega a todo", () => {
   });
 
   // PRs: #308
-  it("la sugerencia de mezclar materias mejora de verdad el plan, y al aceptarla no se vuelve a hacer", () => {
+  it("la sugerencia de mezclar materias mejora de verdad el plan, y al aceptarla no se vuelve a hacer", async () => {
     let suggested = 0;
-    fc.assert(
+    await fc.assert(
       fc.property(mixed, ({ now, data }) => {
         const plan = settledPlan(data, now);
         const asked = decisions(plan.input, plan.result, { data, now });
@@ -491,9 +491,9 @@ const inbox = fc
 
 describe("las tarjetas de la Bandeja", () => {
   // PRs: #59, #120, #242, #300, #302, #308, #312
-  it("hay una tarjeta por cada cosa que pregunta, y una sola para «No llegás a todo»", () => {
+  it("hay una tarjeta por cada cosa que pregunta, y una sola para «No llegás a todo»", async () => {
     const totals = { pins: 0, moved: 0, short: 0, choose: 0, answers: 0 };
-    fc.assert(
+    await fc.assert(
       fc.property(inbox, ({ now, data }) => {
         const rows = inboxRows(data, now);
         const count = (detail: string) => rows.filter((x) => x.detail.startsWith(detail)).length;
@@ -540,10 +540,10 @@ describe("las tarjetas de la Bandeja", () => {
   }
 
   // PRs: #366
-  it("si una rutina nueva le saca tiempo a una entrega que queda corta, hay una tarjeta que lo dice", () => {
+  it("si una rutina nueva le saca tiempo a una entrega que queda corta, hay una tarjeta que lo dice", async () => {
     let told = 0;
     let quiet = 0;
-    fc.assert(
+    await fc.assert(
       fc.property(tight, fc.integer({ min: 2, max: 7 }), ({ now, data }, sessionsPerWeek) => {
         const yoga = { type: "saveRoutine" as const, name: "Yoga", sessionMinutes: 90 };
         const d = act(data, { ...yoga, sessionsPerWeek }, now);
@@ -571,9 +571,9 @@ describe("las tarjetas de la Bandeja", () => {
   }, 180_000);
 
   // PRs: #351, #366
-  it("«Entran N de M» de un silo de la semana cuenta los bloques que tiene el plan, y solo cuando no alcanzan", () => {
+  it("«Entran N de M» de un silo de la semana cuenta los bloques que tiene el plan, y solo cuando no alcanzan", async () => {
     let short = 0;
-    fc.assert(
+    await fc.assert(
       fc.property(tight, ({ now, data }) => {
         const { result } = refreshPlan(data, now);
         const end = endOfWeek(TZ, now);

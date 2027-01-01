@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { createElement, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App.js";
@@ -98,8 +98,8 @@ describe("guardar y volver a cargar", () => {
   }, 180_000);
 
   // PRs: #54
-  it("no escribe bloques, registros ni traslados que apunten a algo que ya no está", () => {
-    fc.assert(
+  it("no escribe bloques, registros ni traslados que apunten a algo que ya no está", async () => {
+    await fc.assert(
       fc.property(pair, fc.array(fc.boolean(), { maxLength: 9 }), ([a, b], keep) => {
         const next = { ...b, tasks: b.tasks.filter((_, i) => keep.at(i)) };
         const w = diffData(a, next);
@@ -225,12 +225,12 @@ describe("lo que la base rechaza para siempre", () => {
     );
   }, 180_000);
 
-  it("se reconoce por su código; lo pasajero no, y perder el acceso se distingue", () => {
+  it("se reconoce por su código; lo pasajero no, y perder el acceso se distingue", async () => {
     const passing = fc.oneof(
       fc.constantFrom("08006", "40001", "53300", "57014", "XX000", "PGRST116", "42P01", ""),
       fc.constant(undefined),
     );
-    fc.assert(
+    await fc.assert(
       fc.property(permanent, passing, fc.integer({ min: 200, max: 599 }), (bad, ok, status) => {
         expect(isPermanent({ code: bad })).toBe(true);
         expect(isPermanent({ code: ok })).toBe(false);
@@ -495,13 +495,13 @@ describe("dos dispositivos que cambian ajustes distintos desde la misma copia", 
 
 // PRs: #347
 describe("los hábitos creados a la vieja usanza", () => {
-  it("al cargar son rutinas, con límites que alcanzan para su sesión", () => {
+  it("al cargar son rutinas, con límites que alcanzan para su sesión", async () => {
     const spec = fc.record({
       session: fc.integer({ min: 1, max: 360 }),
       academic: fc.boolean(),
       extra: fc.constantFrom("none", "deliverable", "study", "second"),
     });
-    fc.assert(
+    await fc.assert(
       fc.property(spec, ({ session, academic, extra }) => {
         const habit = {
           id: "t",
@@ -542,8 +542,8 @@ describe("los hábitos creados a la vieja usanza", () => {
 
 // PRs: #41
 describe("si el navegador no deja guardar la demo", () => {
-  it("no se recarga la app hasta que un guardado vuelva a entrar", () => {
-    fc.assert(
+  it("no se recarga la app hasta que un guardado vuelva a entrar", async () => {
+    await fc.assert(
       fc.property(fc.array(fc.boolean(), { minLength: 1, maxLength: 6 }), (fails) => {
         localStorage.clear();
         hold("demo", false);
@@ -650,12 +650,12 @@ type AppProps = NonNullable<Parameters<typeof App>[0]>;
 
 // PRs: #105
 describe("la fila «Mi semana» de Ajustes", () => {
-  it("dice «Varía» si y solo si algún día es distinto", () => {
+  it("dice «Varía» si y solo si algún día es distinto", async () => {
     const change = fc.record({
       day: fc.integer({ min: 0, max: 6 }),
       field: fc.constantFrom("none", "wake", "bed", "freeFrom"),
     });
-    fc.assert(
+    await fc.assert(
       fc.property(change, ({ day, field }) => {
         localStorage.clear();
         cleanup();
@@ -679,9 +679,9 @@ describe("la fila «Mi semana» de Ajustes", () => {
 
 // PRs: #215
 describe("saltar «Primeros pasos»", () => {
-  it("esconde la guía solo en la cuenta que la saltó", () => {
+  it("esconde la guía solo en la cuenta que la saltó", async () => {
     const who = fc.constantFrom("uno", "dos", "tres");
-    fc.assert(
+    await fc.assert(
       fc.property(fc.array(who, { minLength: 1, maxLength: 5 }), (visits) => {
         localStorage.clear();
         const skipped = new Set<string>();

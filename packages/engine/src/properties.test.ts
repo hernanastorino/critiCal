@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { placeMeals } from "./availability.js";
 import { overlaps } from "./intervals.js";
@@ -487,8 +487,8 @@ const clash = fc
 
 describe("engine properties: the plan", () => {
   // PRs: #10, #13, #119
-  it("never adds past the daily caps, counting each pinned half hour on its wake-up day", () => {
-    fc.assert(
+  it("never adds past the daily caps, counting each pinned half hour on its wake-up day", async () => {
+    await fc.assert(
       fc.property(capInput, ({ input, wakes, max }) => {
         const r = schedule(input);
         const pinned = tally(input.frozen ?? [], wakes);
@@ -505,9 +505,9 @@ describe("engine properties: the plan", () => {
   }, 180_000);
 
   // PRs: #119
-  it("routines never take one of the day's places for materias", () => {
+  it("routines never take one of the day's places for materias", async () => {
     const routinePins = fc.array(fc.integer({ min: 0, max: 20 }), { minLength: 3, maxLength: 3 });
-    fc.assert(
+    await fc.assert(
       fc.property(routinePins, fc.integer({ min: 1, max: 6 }), (offsets, hours) => {
         const frozen = offsets.map((o, i) =>
           pin("gym", "gym", at(DATES.at(i) as string, "08:00") + o * HALF, 2),
@@ -530,9 +530,9 @@ describe("engine properties: the plan", () => {
   }, 180_000);
 
   // PRs: #150, #283
-  it("a task that fits nowhere, or a forgiven routine, leaves everyone else's slack alone", () => {
+  it("a task that fits nowhere, or a forgiven routine, leaves everyone else's slack alone", async () => {
     const others = fc.tuple(plainTask("a"), plainTask("b"), plainTask("c"));
-    fc.assert(
+    await fc.assert(
       fc.property(others, excusedTask, (tasks, x) => {
         const without = schedule(base({ tasks }));
         const withX = schedule(base({ tasks: [...tasks, x] }));
@@ -542,10 +542,10 @@ describe("engine properties: the plan", () => {
     );
   }, 180_000);
 
-  it("a task that fits nowhere makes no other minimum fall short", () => {
+  it("a task that fits nowhere makes no other minimum fall short", async () => {
     let reached = 0;
     const others = fc.tuple(plainTask("a"), plainTask("b"), plainTask("c"));
-    fc.assert(
+    await fc.assert(
       fc.property(others, excusedTask, (tasks, x) => {
         const without = schedule(base({ tasks }));
         const input = base({ tasks: [...tasks, x] });
@@ -561,9 +561,9 @@ describe("engine properties: the plan", () => {
   }, 180_000);
 
   // PRs: #22, #119
-  it("a block is critical when a missing minimum could use it, and only then", () => {
+  it("a block is critical when a missing minimum could use it, and only then", async () => {
     let reached = 0;
-    fc.assert(
+    await fc.assert(
       fc.property(criticalInput, (input) => {
         reached += checkCritical(input);
       }),
@@ -573,9 +573,9 @@ describe("engine properties: the plan", () => {
   }, 180_000);
 
   // PRs: #120
-  it("a pinned block's level comes from today's plan, not from the one it was saved with", () => {
+  it("a pinned block's level comes from today's plan, not from the one it was saved with", async () => {
     const levels = fc.constantFrom("ok" as const, "warn" as const, "critical" as const);
-    fc.assert(
+    await fc.assert(
       fc.property(plainTask("a"), fc.integer({ min: 0, max: 8 }), levels, (t, offset, level) => {
         const block = pin("a", t.activityId, now + offset * HALF, 1);
         const run = (saved: "ok" | "critical") =>
@@ -590,8 +590,8 @@ describe("engine properties: the plan", () => {
   }, 180_000);
 
   // PRs: #151
-  it("checks once per input whether a short task fits alone, however many plans are made", () => {
-    fc.assert(
+  it("checks once per input whether a short task fits alone, however many plans are made", async () => {
+    await fc.assert(
       fc.property(
         fc.integer({ min: 1, max: 4 }),
         fc.integer({ min: 2, max: 6 }),
@@ -610,8 +610,8 @@ describe("engine properties: the plan", () => {
   }, 180_000);
 
   // PRs: #312
-  it("plans every session of a routine whole, one a day, whatever it lasts", () => {
-    fc.assert(
+  it("plans every session of a routine whole, one a day, whatever it lasts", async () => {
+    await fc.assert(
       fc.property(anyNow, session, fc.integer({ min: 1, max: 6 }), (from, length, times) => {
         const input = routine(from, "bici", length, times * length);
         const r = schedule(input);
@@ -624,10 +624,10 @@ describe("engine properties: the plan", () => {
   }, 180_000);
 
   // PRs: #330
-  it("reserves exactly a weekly total, rounded up to the grid and never more", () => {
+  it("reserves exactly a weekly total, rounded up to the grid and never more", async () => {
     const total = fc.integer({ min: 3, max: 72 }).map((x) => x * 5);
     const length = fc.constantFrom(30, 45, 60, 90);
-    fc.assert(
+    await fc.assert(
       fc.property(anyNow, length, total, (from, sessionMinutes, minutes) => {
         const input = routine(from, "silo", sessionMinutes, minutes, { exactMinutes: true });
         const r = schedule(input);
@@ -638,10 +638,10 @@ describe("engine properties: the plan", () => {
   }, 180_000);
 
   // PRs: #434
-  it("never plans a second session of a routine on a day that already had one", () => {
+  it("never plans a second session of a routine on a day that already had one", async () => {
     let reached = 0;
     const elapsed = fc.integer({ min: 1, max: 6 * 48 });
-    fc.assert(
+    await fc.assert(
       fc.property(anyNow, fc.integer({ min: 2, max: 8 }), elapsed, (from, times, later) => {
         const input = routine(from, "gym", 60, times * 60);
         const { done, blocks } = refreshed(input, from + later * HALF);
@@ -657,8 +657,8 @@ describe("engine properties: the plan", () => {
 
 describe("engine properties: meals", () => {
   // PRs: #62, #80
-  it("every meal of every day is there, at its time when nothing fixed is on it", () => {
-    fc.assert(
+  it("every meal of every day is there, at its time when nothing fixed is on it", async () => {
+    await fc.assert(
       fc.property(wakeUps(20), fixedEvents, (halfHours, busy) => {
         const overrides = wakeOverrides(halfHours);
         const meals = mealsFor(overrides, busy);
@@ -677,9 +677,9 @@ describe("engine properties: meals", () => {
   }, 180_000);
 
   // PRs: #142
-  it("no meal falls while asleep, however late the wake-up", () => {
+  it("no meal falls while asleep, however late the wake-up", async () => {
     let late = 0;
-    fc.assert(
+    await fc.assert(
       fc.property(wakeUps(44), fixedEvents, (halfHours, busy) => {
         const overrides = wakeOverrides(halfHours);
         for (const m of mealsFor(overrides, busy)) {
@@ -696,9 +696,9 @@ describe("engine properties: meals", () => {
   }, 180_000);
 
   // PRs: #80
-  it("several overrides of one day add up to the one that says it all", () => {
+  it("several overrides of one day add up to the one that says it all", async () => {
     const pieces = fc.array(piece, { minLength: 2, maxLength: 4 });
-    fc.assert(
+    await fc.assert(
       fc.property(pieces, fc.integer({ min: 0, max: 3 }), fixedEvents, (list, index, busy) => {
         const date = DATES.at(index) as string;
         const apartOnes = list.map((p) => ({ date, ...p }));
@@ -711,8 +711,8 @@ describe("engine properties: meals", () => {
 
 describe("engine properties: travel", () => {
   // PRs: #317
-  it("reserves no trip inside either of two events that overlap", () => {
-    fc.assert(
+  it("reserves no trip inside either of two events that overlap", async () => {
+    await fc.assert(
       fc.property(clash, trip, fc.integer({ min: 0, max: 15 }), (events, there, margin) => {
         for (const b of nonEmpty(events, travel(there, margin))) {
           for (const e of events) expect(overlaps(b, e)).toBe(false);
@@ -723,8 +723,8 @@ describe("engine properties: travel", () => {
   });
 
   // PRs: #336
-  it("reserves nothing for trips known to take 0 minutes, margin included", () => {
-    fc.assert(
+  it("reserves nothing for trips known to take 0 minutes, margin included", async () => {
+    await fc.assert(
       fc.property(dayEvents, fc.integer({ min: 1, max: 15 }), (events, margin) => {
         expect(nonEmpty(events, travel(0, margin))).toEqual([]);
       }),
@@ -733,8 +733,8 @@ describe("engine properties: travel", () => {
   });
 
   // PRs: #336
-  it("an unknown trip is not a 0-minute one: the margin is still reserved on the way there", () => {
-    fc.assert(
+  it("an unknown trip is not a 0-minute one: the margin is still reserved on the way there", async () => {
+    await fc.assert(
       fc.property(fc.constantFrom("a", "b"), trip, fc.integer({ min: 1, max: 15 }), (p, t, m) => {
         const event = located("e", now + 4 * HOUR, 2, p);
         const there = nonEmpty([event], travel(t, m)).filter((b) => b.end === event.start);

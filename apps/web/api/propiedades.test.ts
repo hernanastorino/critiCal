@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { busyWorld, type Call, ENV, post, rowsOf, type World } from "../src/propiedades/kitF.js";
 import { fetchOf } from "../src/propiedades/kitFProviders.js";

@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { buildSlots, MEAL_RANGE } from "./availability.js";
 import { overlaps } from "./intervals.js";
@@ -763,8 +763,8 @@ describe("schedule invariants", () => {
     )
     .map(([tasks, events, allowFreeTime]) => base({ tasks, events, allowFreeTime }));
 
-  it("never breaks hard constraints", () => {
-    fc.assert(
+  it("never breaks hard constraints", async () => {
+    await fc.assert(
       fc.property(arbInput, (input) => {
         const r = schedule(input);
         const awake = buildSlots(settings, [], now, horizonEnd, []);
@@ -830,8 +830,8 @@ describe("schedule invariants", () => {
       })),
     }));
 
-  it("never plans study on top of a meal, and meals only move around what is fixed", () => {
-    fc.assert(
+  it("never plans study on top of a meal, and meals only move around what is fixed", async () => {
+    await fc.assert(
       fc.property(arbMealInput, (input) => {
         const r = schedule(input);
         const fixed = [...input.events.filter((e) => e.busy), ...(input.frozen ?? [])];
@@ -864,8 +864,8 @@ describe("schedule invariants", () => {
     );
   });
 
-  it("is deterministic", () => {
-    fc.assert(
+  it("is deterministic", async () => {
+    await fc.assert(
       fc.property(arbInput, (input) => {
         expect(schedule(input)).toEqual(schedule(input));
       }),

@@ -1,7 +1,7 @@
 // Shared pieces of the property tests that drive the rendered screens: a clock of its own,
 // what a person can reach on the page, how they press it, and what must hold after each press.
 import { cleanup, render } from "@testing-library/react";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import type { ReactNode } from "react";
 import { vi } from "vitest";
 import { App } from "../App.js";

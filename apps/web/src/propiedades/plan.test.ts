@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
   addDays,
@@ -132,10 +132,10 @@ function planStands(d: AppData, now: number, name: string): void {
 
 describe("cualquier secuencia de acciones", () => {
   // PRs: #35, #54, #115, #286, #317, #378, #441
-  it("lo pasado no cambia, nada por delante es de algo cerrado o borrado y ningún bloque queda sobre otro", () => {
+  it("lo pasado no cambia, nada por delante es de algo cerrado o borrado y ningún bloque queda sobre otro", async () => {
     let done = 0;
     let late = 0;
-    fc.assert(
+    await fc.assert(
       fc.property(starts, fc.array(turn, { minLength: 1, maxLength: 6 }), (s, turns) => {
         let now = s.now;
         let d = withClash(s.data, now, "choque");
@@ -165,9 +165,9 @@ describe("cualquier secuencia de acciones", () => {
 
 describe("reacomodos", () => {
   // PRs: #441
-  it("después de «Dejar como está», hoy no gana bloques nuevos en todo el día", () => {
+  it("después de «Dejar como está», hoy no gana bloques nuevos en todo el día", async () => {
     let turned = 0;
-    fc.assert(
+    await fc.assert(
       fc.property(
         starts,
         fc.array(fc.integer({ min: 1, max: 240 }), { maxLength: 4 }),
@@ -198,10 +198,10 @@ describe("reacomodos", () => {
   }, 180_000);
 
   // PRs: #317
-  it("un bloque de hoy que un traslado más largo pisa se propone mover, y no se deja sin decir", () => {
+  it("un bloque de hoy que un traslado más largo pisa se propone mover, y no se deja sin decir", async () => {
     let hit = 0;
     const longer = fc.integer({ min: 2, max: 10 }).map((n) => n * 15);
-    fc.assert(
+    await fc.assert(
       fc.property(accounts, fc.nat(99), longer, fc.nat(4), (s, n, minutes, gap) => {
         const today = endOfDay(TZ, s.now);
         const block = at(
@@ -224,9 +224,9 @@ describe("reacomodos", () => {
   }, 180_000);
 
   // PRs: #441
-  it("los planes que hicieron dos dispositivos a la vez se juntan sin bloques encimados, y en los dos queda lo mismo", () => {
+  it("los planes que hicieron dos dispositivos a la vez se juntan sin bloques encimados, y en los dos queda lo mismo", async () => {
     let mixed = 0;
-    fc.assert(
+    await fc.assert(
       fc.property(accounts, anyEdit, anyEdit, fc.nat(30), (s, a, b, apart) => {
         const other = s.now + apart * MIN;
         const plan = (c: Chosen, now: number) => {
@@ -252,8 +252,8 @@ describe("reacomodos", () => {
   }, 180_000);
 
   // PRs: #328
-  it("replanificar dos veces es lo mismo que una, y la demo recién cargada ya está planificada", () => {
-    fc.assert(
+  it("replanificar dos veces es lo mismo que una, y la demo recién cargada ya está planificada", async () => {
+    await fc.assert(
       fc.property(starts, anyEdit, (s, c) => {
         const step = stepOf(s.data, s.now, c);
         const once = refreshed(step ? act(s.data, step, s.now) : s.data, s.now);
@@ -261,7 +261,7 @@ describe("reacomodos", () => {
       }),
       { numRuns: 40 },
     );
-    fc.assert(
+    await fc.assert(
       fc.property(anyNow, (now) => {
         const loaded = loadDemo(now);
         // Before the first block of the week there is no history yet: it is planned on opening.
@@ -273,10 +273,10 @@ describe("reacomodos", () => {
   }, 180_000);
 
   // PRs: #27, #54, #59
-  it("lo fijado de un silo pausado, salteado o terminado no choca con nada, y al terminarlo no le queda nada fijado por delante", () => {
+  it("lo fijado de un silo pausado, salteado o terminado no choca con nada, y al terminarlo no le queda nada fijado por delante", async () => {
     let clashed = 0;
     const off = fc.constantFrom("skipWeek", "pause", "endFromToday", "done", "dropped");
-    fc.assert(
+    await fc.assert(
       fc.property(accounts, fc.nat(99), off, (s, n, how) => {
         const ahead = s.data.plan.filter((b) => b.start > s.now);
         const blockIds = ahead.map((b) => b.id);
@@ -309,9 +309,9 @@ describe("reacomodos", () => {
   }, 180_000);
 
   // PRs: #441
-  it("una evaluación recuperada queda activa aunque su evento ya no esté", () => {
+  it("una evaluación recuperada queda activa aunque su evento ya no esté", async () => {
     let recovered = 0;
-    fc.assert(
+    await fc.assert(
       fc.property(accounts, fc.nat(9), fc.nat(3), (s, n, days) => {
         const task = at(
           s.data.tasks.filter((t) => t.sourceEventId && (t.deadline ?? 0) > s.now + 4 * DAY),
@@ -371,10 +371,10 @@ function newWeek(d: AppData, h: Hours): Step {
 
 describe("comidas", () => {
   // PRs: #210, #218, #223, #229
-  it("cambiar, sacar o agregar comidas en Mi semana no toca las que ya empezaron, ni hoy ni ningún día anterior", () => {
+  it("cambiar, sacar o agregar comidas en Mi semana no toca las que ya empezaron, ni hoy ni ningún día anterior", async () => {
     let compared = 0;
     const change = fc.record({ h: hoursOf, days: fc.constantFrom(0, 0, 0.2, 1, 3, 8) });
-    fc.assert(
+    await fc.assert(
       fc.property(accounts, fc.array(change, { minLength: 1, maxLength: 3 }), (s, list) => {
         let d = s.data;
         let now = s.now;
@@ -403,10 +403,10 @@ describe("comidas", () => {
   }, 180_000);
 
   // PRs: #27
-  it("con cualquier Mi semana, ni lo que se planifica ni las comidas van antes de levantarse", () => {
+  it("con cualquier Mi semana, ni lo que se planifica ni las comidas van antes de levantarse", async () => {
     let blocks = 0;
     const morning = fc.constantFrom(-90, -30, 0, 30);
-    fc.assert(
+    await fc.assert(
       fc.property(accounts, hoursOf, morning, (s, h, morningMinutes) => {
         const step = newWeek(s.data, h);
         if (step.type !== "settings") return;
@@ -433,9 +433,9 @@ describe("comidas", () => {
   };
 
   // PRs: #314
-  it("una comida que no eligió la persona no queda sobre un bloque de hoy ya empezado, si tiene dónde ir", () => {
+  it("una comida que no eligió la persona no queda sobre un bloque de hoy ya empezado, si tiene dónde ir", async () => {
     let met = 0;
-    fc.assert(
+    await fc.assert(
       fc.property(accounts, fc.nat(99), fc.integer({ min: 1, max: 5 }), (s, n, quarters) => {
         const block = at(
           s.data.plan.filter((b) => b.start > s.now && b.start < s.now + DAY),
@@ -466,11 +466,11 @@ describe("comidas", () => {
 
   const RANK = new Map(["desayuno", "almuerzo", "merienda", "cena"].map((k, i) => [k, i]));
   // PRs: #322
-  it("una comida que la app deja mover queda en su orden del día", () => {
+  it("una comida que la app deja mover queda en su orden del día", async () => {
     let moved = 0;
     let refused = 0;
     const kinds = fc.constantFrom("desayuno" as const, "almuerzo" as const, "cena" as const);
-    fc.assert(
+    await fc.assert(
       fc.property(accounts, kinds, fc.integer({ min: 28, max: 92 }), (s, kind, quarter) => {
         const date = addDays(dateOf(s.now), 1);
         const from = zonedInstant(TZ, date, 0);
@@ -497,9 +497,9 @@ describe("comidas", () => {
   }, 180_000);
 
   // PRs: #130
-  it("un lugar que la app acepta para un bloque movido no deja ninguna comida encima", () => {
+  it("un lugar que la app acepta para un bloque movido no deja ninguna comida encima", async () => {
     let moved = 0;
-    fc.assert(
+    await fc.assert(
       fc.property(accounts, fc.nat(99), fc.integer({ min: 28, max: 88 }), (s, n, quarter) => {
         const block = at(
           s.data.plan.filter((b) => b.start > s.now),

@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { createElement, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { exportJson, parseBackup, withReadable } from "../backup.js";
@@ -67,8 +67,8 @@ async function save(db: ReturnType<typeof strictDb>, before: AppData, after: App
 
 // PRs: #69, #140, #137
 describe("ida y vuelta del respaldo", () => {
-  it("lo que se exporta de una cuenta vuelve igual al cargarlo en la misma cuenta", () => {
-    fc.assert(
+  it("lo que se exporta de una cuenta vuelve igual al cargarlo en la misma cuenta", async () => {
+    await fc.assert(
       fc.property(account, (d) => {
         const got = read(exported(d));
         expect(got.dropped).toBeUndefined();
@@ -235,7 +235,7 @@ describe("lo que un formulario acepta", () => {
   }, 180_000);
 
   // PRs: #140
-  it("un programa leído por la IA, por grande que sea, queda dentro de los topes del respaldo", () => {
+  it("un programa leído por la IA, por grande que sea, queda dentro de los topes del respaldo", async () => {
     const minutes = fc.oneof(fc.integer({ min: 0, max: 600 }), fc.integer({ min: 0, max: 2e6 }));
     const assessment = fc.record({
       title: title(80),
@@ -244,7 +244,7 @@ describe("lo que un formulario acepta", () => {
       minutes,
       units: fc.array(fc.record({ title: title(80), minutes }), { maxLength: 5 }),
     });
-    fc.assert(
+    await fc.assert(
       fc.property(fc.array(assessment, { minLength: 1, maxLength: 3 }), (assessments) => {
         let n = 0;
         const made = syllabusTasks({
@@ -279,10 +279,10 @@ const calendar = {
 
 // PRs: #123, #140
 describe("evaluaciones que vienen del calendario", () => {
-  it("con cualquier título el respaldo vuelve, y la fecha que cambiaste queda hasta que el evento se mueve", () => {
+  it("con cualquier título el respaldo vuelve, y la fecha que cambiaste queda hasta que el evento se mueve", async () => {
     const length = fc.integer({ min: 1, max: 3000 });
     const shift = fc.integer({ min: 1, max: 20 });
-    fc.assert(
+    await fc.assert(
       fc.property(length, shift, shift, (n, mine, moved) => {
         const event = {
           id: "google:c|1",
@@ -508,9 +508,11 @@ describe("un respaldo con algo más largo de lo que la base guarda", () => {
   });
 });
 
+const sampled = await fc.sample(accountSpec, { numRuns: 1, seed: 1 });
+
 /** A file with at least one of everything, on top of a generated account. */
 function fileOf(d: AppData) {
-  const spec = fc.sample(accountSpec, { numRuns: 1, seed: 1 }).at(0);
+  const spec = sampled.at(0);
   if (!spec) throw new Error("no sample");
   const extra = accountOf({
     ...spec,
@@ -754,8 +756,8 @@ function smeared(d: Data, ch: string) {
 
 // PRs: #134, #135, #136, #137, #138, #223, #229, #268, #336, #354, #358
 describe("un respaldo inválido", () => {
-  it("se rechaza nombrando lo que falla, sin caracteres invisibles en el mensaje", () => {
-    fc.assert(
+  it("se rechaza nombrando lo que falla, sin caracteres invisibles en el mensaje", async () => {
+    await fc.assert(
       fc.property(account, fc.constantFrom(...INVISIBLE_CHARS), (d, ch) => {
         const base = fileOf(d);
         const whole = parseBackup(JSON.stringify(base), { account: ACCOUNT_A });
@@ -774,9 +776,9 @@ describe("un respaldo inválido", () => {
     );
   }, 180_000);
 
-  it("lo que no es un respaldo de una versión conocida se rechaza", () => {
+  it("lo que no es un respaldo de una versión conocida se rechaza", async () => {
     const version = fc.oneof(fc.integer(), fc.double({ noNaN: true }), fc.string());
-    fc.assert(
+    await fc.assert(
       fc.property(version, fc.string(), (v, noise) => {
         fc.pre(v !== 1 && v !== 2 && v !== 3);
         const file = { app: "critiCal", version: v, data: JSON.parse(exported(emptyData())).data };
@@ -789,14 +791,14 @@ describe("un respaldo inválido", () => {
   });
 
   // PRs: #336, #364
-  it("los topes cuentan eventos, tareas activas y tareas en total, y nada más", () => {
+  it("los topes cuentan eventos, tareas activas y tareas en total, y nada más", async () => {
     const near = (max: number) => fc.integer({ min: max - 1, max: max + 1 });
     const sizes = fc.record({
       events: fc.oneof(near(5000), fc.integer({ min: 0, max: 50 })),
       active: fc.oneof(near(2000), fc.integer({ min: 0, max: 50 })),
       total: fc.oneof(near(10_000), fc.integer({ min: 2100, max: 3000 })),
     });
-    fc.assert(
+    await fc.assert(
       fc.property(sizes, fc.constantFrom("done", "dropped"), ({ events, active, total }, old) => {
         const file = fileOf(emptyData());
         const [t, e] = [first(file.data.tasks), first(file.data.events)];
@@ -841,8 +843,8 @@ describe("los datos opcionales mal formados", () => {
     }),
   );
 
-  it("se descarta solo cada entrada mala, se avisa cuántas y la app sigue andando", () => {
-    fc.assert(
+  it("se descarta solo cada entrada mala, se avisa cuántas y la app sigue andando", async () => {
+    await fc.assert(
       fc.property(account, mixed, fc.boolean(), (d, extra, whole) => {
         const file = JSON.parse(exported(d));
         const value = whole ? 7 : [...extra.bad, ...extra.good];
@@ -870,9 +872,9 @@ const texts = (d: AppData): string[] => [
 
 // PRs: #336
 describe("los textos de un respaldo", () => {
-  it("entran sin caracteres invisibles ni de dirección, en cualquier campo", () => {
+  it("entran sin caracteres invisibles ni de dirección, en cualquier campo", async () => {
     const chars = fc.array(fc.constantFrom(...INVISIBLE_CHARS), { minLength: 1, maxLength: 3 });
-    fc.assert(
+    await fc.assert(
       fc.property(account, chars, (d, cs) => {
         const smear = (s: string) => `${cs.join("")}a${cs.join("")}${s.slice(0, 20)}`;
         const file = JSON.parse(exported(d), (k, v) =>
@@ -993,8 +995,8 @@ function expectParts(parts: Logbook["parts"], result: AppData, records: CheckIn[
 
 // PRs: #151, #155, #157, #197, #358
 describe("cargar un respaldo sobre una copia que siguió andando", () => {
-  it("quedan solo los registros posteriores que el archivo no tiene, y las partes según los vigentes", () => {
-    fc.assert(
+  it("quedan solo los registros posteriores que el archivo no tiene, y las partes según los vigentes", async () => {
+    await fc.assert(
       fc.property(logbook, (spec) => {
         const { file, current, records } = scenario(spec);
         const parsed = read(exportJson(file, MADE)).data;
@@ -1123,9 +1125,9 @@ const figure = fc.oneof(
 
 // PRs: #69
 describe("las reglas que se escriben en Ajustes", () => {
-  it("si el formulario las guarda, el respaldo se puede volver a cargar", () => {
+  it("si el formulario las guarda, el respaldo se puede volver a cargar", async () => {
     let stored = 0;
-    fc.assert(
+    await fc.assert(
       fc.property(fc.tuple(figure, figure, figure), (typed) => {
         const data = saveRules(typed);
         if (screen.queryByRole("alert") === null) stored += 1;

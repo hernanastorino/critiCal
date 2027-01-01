@@ -1,5 +1,5 @@
 // What cannot be saved in Ajustes says why, on the field at fault, and changes nothing.
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { afterEach, describe, expect, it } from "vitest";
 import { TIMEZONE } from "../demo.js";
 import { zonedInstant } from "../engine.js";

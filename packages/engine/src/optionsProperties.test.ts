@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
   infeasibilityOptions,
@@ -163,9 +163,9 @@ function checkCuts(input: ScheduleInput, o: PlanOption, missing: number): void {
 
 describe("engine properties: options", () => {
   // PRs: #16, #343
-  it("no option offers zero, and the figures it writes are quarter hours", () => {
+  it("no option offers zero, and the figures it writes are quarter hours", async () => {
     let reached = 0;
-    fc.assert(
+    await fc.assert(
       fc.property(crowded, (input) => {
         for (const o of optionsOf(input)) {
           checkFigures(input, o);
@@ -177,9 +177,9 @@ describe("engine properties: options", () => {
     expect(reached).toBeGreaterThan(0);
   }, 180_000);
 
-  it("«Un poco de todo» leaves no minimum at zero, however many short tasks there are", () => {
+  it("«Un poco de todo» leaves no minimum at zero, however many short tasks there are", async () => {
     let shared = 0;
-    fc.assert(
+    await fc.assert(
       fc.property(swarm, (input) => {
         for (const o of optionsOf(input)) {
           if (o.kind === "proportional") shared += 1;
@@ -192,9 +192,9 @@ describe("engine properties: options", () => {
   }, 180_000);
 
   // PRs: #119, #120
-  it("a task that fits nowhere gets its own way out and costs the others nothing", () => {
+  it("a task that fits nowhere gets its own way out and costs the others nothing", async () => {
     let mixed = 0;
-    fc.assert(
+    await fc.assert(
       fc.property(crowded, (input) => {
         fc.pre(input.tasks.some((t) => t.id === "x"));
         const options = optionsOf(input);
@@ -209,8 +209,8 @@ describe("engine properties: options", () => {
   }, 180_000);
 
   // PRs: #364
-  it("previews a bounded number of options per kind, however many tasks there are", () => {
-    fc.assert(
+  it("previews a bounded number of options per kind, however many tasks there are", async () => {
+    await fc.assert(
       fc.property(fc.integer({ min: 25, max: 45 }), fc.integer({ min: 1, max: 4 }), (n, hours) => {
         const tasks = Array.from({ length: n }, (_, i) =>
           task(`t${i}`, "mate", now + 10 * HOUR, {
@@ -232,14 +232,14 @@ describe("engine properties: options", () => {
   }, 180_000);
 
   // PRs: #308
-  it("what other tasks hold pinned never makes a routine «not fit even alone»", () => {
+  it("what other tasks hold pinned never makes a routine «not fit even alone»", async () => {
     let reached = 0;
     const times = fc.integer({ min: 1, max: 4 });
     const held = fc.integer({ min: 1, max: 96 }).map((slots): PlanBlock => {
       const start = now;
       return { id: "p", taskId: "a", activityId: "mate", start, end: start + slots * 30 * MINUTE };
     });
-    fc.assert(
+    await fc.assert(
       fc.property(times, held, (n, pinned) => {
         // One session a day with more days than sessions: alone, it always fits.
         const gym = task("g", "gym", now + (n + 1) * 24 * HOUR, {
@@ -259,13 +259,13 @@ describe("engine properties: options", () => {
   }, 180_000);
 
   // PRs: #323
-  it("a forgiven routine that is short never takes «Empezar antes» away", () => {
+  it("a forgiven routine that is short never takes «Empezar antes» away", async () => {
     let reached = 0;
     const study = fc.record({
       day: fc.integer({ min: 2, max: 4 }),
       hours: fc.integer({ min: 4, max: 12 }),
     });
-    fc.assert(
+    await fc.assert(
       fc.property(study, fc.integer({ min: 8, max: 12 }), ({ day, hours }, times) => {
         const held = task("m", "mate", now + day * 24 * HOUR, {
           minRemainingMinutes: hours * 60,

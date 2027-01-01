@@ -1,5 +1,5 @@
 // Hours, minutes and clocks as the app prints and reads them.
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { fromHours, toHours } from "../components/fields.js";
 import { awakeMinutes, awakeProblem, awakeText } from "../dayLength.js";
@@ -82,8 +82,8 @@ const badHoursArb = fc.oneof(
 
 describe("horas escritas", () => {
   // PRs: #351, #353, #356, #236, #135
-  it("toda forma aceptada de una duración da los mismos minutos en todos los campos de horas", () => {
-    fc.assert(
+  it("toda forma aceptada de una duración da los mismos minutos en todos los campos de horas", async () => {
+    await fc.assert(
       fc.property(durationArb, ({ h, m, pick, wide }) => {
         const total = h * 60 + m;
         const text = spell([...marked(h, m), ...figures(h, m)], pick, wide);
@@ -95,8 +95,8 @@ describe("horas escritas", () => {
   });
 
   // PRs: #351, #353, #236
-  it("una parte toma los minutos de cualquier forma de escribir su duración entre paréntesis", () => {
-    fc.assert(
+  it("una parte toma los minutos de cualquier forma de escribir su duración entre paréntesis", async () => {
+    await fc.assert(
       fc.property(durationArb, ({ h, m, pick, wide }) => {
         const total = h * 60 + m;
         fc.pre(total >= 1 && total <= UNIT_MINUTES_MAX);
@@ -109,8 +109,8 @@ describe("horas escritas", () => {
   });
 
   // PRs: #69, #114, #121, #156
-  it("lo que no son horas se rechaza con un mensaje, nunca se lee como otra cosa", () => {
-    fc.assert(
+  it("lo que no son horas se rechaza con un mensaje, nunca se lee como otra cosa", async () => {
+    await fc.assert(
       fc.property(badHoursArb, fc.boolean(), (text, wide) => {
         const typed = wide ? fullWidth(text) : text;
         expect(hoursProblem(typed)).toBeTruthy();
@@ -124,13 +124,13 @@ describe("horas escritas", () => {
   });
 
   // PRs: #137, #138
-  it("una cantidad que redondea a 0 minutos no vale como horas de una entrega", () => {
+  it("una cantidad que redondea a 0 minutos no vale como horas de una entrega", async () => {
     const tiny = fc.oneof(
       fc.constantFrom("0", "0h", "0:00", "0,0", "０"),
       fc.integer({ min: 1, max: 8 }).map((n) => `0,00${n}`),
       fc.integer({ min: 1, max: 8 }).map((n) => `0.00${n}`),
     );
-    fc.assert(
+    await fc.assert(
       fc.property(tiny, (text) => {
         expect(estimateProblem(text, 0)).toBeTruthy();
         expect(detectedProblem(text, "0")?.fields).toContain("estimate");
@@ -140,8 +140,8 @@ describe("horas escritas", () => {
   });
 
   // PRs: #131, #366
-  it("horas menores que lo que ya suman las partes, o que el mínimo, se dicen", () => {
-    fc.assert(
+  it("horas menores que lo que ya suman las partes, o que el mínimo, se dicen", async () => {
+    await fc.assert(
       fc.property(
         fc.integer({ min: 1, max: 12_000 }),
         fc.integer({ min: 1, max: 200 * 60 }),
@@ -160,7 +160,7 @@ describe("horas escritas", () => {
   });
 
   // PRs: #135, #136, #156, #356
-  it("un paréntesis que no empieza con cifra es parte del nombre; uno con cifras mal puestas avisa", () => {
+  it("un paréntesis que no empieza con cifra es parte del nombre; uno con cifras mal puestas avisa", async () => {
     const words = fc.constantFrom("opcional", "B", "ver 2", "sin apuntes", "h2o", "x3");
     const wrong = fc.oneof(
       fc.tuple(fc.nat(99), fc.integer({ min: 60, max: 99 })).map(([h, m]) => `${h}h${m}`),
@@ -170,7 +170,7 @@ describe("horas escritas", () => {
       fc.integer({ min: UNIT_MINUTES_MAX + 1, max: 1e8 }).map(String),
       fc.constantFrom("0", "1,5", "1:", "2h 99", "3:75"),
     );
-    fc.assert(
+    await fc.assert(
       fc.property(words, wrong, (name, bad) => {
         expect(parseUnit(`Tema (${name})`)).toEqual({ title: `Tema (${name})`, minutes: 60 });
         expect(parseUnit(`Tema (${bad})`)).toHaveProperty("error");
@@ -182,8 +182,8 @@ describe("horas escritas", () => {
 
 describe("horas impresas", () => {
   // PRs: #27, #298
-  it("los minutos mostrados como horas en un campo se vuelven a leer igual, con pocos decimales", () => {
-    fc.assert(
+  it("los minutos mostrados como horas en un campo se vuelven a leer igual, con pocos decimales", async () => {
+    await fc.assert(
       fc.property(fc.integer({ min: 0, max: 60_000 }), (minutes) => {
         for (const text of [hoursField(minutes), toHours(minutes)]) {
           expect(Math.round(parseHoursText(text) * 60)).toBe(minutes);
@@ -196,8 +196,8 @@ describe("horas impresas", () => {
   });
 
   // PRs: #137, #253
-  it("una duración se muestra igual en todas partes y dice exactamente sus minutos", () => {
-    fc.assert(
+  it("una duración se muestra igual en todas partes y dice exactamente sus minutos", async () => {
+    await fc.assert(
       fc.property(fc.integer({ min: 1, max: 60_000 }), (minutes) => {
         const shown = hours(minutes);
         expect(shown).toMatch(/^(\d+h(\d\d)?|\d+m)$/);
@@ -224,8 +224,8 @@ function checkAwake(wake: string, bed: string, w: number, b: number) {
 
 describe("relojes", () => {
   // PRs: #135, #131, #137
-  it("cada forma de escribir una hora se lee igual, y la duración despierto se dice exacta", () => {
-    fc.assert(
+  it("cada forma de escribir una hora se lee igual, y la duración despierto se dice exacta", async () => {
+    await fc.assert(
       fc.property(clockArb(), clockArb(), (wake, bed) => {
         for (const s of clockSpellings(wake.minutes)) expect(parseClock(s)).toBe(wake.minutes);
         checkAwake(wake.text, bed.text, wake.minutes, bed.minutes);
@@ -235,13 +235,13 @@ describe("relojes", () => {
   });
 
   // PRs: #134, #135
-  it("una hora que no existe da «Hora inválida.», sin NaN", () => {
+  it("una hora que no existe da «Hora inválida.», sin NaN", async () => {
     const bad = fc.oneof(
       fc.tuple(fc.integer({ min: 24, max: 99 }), fc.nat(59)).map(([h, m]) => `${h}:${two(m)}`),
       fc.tuple(fc.nat(23), fc.integer({ min: 60, max: 99 })).map(([h, m]) => `${h}:${m}`),
       fc.constantFrom("", " ", "abc", "7:", ":30", "7.30", "-1:00", "07:00:00", "1e1"),
     );
-    fc.assert(
+    await fc.assert(
       fc.property(bad, clockArb(), fc.boolean(), (wrong, good, first) => {
         expect(parseClock(wrong)).toBeNull();
         const said = first ? awakeProblem(wrong, good.text) : awakeProblem(good.text, wrong);

@@ -2,7 +2,7 @@
 // all at once, with the focus on the first one, and nothing is saved or silently corrected.
 
 import { cleanup, fireEvent, screen } from "@testing-library/react";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { exportJson, parseBackup } from "../backup.js";
 import {
@@ -191,10 +191,10 @@ describe("guardar algo inválido", () => {
   // #336, #351
   it.each([...FORMS.keys()])(
     "%s: marca y explica cada campo, enfoca el primero y no guarda ni corrige nada",
-    (name) => {
+    async (name) => {
       const form = FORMS.get(name);
       if (!form) throw new Error(name);
-      fc.assert(
+      await fc.assert(
         fc.property(form.bad, (typed) => checkRefusal(form, typed)),
         { numRuns: name === "Nueva entrega" ? 36 : 12 },
       );
@@ -205,9 +205,9 @@ describe("guardar algo inválido", () => {
   // PRs: #121, #138, #139
   it(
     "Nueva entrega: con varios errores hay un solo anuncio",
-    () => {
+    async () => {
       const form = FORMS.get("Nueva entrega");
-      fc.assert(
+      await fc.assert(
         fc.property(form?.bad ?? fc.constant([]), (typed) => {
           open(<TaskEditor onClose={() => undefined} />);
           newTask();
@@ -224,9 +224,9 @@ describe("guardar algo inválido", () => {
   // PRs: #114
   it(
     "Mi semana: al corregir lo marcado, el error se va",
-    () => {
+    async () => {
       const bad = fc.oneof(beyond(240), fc.constantFrom("abc", "1,5"));
-      fc.assert(
+      await fc.assert(
         fc.property(bad, (value) => {
           open(<WeekSettings />);
           type("Dura (min), cena", value);
@@ -267,9 +267,9 @@ describe("Materias", () => {
   // PRs: #69, #114, #136, #137
   it(
     "lo que se guarda es coherente: bloque ≤ sesión y franja completa y en orden, o no se guarda",
-    () => {
+    async () => {
       let saved = 0;
-      fc.assert(
+      await fc.assert(
         fc.property(sizes, sizes, windowArb, (max, min, [from = "", to = ""]) => {
           open(<ActivitySettings />);
           openRow();
@@ -304,8 +304,8 @@ describe("Materias", () => {
   // PRs: #27
   it(
     "un color ofrecido se guarda tal cual",
-    () => {
-      fc.assert(
+    async () => {
+      await fc.assert(
         fc.property(fc.nat(30), (n) => {
           open(<ActivitySettings />);
           openRow();
@@ -386,10 +386,10 @@ describe("Enter", () => {
   // PRs: #104, #131, #259
   it.each([...ENTER.keys()])(
     "%s: Enter en un campo hace lo mismo que el botón",
-    (name) => {
+    async (name) => {
       const form = ENTER.get(name);
       if (!form) throw new Error(name);
-      fc.assert(
+      await fc.assert(
         fc.property(form.value, (value) => {
           filled(form, value);
           press(form.save);
@@ -409,8 +409,8 @@ describe("tras guardar", () => {
   // PRs: #121
   it(
     "la rutina nueva vuelve a sus valores por defecto",
-    () => {
-      fc.assert(
+    async () => {
+      await fc.assert(
         fc.property(figure, fc.integer({ min: 1, max: 120 }), (times, minutes) => {
           fc.pre(Number(times) <= 7);
           open(<Routines />);
@@ -432,9 +432,9 @@ describe("tras guardar", () => {
   // PRs: #69
   it(
     "Reglas muestra lo que quedó guardado",
-    () => {
+    async () => {
       const hours = fc.tuple(fc.integer({ min: 0, max: 167 }), fc.integer({ min: 0, max: 59 }));
-      fc.assert(
+      await fc.assert(
         fc.property(fc.integer({ min: 1, max: 10 }), hours, (max, [h, m]) => {
           open(<RuleSettings />);
           type("Máximo de materias por día", ` ${max}`);
@@ -479,8 +479,8 @@ describe("accesibilidad de los formularios", () => {
   // PRs: #84, #114, #231
   it(
     "todo campo tiene nombre, los botones de alternancia dicen su estado y nada lee ▼ ▲",
-    () => {
-      fc.assert(
+    async () => {
+      await fc.assert(
         fc.property(fc.nat(SCREENS.length - 1), (n) => {
           open(SCREENS.at(n));
           if (n === 2) openRow();
