@@ -46,13 +46,8 @@ async function allRows(
   order: string[],
   narrow: Narrow = (q) => q,
 ): Promise<Row[]> {
-  const query = () =>
-    narrow(
-      order.reduce<Filterable>(
-        (q, col) => q.order(col),
-        client.from(table).select("*") as unknown as Filterable,
-      ),
-    );
+  const all = () => client.from(table).select("*") as unknown as Filterable;
+  const query = () => narrow(order.reduce<Filterable>((q, col) => q.order(col), all()));
   const rows: Row[] = [];
   for (let from = 0; ; from += PAGE) {
     const { data, error } = await (from === 0 ? query() : query().range(from, from + PAGE - 1));

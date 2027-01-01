@@ -748,7 +748,7 @@ textarea[aria-invalid="true"] {
 
 .snack.alert {
   background: var(--critical);
-  color: #fff;
+  color: rgb(255 255 255);
 }
 
 /* A long word (an address of 2000 «A») wraps instead of pushing «Deshacer» off screen. */
@@ -785,8 +785,7 @@ textarea[aria-invalid="true"] {
 
   /* With large system text a tall card scrolls instead of leaving its buttons below the screen. */
   max-height: calc(100dvh - 16px);
-  overflow-x: hidden;
-  overflow-y: auto;
+  overflow: hidden auto;
 }
 
 /* A text-like button inside a bubble (its last line). */
@@ -2100,7 +2099,7 @@ input[type="datetime-local"] {
 .week.editing .pill.movable {
   touch-action: none;
   cursor: grab;
-  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.55);
+  box-shadow: inset 0 0 0 2px rgb(255 255 255 / 55%);
 }
 
 /* The original stays put, faded; the ghost shows the snapped landing slot. */
@@ -2114,7 +2113,7 @@ input[type="datetime-local"] {
   pointer-events: none;
   outline: 2px solid var(--critical);
   outline-offset: 1px;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 30%);
 }
 
 /* A long press drags; it must never select text or open the callout on iOS. */
@@ -2156,8 +2155,8 @@ input[type="datetime-local"] {
   z-index: 40;
   pointer-events: none;
   border-radius: var(--radius-m);
-  background: var(--surface, #fff);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+  background: var(--surface, rgb(255 255 255));
+  box-shadow: 0 10px 30px rgb(0 0 0 / 30%);
   overflow: hidden;
 }
 
@@ -2748,17 +2747,18 @@ label.check {
 /* ---------- Roy (SPEC §18.1): style A, «Madera pintada». Its own block. ---------- */
 
 .roy {
-  --roy-floor: rgba(29, 28, 26, 0.18);
-  --p1: #e5246f;
-  --p2: #6d2a8e;
-  --p3: #ea3f7c;
-  --p4: #f2bd1d;
-  --p5: #1fa88a;
-  --p6: #e5246f;
-  --q1: #f7d64a;
-  --q2: #4fc3e8;
-  --q3: #f59bb8;
+  --roy-floor: rgb(29 28 26 / 18%);
+  --p1: rgb(229 36 111);
+  --p2: rgb(109 42 142);
+  --p3: rgb(234 63 124);
+  --p4: rgb(242 189 29);
+  --p5: rgb(31 168 138);
+  --p6: rgb(229 36 111);
+  --q1: rgb(247 214 74);
+  --q2: rgb(79 195 232);
+  --q3: rgb(245 155 184);
   --roy-ease: cubic-bezier(0.55, 0, 0.25, 1.3);
+
   position: relative;
   display: block;
   flex: none;
@@ -2768,7 +2768,7 @@ label.check {
 
 @media (prefers-color-scheme: dark) {
   .roy {
-    --roy-floor: rgba(0, 0, 0, 0.45);
+    --roy-floor: rgb(0 0 0 / 45%);
   }
 }
 
@@ -3580,8 +3580,7 @@ body:has(.sheet) .toasts .snack > span {
 .rep-list {
   flex: 1 1 auto;
   min-height: 0;
-  overflow-y: auto;
-  overflow-x: hidden;
+  overflow: hidden auto;
   overscroll-behavior: contain;
   margin: var(--space-2) 0;
   padding: 0;
