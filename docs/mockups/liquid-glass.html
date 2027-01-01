@@ -722,7 +722,8 @@ function createSilo(f,fromDet){const mat=S.set.mat.find(m=>m.n===f.materia);cons
 document.addEventListener('click',e=>{const t=e.target.closest('[data-a]');if(t&&act[t.dataset.a]&&!['time'].includes(t.dataset.a)){e.preventDefault();act[t.dataset.a](t.dataset);return;}
  if(e.target.id==='scrim')closeSheet();});
 document.addEventListener('input',e=>{if(e.target.id==='q2'){S.q2=e.target.value;$('#sugg').innerHTML=S.q2?suggHtml(placeMatches(S.q2)):'';}});
-function setPath(o,p,v){const a=p.split('.');let c=o;for(let i=0;i<a.length-1;i++)c=c[a[i]];c[a[a.length-1]]=v}
+const UNSAFE=new Set(['__proto__','prototype','constructor']);
+function setPath(o,p,v){const a=p.split('.');if(a.some(k=>UNSAFE.has(k)))return;let c=o;for(let i=0;i<a.length-1;i++){if(!Object.hasOwn(c,a[i]))return;c=c[a[i]]}c[a[a.length-1]]=v}
 document.addEventListener('change',e=>{const t=e.target;
  if(t.dataset.a==='time'){const [h,m]=t.value.split(':').map(Number);S.set[t.dataset.k]=(h===0&&m===0&&t.dataset.k==='sleep')?24:h+m/60;toast('Listo. Lo tengo en cuenta.');return}
  if(t.dataset.p){let v=t.value;if(t.dataset.n){v=parseFloat(String(v).replace(',','.'));if(isNaN(v))v=0}setPath(S.set,t.dataset.p,v);if(t.dataset.p.startsWith('cals')||t.dataset.p==='minAuto')toast('Guardado.');if(t.dataset.s)toast('Guardado.')}});
